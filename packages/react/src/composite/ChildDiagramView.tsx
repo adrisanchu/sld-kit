@@ -216,6 +216,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
             } as CSSProperties
           }
           data-sld-anim
+          data-sld-chrome
           onAnimationEnd={() => setMorph(null)}
         />
       )}

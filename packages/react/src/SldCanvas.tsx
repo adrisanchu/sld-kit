@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { SldDocument, DiagramLayout, Point } from '@sld-kit/core';
 import { BusBarView } from './elements/BusBarView';
 import { PositionView } from './elements/PositionView';
@@ -18,6 +19,7 @@ import { DEFAULT_POSITION_TOKENS, type PositionTokens } from './labels';
 import type { FormatResolver } from './format';
 import { DEFAULT_VIEW_STYLE, type SldViewStyle } from './style';
 import type { FrameCorners } from './composite/frameGeometry';
+import { captureCanvas, type ExportSvgOptions } from './snapshot';
 
 export interface SldCanvasProps {
   doc: SldDocument;
@@ -117,6 +119,15 @@ export interface SldCanvasHandle {
   getViewBox(): ViewBox;
   /** The underlying `<svg>`, if mounted. */
   getSvgElement(): SVGSVGElement | null;
+  /**
+   * Export what the canvas shows as a standalone, Office-safe SVG string: every
+   * computed style (CSS classes, variables, the app's own rules) baked into
+   * presentation attributes, framed on the whole diagram (not the viewport). The
+   * clean view: no selection, hover, halos or other chrome; elements of the
+   * app's own overlays marked `data-sld-chrome` are left out too. Call it from
+   * an event handler (it re-renders synchronously); see `ExportSvgOptions`.
+   */
+  exportSvg(options?: ExportSvgOptions): Promise<string>;
 }
 
 /**
@@ -183,6 +194,12 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
   const panning = useStore(pz.panning);
 
   const selection = selectedIds ?? EMPTY_SELECTION;
+
+  // `exportSvg`: while true, elements look unselected, unhovered and undragged
+  // for one synchronous snapshot. Chrome (halos, overlays) stays mounted — no
+  // entry animation replays afterwards — and is skipped as `data-sld-chrome`.
+  const [exporting, setExporting] = useState(false);
+  const live = !exporting;
 
   // ── Hover ─────────────────────────────────────────────────────────────────
   // Element views report enter/leave; the canvas keeps the latest and masks it
@@ -260,7 +277,17 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
       zoomIn: () => pz.zoomIn(),
       zoomOut: () => pz.zoomOut(),
       getViewBox: () => pz.viewBox.get(),
-      getSvgElement: () => svgRef.current
+      getSvgElement: () => svgRef.current,
+      exportSvg: async (options) => {
+        const svg = svgRef.current;
+        if (!svg) throw new Error('SldCanvas.exportSvg: the canvas is not mounted');
+        return captureCanvas(
+          svg,
+          () => flushSync(() => setExporting(true)),
+          () => flushSync(() => setExporting(false)),
+          options
+        );
+      }
     }),
     [pz]
   );
@@ -371,8 +398,8 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
           key={el.id}
           conn={el}
           geo={geo}
-          selected={selection.has(el.id)}
-          interactive={interactive}
+          selected={live && selection.has(el.id)}
+          interactive={interactive && live}
           colorClass={colorClass}
           formatResolver={formatResolver}
           doc={doc}
@@ -389,7 +416,7 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
           bar={el}
           geo={geo}
           selected={selection.has(el.id)}
-          interactive={interactive}
+          interactive={interactive && live}
           colorClass={colorClass}
           formatResolver={formatResolver}
           style={style}
@@ -408,8 +435,8 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
           pos={el}
           geo={geo}
           selected={selection.has(el.id)}
-          dragging={draggingId === el.id}
-          interactive={interactive}
+          dragging={live && draggingId === el.id}
+          interactive={interactive && live}
           tokens={tokens}
           colorClass={colorClass}
           formatResolver={formatResolver}

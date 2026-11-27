@@ -31,7 +31,7 @@ export function GhostPreview({
   };
 
   return (
-    <g className={`pointer-events-none ${token ?? ''}`} opacity="0.7">
+    <g className={`pointer-events-none ${token ?? ''}`} opacity="0.7" data-sld-chrome>
       <rect
         x={box.x}
         y={box.y}

@@ -99,6 +99,7 @@ export function SelectionFrame({
       data-section={section}
       data-corners={cornerStyle === 'dots' ? undefined : cornerStyle}
       opacity={state === 'hover' ? 0.55 : undefined}
+      data-sld-chrome
     >
       {sel.bodyRadius > 0 ? (
         <path d={roundedPath(src, sel.bodyRadius)} fill="none" className="sld-selection-body" />

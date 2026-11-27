@@ -54,7 +54,7 @@ export function GridOverlay({ layout, highlight = null, chainCells = [], boundar
   }
 
   return (
-    <g className="pointer-events-none">
+    <g className="pointer-events-none" data-sld-chrome>
       {slotRows.map((r) =>
         cols.map((c) => {
           const rect = layout.cellRect({ row: r, col: c });
