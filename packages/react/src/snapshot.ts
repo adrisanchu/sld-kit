@@ -4,8 +4,9 @@
  * *computed* style (Tailwind classes, CSS variables, `currentColor`, dark-mode
  * tokens…) baked into plain presentation attributes.
  *
- * Framework-agnostic and DOM-only: nothing here knows React (the Svelte adapter
- * carries an identical copy — keep them in step, see #96).
+ * Framework-agnostic and DOM-only: nothing here knows React or Svelte. Both
+ * adapters carry an identical copy of this file (a test checks they match;
+ * de-duplication is #96).
  *
  * Office-safe output, like the core exporters: no `<style>`, classes, `style`
  * attributes, CSS variables or `currentColor`; no `<marker>`, `<use>` or
@@ -111,8 +112,8 @@ export function snapshotSvg(root: SVGSVGElement, options: SnapshotSvgOptions = {
 /**
  * The export a canvas runs: freeze transitions, switch the canvas to its clean
  * view (`enter`), let the app pick the colour scheme, finish one-shot
- * animations, snapshot, then put everything back. `enter` / `leave` must
- * re-render synchronously (React `flushSync`; Svelte `flushSync`/`tick`).
+ * animations, snapshot, then put everything back — also when something throws.
+ * `enter` / `leave` must re-render synchronously (React: `flushSync`).
  * @internal
  */
 export function captureCanvas(
@@ -132,6 +133,36 @@ export function captureCanvas(
     restoreScheme?.();
     leave();
     release();
+  }
+}
+
+/**
+ * {@link captureCanvas} for a framework that re-renders on a microtask (Svelte
+ * 4: `enter` / `leave` set state and `await tick()`). Microtasks run before the
+ * browser paints, so the user still never sees the clean view, as long as the
+ * caller doesn't await anything slower in between.
+ * @internal
+ */
+export async function captureCanvasAsync(
+  root: SVGSVGElement,
+  enter: () => Promise<void>,
+  leave: () => Promise<void>,
+  options: ExportSvgOptions = {}
+): Promise<string> {
+  const release = freezeTransitions(root);
+  let restoreScheme: (() => void) | undefined;
+  try {
+    await enter();
+    restoreScheme = options.beforeSnapshot?.();
+    finishAnimations(root);
+    return snapshotSvg(root, options);
+  } finally {
+    restoreScheme?.();
+    try {
+      await leave();
+    } finally {
+      release();
+    }
   }
 }
 

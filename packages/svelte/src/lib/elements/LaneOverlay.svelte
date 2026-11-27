@@ -77,6 +77,8 @@
 </script>
 
 {#if hasContent}
+  <!-- Editor chrome: the SVG export leaves it out (see `exportSvg`). -->
+  <g data-sld-chrome>
   <!-- Column hit bands (interactive, behind elements).
        pointer-events="all" is required: SVG's default "visiblePainted" skips
        hit-testing on transparent fills, causing hover/click to pass through. -->
@@ -217,4 +219,5 @@
     fill="hsl(var(--primary) / 0.6)"
     class="pointer-events-none select-none">+</text
   >
+  </g>
 {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, createEventDispatcher } from 'svelte';
+  import { onMount, createEventDispatcher, tick } from 'svelte';
   import type { SldDocument, DiagramLayout, Point } from '@sld-kit/core';
   import BusBarView from './elements/BusBarView.svelte';
   import PositionView from './elements/PositionView.svelte';
@@ -10,6 +10,7 @@
   import { DEFAULT_VIEW_STYLE, type SldViewStyle } from './style';
   import type { ElementHover } from './hover';
   import type { FrameCorners } from './composite/frameGeometry';
+  import { captureCanvasAsync, type ExportSvgOptions } from './snapshot';
 
   /**
    * SVG host of the diagram. Owns the viewBox (pan/zoom) and renders the
@@ -137,6 +138,36 @@
     return viewBox;
   }
 
+  // `exportSvg`: while true, elements look unselected, unhovered and undragged
+  // for one snapshot. Chrome (halos, overlays) stays mounted — no entry
+  // animation replays afterwards — and is skipped as `data-sld-chrome`.
+  let exporting = false;
+  $: live = !exporting;
+
+  /**
+   * Export what the canvas shows as a standalone, Office-safe SVG string: every
+   * computed style (CSS classes, variables, the app's own rules) baked into
+   * presentation attributes, framed on the whole diagram (not the viewport). The
+   * clean view: no selection, hover, halos or other chrome; elements of the
+   * app's own overlays marked `data-sld-chrome` are left out too. Call it from
+   * an event handler, without awaiting anything else first; see `ExportSvgOptions`.
+   */
+  export async function exportSvg(options: ExportSvgOptions = {}): Promise<string> {
+    if (!svgEl) throw new Error('SldCanvas.exportSvg: the canvas is not mounted');
+    return captureCanvasAsync(
+      svgEl,
+      async () => {
+        exporting = true;
+        await tick();
+      },
+      async () => {
+        exporting = false;
+        await tick();
+      },
+      options
+    );
+  }
+
   function handlePointerDown(e: PointerEvent) {
     if (pz.tryStartPan(e, { panOnDrag, background: e.target === svgEl })) return;
     if (e.button === 0) {
@@ -231,8 +262,8 @@
     <ConnectionView
       conn={item.el}
       geo={item.geo}
-      selected={selectedIds.has(item.el.id)}
-      {interactive}
+      selected={live && selectedIds.has(item.el.id)}
+      interactive={interactive && live}
       {colorClass}
       {formatResolver}
       {doc}
@@ -248,7 +279,7 @@
       bar={item.el}
       geo={item.geo}
       selected={selectedIds.has(item.el.id)}
-      {interactive}
+      interactive={interactive && live}
       {colorClass}
       {formatResolver}
       {style}
@@ -266,8 +297,8 @@
       pos={item.el}
       geo={item.geo}
       selected={selectedIds.has(item.el.id)}
-      dragging={draggingId === item.el.id}
-      {interactive}
+      dragging={live && draggingId === item.el.id}
+      interactive={interactive && live}
       {tokens}
       {colorClass}
       {formatResolver}

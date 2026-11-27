@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { snapshotSvg, parseColor, captureCanvas } from '../src/snapshot';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { snapshotSvg, parseColor, captureCanvas, captureCanvasAsync } from '../src/snapshot';
 
 /** Mount an `<svg>` built from markup; styles come from inline `style` (what a CSS rule would compute). */
 function mount(inner: string, head = ''): SVGSVGElement {
@@ -202,5 +204,42 @@ describe('captureCanvas', () => {
     ).toThrow('boom');
     expect(calls).toEqual(['enter', 'leave']);
     expect(root.hasAttribute('data-sld-exporting')).toBe(false);
+  });
+});
+
+describe('captureCanvasAsync', () => {
+  it('awaits the clean view and the restore, in order', async () => {
+    const root = mount(`<rect width="10" height="10" style="fill: #000000" />`);
+    const calls: string[] = [];
+    const svg = await captureCanvasAsync(
+      root,
+      async () => {
+        await Promise.resolve();
+        calls.push('enter');
+      },
+      async () => {
+        await Promise.resolve();
+        calls.push('leave');
+      },
+      {
+        ...BOUNDS,
+        beforeSnapshot: () => {
+          calls.push('light');
+          return () => calls.push('restore');
+        }
+      }
+    );
+    expect(svg).toContain('<rect');
+    expect(calls).toEqual(['enter', 'light', 'restore', 'leave']);
+    expect(root.hasAttribute('data-sld-exporting')).toBe(false);
+  });
+});
+
+describe('adapter copies', () => {
+  // `snapshot.ts` is duplicated in @sld-kit/svelte until #96 de-duplicates the
+  // pure-TS modules; the two must not drift.
+  it('the Svelte copy matches this one byte for byte', () => {
+    const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    expect(read('../../svelte/src/lib/snapshot.ts')).toBe(read('../src/snapshot.ts'));
   });
 });
