@@ -21,7 +21,7 @@ export interface BusBarViewProps {
   colorClass?: string | null;
   /** Hide the bar's label (e.g. to compact the diagram). */
   showLabel?: boolean;
-  /** Per-element overlay (stroke width + fill opacity); see PositionView. */
+  /** Per-element overlay (width, dash, opacity, literal `fill` / `stroke` / `text`); see PositionView. */
   formatResolver?: FormatResolver | null;
   /** Numeric presentation config (opacities, selection halo). */
   style?: SldViewStyle;
@@ -115,9 +115,9 @@ export function BusBarView({
         y={geo.rect.y}
         width={geo.rect.width}
         height={geo.rect.height}
-        fill="currentColor"
+        fill={fmt?.fill ?? 'currentColor'}
         opacity={barOpacity}
-        stroke={fmt?.strokeWidth != null || fmt?.dashArray != null ? 'currentColor' : undefined}
+        stroke={fmt?.stroke ?? (fmt?.strokeWidth != null || fmt?.dashArray != null ? 'currentColor' : undefined)}
         strokeWidth={fmt?.strokeWidth}
         strokeDasharray={fmt?.dashArray ?? undefined}
       />
@@ -129,7 +129,7 @@ export function BusBarView({
             textAnchor={geo.textAnchor}
             fontSize={SLD_LAYOUT.busLabelFontSize}
             fontWeight="600"
-            fill="currentColor"
+            fill={fmt?.text ?? 'currentColor'}
             className="select-none"
           >
             {geo.label}

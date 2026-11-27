@@ -21,7 +21,7 @@
   export let colorClass: string | null = null;
   /** Hide the bar's label (e.g. to compact the diagram). */
   export let showLabel: boolean = true;
-  /** Commissioning overlay (stroke width + fill opacity); see PositionView. */
+  /** Per-element overlay (width, dash, opacity, literal `fill` / `stroke` / `text`); see PositionView. */
   export let formatResolver: FormatResolver | null = null;
   /** Numeric presentation config (opacities, selection halo). */
   export let style: SldViewStyle = DEFAULT_VIEW_STYLE;
@@ -95,9 +95,9 @@
     y={geo.rect.y}
     width={geo.rect.width}
     height={geo.rect.height}
-    fill="currentColor"
+    fill={fmt?.fill ?? 'currentColor'}
     opacity={barOpacity}
-    stroke={fmt?.strokeWidth != null || fmt?.dashArray != null ? 'currentColor' : undefined}
+    stroke={fmt?.stroke ?? (fmt?.strokeWidth != null || fmt?.dashArray != null ? 'currentColor' : undefined)}
     stroke-width={fmt?.strokeWidth}
     stroke-dasharray={fmt?.dashArray ?? undefined}
   />
@@ -109,7 +109,7 @@
         text-anchor={geo.textAnchor}
         font-size={SLD_LAYOUT.busLabelFontSize}
         font-weight="600"
-        fill="currentColor"
+        fill={fmt?.text ?? 'currentColor'}
         class="select-none"
       >
         {geo.label}

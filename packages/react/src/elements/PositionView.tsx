@@ -31,9 +31,11 @@ export interface PositionViewProps {
   /** Hide the position's inside-box label (e.g. to compact the diagram). */
   showLabel?: boolean;
   /**
-   * Orthogonal per-element overlay (e.g. new vs. existing assets): returns an
-   * `ElementFormat` (stroke width + fill opacity) layered on top of the
-   * type/voltage color. `null` (the default) leaves the box unchanged.
+   * Per-element overlay (e.g. new vs. existing assets, or a voltage colour):
+   * returns an `ElementFormat` layered on top of the type/voltage color — stroke
+   * width, dash and fill opacity, and literal `fill` / `stroke` / `text` colours
+   * that win over the token, exactly as the export draws them. `null` (the
+   * default) leaves the box unchanged.
    */
   formatResolver?: FormatResolver | null;
   /** Numeric presentation config (stroke widths, opacities, selection halo). */
@@ -86,7 +88,13 @@ export function PositionView({
   const fmt = useMemo<ElementFormat | null>(() => resolveFormat(pos, formatResolver) ?? null, [formatResolver, pos]);
 
   const baseAlpha = hovered && interactive ? style.position.hoverFillOpacity : style.position.fillOpacity;
-  const fillAlpha = fmt?.fillOpacity != null ? baseAlpha * fmt.fillOpacity : baseAlpha;
+  // A literal fill is drawn as the export draws it (its own alpha, default 1);
+  // the token fill keeps the view's translucency, scaled by the overlay.
+  const fillAlpha = fmt?.fill
+    ? (fmt.fillOpacity ?? 1)
+    : fmt?.fillOpacity != null
+      ? baseAlpha * fmt.fillOpacity
+      : baseAlpha;
   const strokeW = fmt?.strokeWidth ?? style.position.strokeWidth;
   const fontSize = pos.label.length > 13 ? SLD_LAYOUT.labelFontSize - 2 : SLD_LAYOUT.labelFontSize;
 
@@ -133,9 +141,9 @@ export function PositionView({
         width={geo.rect.width}
         height={geo.rect.height}
         rx={SLD_LAYOUT.positionCornerRadius}
-        fill="var(--sld-pos)"
+        fill={fmt?.fill ?? 'var(--sld-pos)'}
         fillOpacity={fillAlpha}
-        stroke="var(--sld-pos)"
+        stroke={fmt?.stroke ?? 'var(--sld-pos)'}
         strokeWidth={strokeW}
         strokeDasharray={fmt?.dashArray ?? undefined}
       />
@@ -152,7 +160,7 @@ export function PositionView({
             y={geo.rect.y + geo.rect.height / 2 + fontSize * 0.35}
             textAnchor="middle"
             fontSize={fontSize}
-            fill="var(--sld-pos)"
+            fill={fmt?.text ?? 'var(--sld-pos)'}
             className="select-none font-medium"
           >
             {pos.label}

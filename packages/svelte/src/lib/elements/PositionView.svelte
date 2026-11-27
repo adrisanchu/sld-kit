@@ -31,9 +31,11 @@
   /** Hide the position's inside-box label (e.g. to compact the diagram). */
   export let showLabel: boolean = true;
   /**
-   * Orthogonal commissioning overlay (new vs. existing assets): returns a
-   * per-element `ElementFormat` (stroke width + fill opacity) layered on top of
-   * the type/voltage color. `null` (the default) leaves the box unchanged.
+   * Per-element overlay (e.g. new vs. existing assets, or a voltage colour):
+   * returns an `ElementFormat` layered on top of the type/voltage color — stroke
+   * width, dash and fill opacity, and literal `fill` / `stroke` / `text` colours
+   * that win over the token, exactly as the export draws them. `null` (the
+   * default) leaves the box unchanged.
    */
   export let formatResolver: FormatResolver | null = null;
   /** Numeric presentation config (stroke widths, opacities, selection halo). */
@@ -60,7 +62,17 @@
   // The consumer's resolver wins; otherwise an open bay gets core's default open look.
   $: fmt = (resolveFormat(pos, formatResolver) ?? null) as ElementFormat | null;
   $: baseAlpha = hovered && interactive ? style.position.hoverFillOpacity : style.position.fillOpacity;
-  $: fillAlpha = fmt?.fillOpacity != null ? baseAlpha * fmt.fillOpacity : baseAlpha;
+  // A literal fill is drawn as the export draws it (its own alpha, default 1);
+  // the token fill keeps the view's translucency, scaled by the overlay.
+  $: fillAlpha = fmt?.fill
+    ? (fmt.fillOpacity ?? 1)
+    : fmt?.fillOpacity != null
+      ? baseAlpha * fmt.fillOpacity
+      : baseAlpha;
+  $: rectStyle =
+    (fmt?.fill ? `fill: ${fmt.fill}; fill-opacity: ${fillAlpha}; ` : `fill: hsl(var(--sld-pos) / ${fillAlpha}); `) +
+    `stroke: ${fmt?.stroke ?? 'hsl(var(--sld-pos))'};`;
+  $: textStyle = `fill: ${fmt?.text ?? 'hsl(var(--sld-pos))'};`;
   $: strokeW = fmt?.strokeWidth ?? style.position.strokeWidth;
   $: fontSize = pos.label.length > 13 ? SLD_LAYOUT.labelFontSize - 2 : SLD_LAYOUT.labelFontSize;
 
@@ -106,7 +118,7 @@
     width={geo.rect.width}
     height={geo.rect.height}
     rx={SLD_LAYOUT.positionCornerRadius}
-    style="fill: hsl(var(--sld-pos) / {fillAlpha}); stroke: hsl(var(--sld-pos));"
+    style={rectStyle}
     stroke-width={strokeW}
     stroke-dasharray={fmt?.dashArray ?? undefined}
   />
@@ -121,7 +133,7 @@
         y={geo.rect.y + geo.rect.height / 2 + fontSize * 0.35}
         text-anchor="middle"
         font-size={fontSize}
-        style="fill: hsl(var(--sld-pos));"
+        style={textStyle}
         class="select-none font-medium"
       >
         {pos.label}
