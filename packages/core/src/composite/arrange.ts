@@ -108,6 +108,61 @@ export function removeOverlaps(items: readonly OverlapItem[], options: RemoveOve
   return out;
 }
 
+/** Two frames that overlap, or come within the clearance (see {@link findOverlaps}). */
+export interface OverlapPair {
+  /** The pair's ids, in input order (`a` came first). */
+  a: string;
+  b: string;
+  /**
+   * Where the two frames intersect. Zero width or height when they only come
+   * within the clearance without touching.
+   */
+  overlap: Rect;
+}
+
+export interface FindOverlapsOptions {
+  /** Report frames closer than this too (default 0: only frames that really overlap). */
+  gap?: number;
+}
+
+/**
+ * Every pair of frames that overlap, or come within `gap` of each other: a
+ * query only, nothing moves (see {@link removeOverlaps} to separate them).
+ * E.g. to warn about two locked drawings that can't both keep their spot.
+ * Pairs come in input order (by `a`, then `b`), so the result is deterministic.
+ */
+export function findOverlaps(items: readonly OverlapItem[], options: FindOverlapsOptions = {}): OverlapPair[] {
+  const gap = options.gap ?? 0;
+  // Sweep by left edge: only frames starting before `a`'s right edge (+gap) can touch it.
+  const order = items.map((_, i) => i).sort((i, j) => items[i].rect.x - items[j].rect.x || i - j);
+  const found: [number, number][] = [];
+  for (let p = 0; p < order.length; p++) {
+    const a = items[order[p]].rect;
+    for (let q = p + 1; q < order.length; q++) {
+      const b = items[order[q]].rect;
+      if (b.x >= a.x + a.width + gap - EPS) break;
+      if (collides(a, b, gap)) found.push([Math.min(order[p], order[q]), Math.max(order[p], order[q])]);
+    }
+  }
+  found.sort((s, t) => s[0] - t[0] || s[1] - t[1]);
+  return found.map(([i, j]) => {
+    const a = items[i].rect;
+    const b = items[j].rect;
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return {
+      a: items[i].id,
+      b: items[j].id,
+      overlap: {
+        x,
+        y,
+        width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+        height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
+      }
+    };
+  });
+}
+
 /** True when two frames are closer than `gap` on both axes. */
 function collides(a: Rect, b: Rect, gap: number): boolean {
   return (
