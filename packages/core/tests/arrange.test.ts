@@ -94,6 +94,49 @@ describe('removeOverlaps', () => {
     expect(removeOverlaps(items, { gap: 24 })).toEqual(out);
   });
 
+  it('gets a frame out from between two fixed ones with no room between them', () => {
+    // 180 px between A and C: too narrow for B (200 px + two 20 px gaps).
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 190, y: 0, ...BOX } },
+      { id: 'c', rect: { x: 380, y: 0, ...BOX } }
+    ];
+    const out = removeOverlaps(items, { gap: 20, fixed: ['a', 'c'], expand: false });
+    const rects = items.map((it) => moved(it.rect, out.get(it.id)));
+    expect(anyCollision(rects, 20)).toBe(false);
+    // The nearest clear spot: straight above (as near as below; up wins the tie).
+    expect(out.get('b')).toEqual({ x: 0, y: -92 });
+    expect(removeOverlaps(items, { gap: 20, fixed: ['a', 'c'], expand: false })).toEqual(out);
+  });
+
+  it('escapes a pocket of fixed frames to the nearest clear spot', () => {
+    // B sits in a U of fixed frames: walls left and right, a floor below.
+    const items = [
+      { id: 'left', rect: { x: 0, y: 0, width: 100, height: 300 } },
+      { id: 'right', rect: { x: 300, y: 0, width: 100, height: 300 } },
+      { id: 'floor', rect: { x: 0, y: 300, width: 400, height: 100 } },
+      { id: 'b', rect: { x: 90, y: 150, width: 220, height: 100 } }
+    ];
+    const fixed = ['left', 'right', 'floor'];
+    const out = removeOverlaps(items, { gap: 10, fixed });
+    for (const id of fixed) expect(out.get(id)).toEqual({ x: 0, y: 0 });
+    // The walls touch each other on purpose; only B has to be clear.
+    const b = moved(items[3].rect, out.get('b'));
+    for (const it of items.slice(0, 3)) expect(collide(b, it.rect, 10)).toBe(false);
+    // Up and out of the U is nearer than around a wall.
+    expect(out.get('b')).toEqual({ x: 0, y: -260 });
+  });
+
+  it('with one fixed neighbour, moves the same as a plain push', () => {
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 150, y: 20, ...BOX } }
+    ];
+    const out = removeOverlaps(items, { gap: 10, fixed: ['a'] });
+    // 60 px into A horizontally (with the gap), 62 px vertically: out to the right.
+    expect(out.get('b')).toEqual({ x: 60, y: 0 });
+  });
+
   it('parts identical frames by input order', () => {
     const items = [
       { id: 'first', rect: { x: 0, y: 0, ...BOX } },
