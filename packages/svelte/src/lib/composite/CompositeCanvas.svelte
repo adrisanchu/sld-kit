@@ -472,7 +472,7 @@
   {#each layout.children as child (child.instance.id)}
     <ChildDiagramView
       {child}
-      interactive={interactive && !exporting}
+      {interactive}
       {explore}
       focused={explore && child.instance.id === focusedId}
       dimmed={!exporting && explore && focusedId !== null && child.instance.id !== focusedId}

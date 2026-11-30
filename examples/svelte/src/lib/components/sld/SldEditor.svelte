@@ -18,7 +18,6 @@
     SnapshotCommand,
     AddLaneCommand,
     RemoveLaneCommand,
-    SvgExporter,
     nextPositionLabel,
     nextExternalLabel,
     newId,
@@ -64,6 +63,7 @@
     SLD_VIEW_STYLE
   } from '$lib/components/sld/theme';
   import { commissioningResolver } from '$lib/components/sld/commissioning';
+  import { lightScheme } from '$lib/sld/lightScheme';
 
   /**
    * Composition root of the SLD editor. Owns per-instance editor state (the
@@ -75,7 +75,6 @@
   export let doc: SldDocument;
   export let userRole: string = 'viewer';
 
-  const svgExporter = new SvgExporter();
   const stack = new CommandStack();
 
   $: docStore = createDocStore(doc);
@@ -491,12 +490,10 @@
     downloadText(`${slugify(doc.meta.name)}.sld.json`, json, 'application/json');
   }
 
-  function exportSvg() {
-    // Standalone, PowerPoint-safe SVG from the same layout the view uses.
-    // The same resolver drives export, so exported borders match the screen.
-    const svg = svgExporter.export(doc, {
-      theme: { resolveElementFormat: commissioningResolver }
-    });
+  async function exportSvg() {
+    // A PowerPoint-safe snapshot of what the canvas shows (colours by type or
+    // voltage, commissioning borders, hidden labels), in the light scheme.
+    const svg = await canvas.exportSvg({ beforeSnapshot: lightScheme });
     downloadText(`${slugify(doc.meta.name)}.sld.svg`, svg, 'image/svg+xml');
   }
 
