@@ -86,8 +86,15 @@ export function snapshotSvg(root: SVGSVGElement, options: SnapshotSvgOptions = {
   const bounds: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const rootCtm = safeInverse(root.getScreenCTM?.() ?? null);
   const body: string[] = [];
-  for (const child of Array.from(root.children))
-    walk(child, body, { toColor, bounds, rootCtm, measure: !options.bounds });
+  const ctx: WalkContext = { toColor };
+  for (const child of Array.from(root.children)) {
+    const before = body.length;
+    walk(child, body, ctx);
+    // Measure only the top-level nodes that made it into the export: a group's
+    // box covers its children and the padding covers stroke widths — far
+    // cheaper than measuring thousands of leaves.
+    if (!options.bounds && body.length > before) grow(bounds, rootCtm, child as SVGGraphicsElement);
+  }
 
   const padding = options.padding ?? 20;
   const frame =
@@ -177,9 +184,6 @@ interface Bounds {
 
 interface WalkContext {
   toColor: (css: string) => SnapshotColor | null;
-  bounds: Bounds;
-  rootCtm: DOMMatrix | null;
-  measure: boolean;
 }
 
 function walk(el: Element, out: string[], ctx: WalkContext): void {
@@ -213,7 +217,6 @@ function walk(el: Element, out: string[], ctx: WalkContext): void {
     if (!paint.fill && !paint.stroke) return; // a transparent hit area
     out.push(tag(name, { ...geometry(el, cs), ...paint.attrs, opacity: opacityAttr(opacity) }));
   }
-  if (ctx.measure) grow(ctx, el as SVGGraphicsElement, paint.stroke ? num(cs.strokeWidth, 1) / 2 : 0);
 }
 
 /** A `<text>`'s content: its text nodes, and `<tspan>`s with their own position and paint. */
@@ -320,8 +323,8 @@ function fontAttrs(cs: CSSStyleDeclaration): Record<string, string | number | un
 
 // ── Bounds ───────────────────────────────────────────────────────────────────
 
-/** Grow the bounds by an element's box (+ half its stroke), in the root's user units. */
-function grow(ctx: WalkContext, el: SVGGraphicsElement, pad: number): void {
+/** Grow the bounds by an element's box, in the root's user units. */
+function grow(bounds: Bounds, rootCtm: DOMMatrix | null, el: SVGGraphicsElement): void {
   if (typeof el.getBBox !== 'function') return;
   let box: DOMRect;
   try {
@@ -329,22 +332,22 @@ function grow(ctx: WalkContext, el: SVGGraphicsElement, pad: number): void {
   } catch {
     return;
   }
-  const m = ctx.rootCtm && el.getScreenCTM ? (el.getScreenCTM() ?? null) : null;
-  const toRoot = m && ctx.rootCtm ? ctx.rootCtm.multiply(m) : null;
+  const m = rootCtm && el.getScreenCTM ? (el.getScreenCTM() ?? null) : null;
+  const toRoot = m && rootCtm ? rootCtm.multiply(m) : null;
   const corners = [
-    [box.x - pad, box.y - pad],
-    [box.x + box.width + pad, box.y - pad],
-    [box.x - pad, box.y + box.height + pad],
-    [box.x + box.width + pad, box.y + box.height + pad]
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x, box.y + box.height],
+    [box.x + box.width, box.y + box.height]
   ];
   for (const [x, y] of corners) {
     const p = toRoot
       ? { x: toRoot.a * x + toRoot.c * y + toRoot.e, y: toRoot.b * x + toRoot.d * y + toRoot.f }
       : { x, y };
-    ctx.bounds.minX = Math.min(ctx.bounds.minX, p.x);
-    ctx.bounds.minY = Math.min(ctx.bounds.minY, p.y);
-    ctx.bounds.maxX = Math.max(ctx.bounds.maxX, p.x);
-    ctx.bounds.maxY = Math.max(ctx.bounds.maxY, p.y);
+    bounds.minX = Math.min(bounds.minX, p.x);
+    bounds.minY = Math.min(bounds.minY, p.y);
+    bounds.maxX = Math.max(bounds.maxX, p.x);
+    bounds.maxY = Math.max(bounds.maxY, p.y);
   }
 }
 

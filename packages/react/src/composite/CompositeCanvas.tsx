@@ -714,7 +714,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         <ChildDiagramView
           key={child.instance.id}
           child={child}
-          interactive={interactive && !drawMode && live}
+          // Not gated on `live`: `interactive` only sets cursors and handlers, and
+          // keeping it lets the memoised children skip both export re-renders.
+          interactive={interactive && !drawMode}
           explore={explore}
           focused={explore && child.instance.id === focusedId}
           dimmed={live && explore && focusedId !== null && child.instance.id !== focusedId}

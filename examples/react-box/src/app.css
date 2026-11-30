@@ -411,6 +411,23 @@
 .dark {
   --sld-bolt: oklch(0.869 0.022 252.894);
 }
+/* Two locked drawings overlap (see `lockedOverlaps` in App.tsx): amber, louder. */
+:root {
+  --sld-bolt-warn: oklch(0.666 0.179 58.318);
+}
+.dark {
+  --sld-bolt-warn: oklch(0.828 0.189 84.429);
+}
+.sld-bolt-warn {
+  --sld-bolt: var(--sld-bolt-warn);
+}
+.sld-bolt-warn .sld-bolt-plate[data-view='detail'] {
+  fill-opacity: 0.18;
+}
+.sld-bolt-warn .sld-bolt-frame {
+  stroke-opacity: 0.9;
+  stroke-width: 1.5;
+}
 .sld-bolt-plate {
   fill: var(--sld-bolt);
   fill-opacity: 0.34;
