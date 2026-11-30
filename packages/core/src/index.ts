@@ -243,9 +243,12 @@ export { tallyComposite, type CompositeTally } from './composite/tally';
 export { tidyCommand, TIDY_BOX_GAP, type TidyOptions } from './composite/tidy';
 export {
   removeOverlaps,
+  findOverlaps,
   projectLocations,
   arrangeByAnchors,
   type OverlapItem,
+  type OverlapPair,
+  type FindOverlapsOptions,
   type RemoveOverlapsOptions,
   type ArrangeItem,
   type ArrangeOptions

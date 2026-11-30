@@ -3,7 +3,6 @@
   import {
     CompositeLayoutEngine,
     CompositeSerializer,
-    CompositeSvgExporter,
     CommandStack,
     LayoutEngine,
     AddChildCommand,
@@ -49,6 +48,7 @@
     SLD_ASSET_LEGEND_LABELS
   } from '$lib/components/sld/theme';
   import { commissioningResolver, commissioningCategory } from '$lib/components/sld/commissioning';
+  import { lightScheme } from '$lib/sld/lightScheme';
 
   /**
    * Composition root of the composite ("diagram of diagrams") editor. A small
@@ -66,7 +66,6 @@
   const TEXT_SCREEN_SIZE = { minPx: 11 };
   export let userRole: string = 'viewer';
 
-  const svgExporter = new CompositeSvgExporter();
   const stack = new CommandStack<CompositeDocument>();
 
   $: docStore = createDocStore(doc);
@@ -615,10 +614,9 @@
     downloadText(`${slugify(doc.meta.name)}.composite.json`, json, 'application/json');
   }
 
-  function exportSvg() {
-    const svg = svgExporter.export(doc, {
-      theme: { resolveElementFormat: commissioningResolver }
-    });
+  async function exportSvg() {
+    // A PowerPoint-safe snapshot of what the canvas shows, in the light scheme.
+    const svg = await canvas.exportSvg({ beforeSnapshot: lightScheme });
     downloadText(`${slugify(doc.meta.name)}.composite.svg`, svg, 'image/svg+xml');
   }
 

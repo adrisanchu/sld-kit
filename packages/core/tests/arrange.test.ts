@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { removeOverlaps, projectLocations, arrangeByAnchors, type ArrangeItem, type Rect } from '../src';
+import { removeOverlaps, findOverlaps, projectLocations, arrangeByAnchors, type ArrangeItem, type Rect } from '../src';
 
 const BOX = { width: 200, height: 72 };
 
@@ -94,6 +94,49 @@ describe('removeOverlaps', () => {
     expect(removeOverlaps(items, { gap: 24 })).toEqual(out);
   });
 
+  it('gets a frame out from between two fixed ones with no room between them', () => {
+    // 180 px between A and C: too narrow for B (200 px + two 20 px gaps).
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 190, y: 0, ...BOX } },
+      { id: 'c', rect: { x: 380, y: 0, ...BOX } }
+    ];
+    const out = removeOverlaps(items, { gap: 20, fixed: ['a', 'c'], expand: false });
+    const rects = items.map((it) => moved(it.rect, out.get(it.id)));
+    expect(anyCollision(rects, 20)).toBe(false);
+    // The nearest clear spot: straight above (as near as below; up wins the tie).
+    expect(out.get('b')).toEqual({ x: 0, y: -92 });
+    expect(removeOverlaps(items, { gap: 20, fixed: ['a', 'c'], expand: false })).toEqual(out);
+  });
+
+  it('escapes a pocket of fixed frames to the nearest clear spot', () => {
+    // B sits in a U of fixed frames: walls left and right, a floor below.
+    const items = [
+      { id: 'left', rect: { x: 0, y: 0, width: 100, height: 300 } },
+      { id: 'right', rect: { x: 300, y: 0, width: 100, height: 300 } },
+      { id: 'floor', rect: { x: 0, y: 300, width: 400, height: 100 } },
+      { id: 'b', rect: { x: 90, y: 150, width: 220, height: 100 } }
+    ];
+    const fixed = ['left', 'right', 'floor'];
+    const out = removeOverlaps(items, { gap: 10, fixed });
+    for (const id of fixed) expect(out.get(id)).toEqual({ x: 0, y: 0 });
+    // The walls touch each other on purpose; only B has to be clear.
+    const b = moved(items[3].rect, out.get('b'));
+    for (const it of items.slice(0, 3)) expect(collide(b, it.rect, 10)).toBe(false);
+    // Up and out of the U is nearer than around a wall.
+    expect(out.get('b')).toEqual({ x: 0, y: -260 });
+  });
+
+  it('with one fixed neighbour, moves the same as a plain push', () => {
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 150, y: 20, ...BOX } }
+    ];
+    const out = removeOverlaps(items, { gap: 10, fixed: ['a'] });
+    // 60 px into A horizontally (with the gap), 62 px vertically: out to the right.
+    expect(out.get('b')).toEqual({ x: 60, y: 0 });
+  });
+
   it('parts identical frames by input order', () => {
     const items = [
       { id: 'first', rect: { x: 0, y: 0, ...BOX } },
@@ -102,6 +145,60 @@ describe('removeOverlaps', () => {
     const out = removeOverlaps(items);
     // The cheaper axis for a 200×72 box is vertical; the first one goes up.
     expect(out.get('first')!.y).toBeLessThan(out.get('second')!.y);
+  });
+});
+
+describe('findOverlaps', () => {
+  it('finds nothing among frames that are apart', () => {
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 300, y: 0, ...BOX } },
+      { id: 'c', rect: { x: 0, y: 200, ...BOX } }
+    ];
+    expect(findOverlaps(items)).toEqual([]);
+    expect(findOverlaps([])).toEqual([]);
+  });
+
+  it('reports each overlapping pair with its intersection', () => {
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 150, y: 20, ...BOX } }
+    ];
+    expect(findOverlaps(items)).toEqual([{ a: 'a', b: 'b', overlap: { x: 150, y: 20, width: 50, height: 52 } }]);
+  });
+
+  it('counts frames within the gap, with an empty intersection', () => {
+    const items = [
+      { id: 'a', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'b', rect: { x: 210, y: 0, ...BOX } }
+    ];
+    expect(findOverlaps(items)).toEqual([]);
+    expect(findOverlaps(items, { gap: 20 })).toEqual([
+      { a: 'a', b: 'b', overlap: { x: 210, y: 0, width: 0, height: 72 } }
+    ]);
+    // Touching edges don't overlap.
+    expect(findOverlaps([items[0], { id: 'c', rect: { x: 200, y: 0, ...BOX } }])).toEqual([]);
+  });
+
+  it('lists pairs in input order, whatever the frames’ positions', () => {
+    const items = [
+      { id: 'right', rect: { x: 300, y: 0, ...BOX } },
+      { id: 'left', rect: { x: 0, y: 0, ...BOX } },
+      { id: 'middle', rect: { x: 150, y: 0, ...BOX } }
+    ];
+    expect(findOverlaps(items).map(({ a, b }) => [a, b])).toEqual([
+      ['right', 'middle'],
+      ['left', 'middle']
+    ]);
+  });
+
+  it('agrees with removeOverlaps: nothing left once they are separated', () => {
+    const r = rng(3);
+    const items = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, rect: { x: r() * 600, y: r() * 300, ...BOX } }));
+    expect(findOverlaps(items, { gap: 16 }).length).toBeGreaterThan(0);
+    const out = removeOverlaps(items, { gap: 16 });
+    const separated = items.map((it) => ({ id: it.id, rect: moved(it.rect, out.get(it.id)) }));
+    expect(findOverlaps(separated, { gap: 16 })).toEqual([]);
   });
 });
 

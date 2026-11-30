@@ -110,8 +110,6 @@ describe('frozen layout (freeze)', () => {
     for (const id of ['a', 'b', 'c']) expect(boundsOf(next, id)).toEqual(boundsOf(first, id));
   });
 
-  // Where there is room. Squeezed between two drawings that hold still with no
-  // room for it, it can stay overlapping — the deferred "trapped" case.
   it('places a moved drawing clear of the ones holding still, where there is room', () => {
     const doc = blockedDoc(false);
     const engine = frozenEngine();
@@ -119,6 +117,16 @@ describe('frozen layout (freeze)', () => {
     doc.setChildTransform('d', 600, 200, 0); // half onto C, room below it
     const next = engine.layout(doc);
     expect(overlap(boundsOf(next, 'd'), boundsOf(next, 'c'))).toBe(false);
+  });
+
+  it('gets a drawing out from between two that hold still with no room between them (#114)', () => {
+    const doc = blockedDoc(false);
+    const engine = frozenEngine();
+    engine.layout(doc);
+    // An undo or import drops D right between A and C, onto both.
+    doc.setChildTransform('d', 300, 0, 0);
+    const next = engine.layout(doc);
+    for (const id of ['a', 'b', 'c']) expect(overlap(boundsOf(next, 'd'), boundsOf(next, id))).toBe(false);
   });
 
   it('changes nothing when off', () => {

@@ -307,7 +307,7 @@ export function voltageClass(kv: number | undefined): string {
   return 'sld-volt-unknown';
 }
 
-/** Voltage bucket → a light box-fill colour for the office-safe SVG export. */
+/** Voltage bucket → a light fill colour (the import dialog's map preview). */
 export function voltageFill(kv: number | undefined): string {
   if (kv != null && kv >= 400) return '#dcfce7';
   if (kv != null && kv >= 220) return '#fae8ff';

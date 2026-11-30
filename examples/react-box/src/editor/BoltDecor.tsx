@@ -28,7 +28,7 @@ const TINY_BOX_PX = 56;
 export function boltDecor(
   child: ChildLayout,
   { pxPerUnit }: ChildDecorView,
-  opts: { boxMode: boolean; shake: boolean }
+  opts: { boxMode: boolean; shake: boolean; overlap?: boolean }
 ): ChildDecor | null {
   if (!child.instance.locked || !(pxPerUnit > 0)) return null;
   const unit = 1 / pxPerUnit; // world units per screen px
@@ -52,8 +52,10 @@ export function boltDecor(
   const wb = child.worldBounds;
   const tiny = wb.width * pxPerUnit < TINY_BOX_PX;
   const plate = (tiny ? PLATE_PX / 2 : PLATE_PX) * unit;
+  // Overlapping another locked drawing: the same look in amber (`.sld-bolt-warn`).
+  const warn = opts.overlap ? 'sld-bolt-warn' : undefined;
   const under = (
-    <g transform={transform}>
+    <g transform={transform} className={warn}>
       {frames.map(grow).map((f, i) => (
         <path
           key={i}
@@ -69,7 +71,7 @@ export function boltDecor(
   // The tab sits on the top-right corner of the (padded) world bounds.
   const corner = { x: wb.x + wb.width + pad, y: wb.y - pad };
   const over = (
-    <>
+    <g className={warn}>
       {!asBox && (
         <g transform={transform}>
           {frames.map(grow).map((f, i) => (
@@ -91,7 +93,7 @@ export function boltDecor(
           )}
         </g>
       </g>
-    </>
+    </g>
   );
   return { under, over };
 }

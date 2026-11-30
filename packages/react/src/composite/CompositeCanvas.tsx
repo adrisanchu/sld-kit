@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   LEADER_DOT_RADIUS,
   LEADER_OPACITY,
@@ -45,6 +46,7 @@ import { SelectionFrame } from './SelectionFrame';
 import { frameSpecs, hoverKey, type ChildHover, type FrameCorners } from './frameGeometry';
 import { SymbolGlyph } from './SymbolGlyph';
 import { orthogonalizePolyline } from './routing';
+import { captureCanvas, type ExportSvgOptions } from '../snapshot';
 
 /** Centre a glyph box of `symbolSize` on a line adornment's anchor point. */
 function glyphBox(g: LineGlyph): Rect {
@@ -215,6 +217,17 @@ export interface CompositeCanvasHandle {
   flyTo(bounds: ContentBounds, opts?: { durationMs?: number }): void;
   /** Smoothly return to the whole-composite fit. */
   flyToFit(opts?: { durationMs?: number }): void;
+  /**
+   * Export what the canvas shows as a standalone, Office-safe SVG string: every
+   * computed style (CSS classes, variables, the app's own rules) baked into
+   * presentation attributes, framed on the whole composite (not the viewport),
+   * in the current view (box or detail, expanded children, label toggles). The
+   * clean view: no selection, hover, handles or `childDecor`; texts at their
+   * layout size (no zoom growth); elements of the app's own overlays marked
+   * `data-sld-chrome` are left out too. Call it from an event handler (it
+   * re-renders synchronously); see `ExportSvgOptions`.
+   */
+  exportSvg(options?: ExportSvgOptions): Promise<string>;
 }
 
 /** Snap distance for drawn ends, in composite (SVG) units. */
@@ -297,14 +310,23 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
+  // `exportSvg`: while true, the canvas looks unselected and unhovered, with
+  // texts at their layout size, for one synchronous snapshot. Chrome (frames,
+  // handles, decorations) stays mounted — no entry animation replays
+  // afterwards — and is skipped as `data-sld-chrome`.
+  const [exporting, setExporting] = useState(false);
+  const live = !exporting;
+
   // ── Zoom-aware line names (opt-in) ────────────────────────────────────────
   // Screen px per world unit from the live viewBox; the core re-places each name
   // at the size that keeps it readable without outgrowing its line.
-  const pxPerUnit = (() => {
+  const viewPxPerUnit = (() => {
     const rect =
       lineNameScreenSize || textScreenSize || childDecor ? svgRef.current?.getBoundingClientRect() : undefined;
     return rect && viewBox.w > 0 && viewBox.h > 0 ? Math.min(rect.width / viewBox.w, rect.height / viewBox.h) : 0;
   })();
+  // The export draws texts at their layout size (0 = no zoom growth).
+  const pxPerUnit = live ? viewPxPerUnit : 0;
   const minPx = lineNameScreenSize?.minPx;
   // Zoom-aware texts (all kinds): growth caps once per layout, sizes per zoom.
   const textMinPx = textScreenSize?.minPx;
@@ -377,7 +399,17 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       zoomIn: () => pz.zoomIn(),
       zoomOut: () => pz.zoomOut(),
       flyTo: (bounds, opts) => pz.flyTo(bounds, opts),
-      flyToFit: (opts) => pz.flyToFit(opts)
+      flyToFit: (opts) => pz.flyToFit(opts),
+      exportSvg: async (options) => {
+        const svg = svgRef.current;
+        if (!svg) throw new Error('CompositeCanvas.exportSvg: the canvas is not mounted');
+        return captureCanvas(
+          svg,
+          () => flushSync(() => setExporting(true)),
+          () => flushSync(() => setExporting(false)),
+          options
+        );
+      }
     }),
     [pz]
   );
@@ -555,10 +587,15 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     []
   );
 
-  // App decorations, asked once per render (they follow the zoom).
+  // App decorations, asked once per render (they follow the zoom). Screen only:
+  // kept as they are while exporting, and left out of the export as chrome.
   const decor = childDecor
-    ? orderedChildren.map((child) => ({ id: child.instance.id, ...(childDecor(child, { pxPerUnit }) ?? {}) }))
+    ? orderedChildren.map((child) => ({
+        id: child.instance.id,
+        ...(childDecor(child, { pxPerUnit: viewPxPerUnit }) ?? {})
+      }))
     : null;
+  const shownLineId = live ? selectedLineId : null;
   const fmt = formatResolver ?? undefined;
 
   return (
@@ -630,9 +667,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             <path
               d={connectionPath(ln.points, undefined, SLD_LAYOUT.hopRadius, ln.cornerRadius)}
               fill="none"
-              stroke={ln.line.id !== selectedLineId && lf?.stroke ? lf.stroke : 'currentColor'}
+              stroke={ln.line.id !== shownLineId && lf?.stroke ? lf.stroke : 'currentColor'}
               strokeWidth={
-                ln.line.id === selectedLineId
+                ln.line.id === shownLineId
                   ? cs.lineSelectedStrokeWidth
                   : (lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.lineStrokeWidth))
               }
@@ -667,7 +704,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           the neighbouring boxes it may overlap. */}
       {decor?.map(({ id, under }) =>
         under ? (
-          <g key={`decor-under:${id}`} className="pointer-events-none">
+          <g key={`decor-under:${id}`} className="pointer-events-none" data-sld-chrome>
             {under}
           </g>
         ) : null
@@ -677,10 +714,12 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         <ChildDiagramView
           key={child.instance.id}
           child={child}
+          // Not gated on `live`: `interactive` only sets cursors and handlers, and
+          // keeping it lets the memoised children skip both export re-renders.
           interactive={interactive && !drawMode}
           explore={explore}
           focused={explore && child.instance.id === focusedId}
-          dimmed={explore && focusedId !== null && child.instance.id !== focusedId}
+          dimmed={live && explore && focusedId !== null && child.instance.id !== focusedId}
           tokens={tokens}
           colorClass={childColorClass(child)}
           connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
@@ -807,7 +846,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       {/* App decorations above the children (e.g. badges), under the selection. */}
       {decor?.map(({ id, over }) =>
         over ? (
-          <g key={`decor-over:${id}`} className="pointer-events-none">
+          <g key={`decor-over:${id}`} className="pointer-events-none" data-sld-chrome>
             {over}
           </g>
         ) : null
@@ -859,7 +898,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           resolved world position; if some vertex didn't resolve we hide the handles
           rather than misplace them. */}
       {selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length && (
-        <>
+        <g data-sld-chrome>
           {/* Hollow "add" handles at each segment midpoint: click-drag to insert
                 a new bend; the segment index maps to a vertex insert position. */}
           {selectedLine.points.slice(0, -1).map((p, i) => {
@@ -901,36 +940,35 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
               </circle>
             ) : null
           )}
-        </>
+        </g>
       )}
 
       {/* Box-mode feeder handles on the selected child: click one to override its
           exit side (cycles clockwise). Only shown for the selected box so the
           canvas stays uncluttered; auto-facing needs no handle (it's derived). */}
-      {boxMode &&
-        interactive &&
-        !drawMode &&
-        selectedChild &&
-        onPortDirection &&
-        snapTargets
-          .filter((t) => t.instanceId === selectedChild.instance.id)
-          .map((t) => (
-            <circle
-              key={`pin:${t.connectionId}`}
-              cx={t.point.x}
-              cy={t.point.y}
-              r={cs.snapHandleRadius}
-              className="fill-background stroke-primary pointer-events-auto cursor-pointer"
-              strokeWidth={cs.handleStrokeWidth}
-              onPointerDown={(e) => handlePortDirection(t, selectedChild, e)}
-            >
-              <title>Click to rotate this feeder's exit side</title>
-            </circle>
-          ))}
+      {boxMode && interactive && !drawMode && selectedChild && onPortDirection && (
+        <g data-sld-chrome>
+          {snapTargets
+            .filter((t) => t.instanceId === selectedChild.instance.id)
+            .map((t) => (
+              <circle
+                key={`pin:${t.connectionId}`}
+                cx={t.point.x}
+                cy={t.point.y}
+                r={cs.snapHandleRadius}
+                className="fill-background stroke-primary pointer-events-auto cursor-pointer"
+                strokeWidth={cs.handleStrokeWidth}
+                onPointerDown={(e) => handlePortDirection(t, selectedChild, e)}
+              >
+                <title>Click to rotate this feeder's exit side</title>
+              </circle>
+            ))}
+        </g>
+      )}
 
       {/* Draw-mode overlay: snap targets + in-progress polyline. */}
       {drawMode && interactive && (
-        <>
+        <g data-sld-chrome>
           {snapTargets.map((t, i) => (
             <circle
               key={`snap:${i}`}
@@ -961,7 +999,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
               ))}
             </>
           )}
-        </>
+        </g>
       )}
 
       {children}

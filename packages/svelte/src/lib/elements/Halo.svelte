@@ -47,7 +47,7 @@
       : [];
 </script>
 
-<g class="sld-halo text-primary" data-state={state} opacity={state === 'hover' ? 0.55 : undefined}>
+<g class="sld-halo text-primary" data-state={state} opacity={state === 'hover' ? 0.55 : undefined} data-sld-chrome>
   <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="none" class="sld-halo-body" />
   <rect x={o.x} y={o.y} width={o.width} height={o.height} {rx} fill="none" class="sld-halo-outline" style={paint} />
   {#each brackets as d}

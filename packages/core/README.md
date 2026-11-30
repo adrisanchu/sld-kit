@@ -10,7 +10,8 @@ renderer (Svelte, React, plain DOM) and your own theme.
   geometry, and SVG building.
 - **ESM-only**, ships bundled types. Node ≥ 20.
 - **Deterministic export.** The exporter and the live view share one
-  `LayoutEngine`, so what you see is what you export.
+  `LayoutEngine`, so the geometry you see is the geometry you export. (To export
+  the view itself, CSS colours included, use the adapters' `exportSvg`.)
 - **Office-safe SVG.** Presentation attributes only — no `<style>`, no CSS
   variables, no `<marker>`, no `<foreignObject>`. Paste straight into
   PowerPoint.
@@ -296,10 +297,16 @@ seam**: `resolveElementFormat(el) => ElementFormat`. The core never reads `data`
 or knows any domain concept — **the consumer** supplies a function that inspects
 whatever it wants (a `data` field, a CIM class, a commissioning date) and returns
 a generic `ElementFormat`, layered on top of the per-type color. `ElementFormat`
-fields — `strokeWidth`, `dashArray`, `fillOpacity`, `fill`, and `stroke` (the
-colour of a connection or composite line, e.g. grey for a de-energised one) —
-are all office-safe presentation attributes, so exports still paste into
-PowerPoint.
+fields are all office-safe presentation attributes, so exports still paste into
+PowerPoint:
+
+- `strokeWidth`, `dashArray`;
+- `fill`: a position's or bus bar's fill, e.g. a voltage colour;
+- `fillOpacity`: scales the default fill's translucency, or is the absolute
+  alpha of a literal `fill`;
+- `stroke`: a connection's or composite line's colour (e.g. grey for a
+  de-energised one), or a position's or bus bar's border;
+- `text`: a position's or bus bar's label colour.
 
 ```ts
 // Consumer policy: dash + ghost anything the app considers "future".
@@ -309,8 +316,9 @@ const svg = new SvgExporter().export(doc, { theme: { resolveElementFormat: byFut
 ```
 
 Absent a resolver (as in `DEFAULT_THEME`) the overlay is a no-op and output is
-byte-for-byte unchanged. Feed the **same** resolver to the live Svelte views
-(their `formatResolver` prop) so screen and export match. Composite tie-lines are
+byte-for-byte unchanged. Feed the **same** resolver to the adapters' views
+(their `formatResolver` prop): they draw every field exactly as the exporter
+does, so one rule styles both. Composite tie-lines are
 backed by more than one connection; `firstFormat(linkConnections(link, children),
 resolve)` (and `lineConnections` for hand-drawn lines) styles a tie-line from the
 first backing connection the resolver formats — so tagging **either** diagram is
@@ -598,7 +606,11 @@ imported at once. Full rules in
   places boxes without overlaps while keeping who sits west / north of whom.
   `compaction` runs from `0` (true distances) to `1` (even spacing) and also
   caps the overall size. `removeOverlaps(rects, { gap, fixed })` is the
-  separation step on its own.
+  separation step on its own; a frame trapped between `fixed` ones with no
+  room between them jumps to the nearest spot clear of all of them, so no
+  movable frame ends up overlapping a fixed one. `findOverlaps(rects, { gap })`
+  only reports the pairs that overlap (e.g. to warn about two locked children
+  that can't both keep their spot).
 - **Detail spread.** `new CompositeLayoutEngine(…, { detailSpread: {} })`: in
   detail view each drawing is centred on its box and overlapping drawings are
   pushed apart, at layout time only. A child's `x` / `y` stays its box-view
@@ -705,7 +717,7 @@ and the composite classes (`CompositeDocument`,
 helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `placeLineName` / `lineNameLayout` / `fittedLineNameSize` /
 `readableLineNameSize`, the placement helpers `removeOverlaps` /
-`projectLocations` / `arrangeByAnchors`, and `tidyCommand`).
+`findOverlaps` / `projectLocations` / `arrangeByAnchors`, and `tidyCommand`).
 
 See [`docs/architecture.md`](../../docs/architecture.md) for the design.
 

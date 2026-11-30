@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, createEventDispatcher } from 'svelte';
+  import { onMount, createEventDispatcher, tick } from 'svelte';
   import {
     LEADER_DOT_RADIUS,
     LEADER_OPACITY,
@@ -28,6 +28,7 @@
   import ChildDiagramView from './ChildDiagramView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
   import { frameSpecs, hoverKey, type ChildHover, type FrameCorners } from './frameGeometry';
+  import { captureCanvasAsync, type ExportSvgOptions } from '../snapshot';
 
   /**
    * SVG host of the composite. A sibling of `SldCanvas`, sharing only the
@@ -233,7 +234,14 @@
     const rect = enabled ? svgEl?.getBoundingClientRect() : undefined;
     return rect && vb.w > 0 && vb.h > 0 ? Math.min(rect.width / vb.w, rect.height / vb.h) : 0;
   }
-  $: pxPerUnit = pxPerUnitOf($viewBox, lineNameScreenSize !== null || textScreenSize !== null);
+  // `exportSvg`: while true, the canvas looks unselected and unhovered, with
+  // texts at their layout size, for one snapshot. Chrome (frames, handles)
+  // stays mounted — no entry animation replays afterwards — and is skipped as
+  // `data-sld-chrome`.
+  let exporting = false;
+  // The export draws texts at their layout size (0 = no zoom growth).
+  $: pxPerUnit = exporting ? 0 : pxPerUnitOf($viewBox, lineNameScreenSize !== null || textScreenSize !== null);
+  $: shownLineId = exporting ? null : selectedLineId;
   /** A line's callout leaders: its rating's, then its name's, at their current sizes. */
   function leadersOf(
     label: { leader?: TextLeader } | null | undefined,
@@ -309,6 +317,32 @@
   /** Smoothly return to the whole-composite fit. */
   export function flyToFit(opts?: { durationMs?: number }) {
     pz.flyToFit(opts);
+  }
+
+  /**
+   * Export what the canvas shows as a standalone, Office-safe SVG string: every
+   * computed style (CSS classes, variables, the app's own rules) baked into
+   * presentation attributes, framed on the whole composite (not the viewport),
+   * in the current view (label toggles, explore focus). The clean view: no
+   * selection, hover or handles; texts at their layout size (no zoom growth);
+   * elements of the app's own overlays marked `data-sld-chrome` are left out
+   * too. Call it from an event handler, without awaiting anything else first;
+   * see `ExportSvgOptions`.
+   */
+  export async function exportSvg(options: ExportSvgOptions = {}): Promise<string> {
+    if (!svgEl) throw new Error('CompositeCanvas.exportSvg: the canvas is not mounted');
+    return captureCanvasAsync(
+      svgEl,
+      async () => {
+        exporting = true;
+        await tick();
+      },
+      async () => {
+        exporting = false;
+        await tick();
+      },
+      options
+    );
   }
 
   function handlePointerDown(e: PointerEvent) {
@@ -426,8 +460,8 @@
       stroke={cls ? 'currentColor' : undefined}
       class={cls ?? 'stroke-primary'}
       style={cls ? 'color: hsl(var(--sld-pos))' : ''}
-      style:stroke={ln.line.id !== selectedLineId ? lf?.stroke : undefined}
-      stroke-width={ln.line.id === selectedLineId
+      style:stroke={ln.line.id !== shownLineId ? lf?.stroke : undefined}
+      stroke-width={ln.line.id === shownLineId
         ? cs.lineSelectedStrokeWidth
         : (lf?.strokeWidth ?? cs.lineStrokeWidth)}
       stroke-dasharray={lf?.dashArray ?? undefined}
@@ -441,7 +475,7 @@
       {interactive}
       {explore}
       focused={explore && child.instance.id === focusedId}
-      dimmed={explore && focusedId !== null && child.instance.id !== focusedId}
+      dimmed={!exporting && explore && focusedId !== null && child.instance.id !== focusedId}
       {tokens}
       colorClass={childColorClass(child)}
       connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
@@ -566,6 +600,7 @@
        so handles are drawn at the resolved point). If some vertex didn't resolve,
        the mapping breaks and we hide the handles rather than misplace them. -->
   {#if selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length}
+    <g data-sld-chrome>
     <!-- Hollow "add" handles at each segment midpoint: click-drag to insert a
          new bend; the segment index maps straight to a vertex insert position. -->
     {#each selectedLine.points.slice(0, -1) as p, i}
@@ -607,10 +642,12 @@
         </circle>
       {/if}
     {/each}
+    </g>
   {/if}
 
   <!-- Draw-mode overlay: snap targets + in-progress polyline. -->
   {#if drawMode && interactive}
+    <g data-sld-chrome>
     {#each snapTargets as t}
       <circle
         cx={t.point.x}
@@ -634,6 +671,7 @@
         <circle cx={p.x} cy={p.y} r={cs.draftPointRadius} class="fill-primary" />
       {/each}
     {/if}
+    </g>
   {/if}
 
   <slot />

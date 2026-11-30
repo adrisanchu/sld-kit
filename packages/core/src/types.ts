@@ -144,8 +144,7 @@ export const LABEL_ANCHORS: readonly LabelAnchor[] = [
  * position's row relative to the bus bars.
  *
  * `tap` (element endpoints) and `side` (external endpoints) are the v2
- * additions for virtual-node routing (see
- * `docs/requirements/sld-virtual-nodes.md`):
+ * additions for virtual-node routing:
  *  - `tap` marks which row gap of the position the external arrow attaches
  *    to — the virtual junction node, between two positions, instead of the
  *    box edge. Only meaningful when the element is a `Position` and the

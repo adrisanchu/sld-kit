@@ -83,6 +83,7 @@
   data-section={section}
   data-corners={cornerStyle === 'dots' ? undefined : cornerStyle}
   opacity={state === 'hover' ? 0.55 : undefined}
+  data-sld-chrome
 >
   {#if sel.bodyRadius > 0}
     <path d={roundedPath(src, sel.bodyRadius)} fill="none" class="sld-selection-body" />

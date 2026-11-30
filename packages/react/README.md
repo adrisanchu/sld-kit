@@ -85,7 +85,8 @@ buttons.
 ## Imperative canvas API
 
 `SldCanvas` forwards a ref exposing `clientToSvg`, `svgToClient`, `zoomToFit`,
-`zoomIn`, `zoomOut`, `getViewBox` and `getSvgElement`:
+`zoomIn`, `zoomOut`, `getViewBox`, `getSvgElement` and `exportSvg` (see
+[Exporting what you see](#exporting-what-you-see-exportsvg)):
 
 ```tsx
 const canvasRef = useRef<SldCanvasHandle>(null);
@@ -109,6 +110,57 @@ const canvasRef = useRef<SldCanvasHandle>(null);
   {ghost && <GhostPreview rect={layout.cellRect(ghost.cell)} valid={ghost.valid} />}
 </SldCanvas>
 ```
+
+## Exporting what you see (`exportSvg`)
+
+Both canvas handles (`SldCanvas`, `CompositeCanvas`) have
+`exportSvg(options?): Promise<string>`. It returns a standalone SVG that looks
+exactly like the canvas: every element's **computed** style (type and voltage
+classes, CSS variables, `currentColor`, your own CSS rules, the app font) is
+written out as plain presentation attributes. That covers the current view too:
+box or detail, expanded children, hidden labels, colours.
+
+```tsx
+const canvasRef = useRef<CompositeCanvasHandle>(null);
+
+/** Export in the light scheme, whatever the page shows. */
+function lightScheme() {
+  const root = document.documentElement;
+  if (!root.classList.contains('dark')) return undefined;
+  root.classList.remove('dark');
+  return () => root.classList.add('dark');
+}
+
+async function exportSvg() {
+  const svg = await canvasRef.current?.exportSvg({ beforeSnapshot: lightScheme });
+  if (svg) downloadText('grid.svg', svg, 'image/svg+xml');
+}
+```
+
+- **The clean view.** For the snapshot, the canvas draws nothing as selected,
+  hovered or dragged, and zoom-grown texts (`textScreenSize`,
+  `lineNameScreenSize`) at their layout size. Chrome is left out: halos,
+  selection frames, handles, `childDecor`, and the shipped overlays
+  (`GhostPreview`, `GridOverlay`, `LaneOverlay`).
+- **Your own overlays.** Mark anything you draw inside the canvas that isn't
+  diagram content with `data-sld-chrome` (`CHROME_ATTR`), and the export skips
+  it and everything inside it. Overlays without it (e.g. flow labels) are
+  exported.
+- **`beforeSnapshot`.** Called once the canvas shows the clean view: put the
+  page in the colour scheme the file should use and return how to undo it. It
+  all happens in one task (`flushSync`), so the user never sees the switch.
+  Call `exportSvg` from an event handler.
+- **Office-safe.** Like the core exporters: no `<style>`, classes, `style`
+  attributes, CSS variables or `currentColor`, no `<marker>`, `<use>` or
+  `<foreignObject>`. Colours become `#rrggbb` (including `oklch()` tokens),
+  alpha goes into `fill-opacity` / `stroke-opacity`, and the root has explicit
+  pixel `width` / `height`. The file frames the whole drawing, not the viewport.
+- `padding` (default 20) and `background` (default: the colour behind the
+  canvas; `false` for none) tune the frame. `snapshotSvg(svgElement, options)`
+  is the walker on its own, for any live `<svg>`.
+
+The core `SvgExporter` / `CompositeSvgExporter` stay the headless path (Node,
+CLI, server): theme-driven and byte-stable, but they can't see your CSS.
 
 ## Theming (tokens)
 

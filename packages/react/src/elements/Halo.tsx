@@ -55,7 +55,12 @@ export function Halo({
         )
       : [];
   return (
-    <g className="sld-halo text-primary" data-state={state} opacity={state === 'hover' ? 0.55 : undefined}>
+    <g
+      className="sld-halo text-primary"
+      data-state={state}
+      opacity={state === 'hover' ? 0.55 : undefined}
+      data-sld-chrome
+    >
       <rect {...rect} fill="none" className="sld-halo-body" />
       <rect {...o} rx={rx} fill="none" className="sld-halo-outline" style={paint} />
       {brackets.map((d, i) => (

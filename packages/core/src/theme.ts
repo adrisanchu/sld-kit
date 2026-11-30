@@ -35,15 +35,30 @@ export interface PositionTypeColors {
  */
 export interface ElementFormat {
   strokeWidth?: number;
+  /**
+   * Fill alpha. Over the element's default fill it scales the view's own
+   * translucency; over a literal `fill` it is the absolute alpha (default 1),
+   * on screen as in the export.
+   */
   fillOpacity?: number;
+  /**
+   * Fill colour of a position or bus bar (e.g. a voltage colour). A literal
+   * colour, so it exports; the views draw it as is. Absent → the default.
+   */
   fill?: string;
   /** `stroke-dasharray` value (e.g. `'6 3'`) for the border/line. Absent → solid. */
   dashArray?: string;
   /**
-   * Stroke colour of a connection or composite line (e.g. grey for a
-   * de-energised line). A literal colour, so it exports. Absent → the default.
+   * Stroke colour: a connection or composite line (e.g. grey for a
+   * de-energised line), a position's border, or a bus bar's border (setting it
+   * gives a bar one). A literal colour, so it exports. Absent → the default.
    */
   stroke?: string;
+  /**
+   * Label colour of a position or bus bar (e.g. a darker shade of its `fill`).
+   * A literal colour, so it exports. Absent → the default.
+   */
+  text?: string;
 }
 
 /**

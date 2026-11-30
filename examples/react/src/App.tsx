@@ -12,7 +12,6 @@ import {
   Serializer,
   SldDocument,
   SnapshotCommand,
-  SvgExporter,
   nextPositionLabel,
   type Cell,
   type Command,
@@ -45,6 +44,17 @@ const LABELS: Record<LabelMode, { pos: boolean; conn: boolean; bar: boolean }> =
   topology: { pos: false, conn: true, bar: true },
   none: { pos: false, conn: false, bar: false }
 };
+
+/**
+ * The SVG export's colour scheme: light, whatever the page shows. Drops the
+ * `dark` class for the snapshot and hands back how to restore it.
+ */
+function lightScheme(): (() => void) | undefined {
+  const root = document.documentElement;
+  if (!root.classList.contains('dark')) return undefined;
+  root.classList.remove('dark');
+  return () => root.classList.add('dark');
+}
 
 /** Voltage bucket → the `sld-volt-*` class the app's CSS maps to `--sld-pos`. */
 function voltageClass(kv: number | undefined): string {
@@ -182,9 +192,10 @@ export default function App() {
     chooseTool('select');
   };
 
-  const exportSvg = () => {
-    const svg = new SvgExporter().export(doc, { background: true });
-    downloadText(`${slugify(doc.meta.name ?? '')}.svg`, svg, 'image/svg+xml');
+  const exportSvg = async () => {
+    // A snapshot of what the canvas shows (voltage colours, hidden labels…), light.
+    const svg = await canvasRef.current?.exportSvg({ beforeSnapshot: lightScheme });
+    if (svg) downloadText(`${slugify(doc.meta.name ?? '')}.svg`, svg, 'image/svg+xml');
   };
   const exportJson = () => {
     const json = JSON.stringify(Serializer.toJSON(doc), null, 2);

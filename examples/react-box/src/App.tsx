@@ -7,7 +7,6 @@ import {
   CompositeLayoutEngine,
   DiagramInstance,
   CompositeSerializer,
-  CompositeSvgExporter,
   LayoutEngine,
   BatchCommand,
   RemoveLineCommand,
@@ -28,6 +27,7 @@ import {
   SetPortDirectionCommand,
   SetChildrenLockedCommand,
   tidyCommand,
+  findOverlaps,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -73,7 +73,7 @@ import {
   WandSparkles,
   Waypoints
 } from 'lucide-react';
-import { buildBoxComposite, ratingLabels, voltageClass, voltageFill } from './fixture';
+import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
 import { LinePopover } from './editor/LinePopover';
@@ -118,6 +118,19 @@ const LINE_KINDS: { kind: CompositeLineKind; label: string }[] = [
 function busLabel(child: ChildLayout, section?: BoxSection): string | null {
   return sectionLabel(child.instance.resolved, section);
 }
+
+/**
+ * The SVG export's colour scheme: light, whatever the page shows. Drops the
+ * `dark` class for the snapshot and hands back how to restore it.
+ */
+function lightScheme(): (() => void) | undefined {
+  const root = document.documentElement;
+  if (!root.classList.contains('dark')) return undefined;
+  root.classList.remove('dark');
+  return () => root.classList.add('dark');
+}
+
+const LOCKED_OVERLAP_HINT = 'Locked drawings overlap — unlock one, or Tidy with locked elements';
 
 /**
  * - `operate`: interact with the network — click a substation to open it (box
@@ -504,10 +517,29 @@ export default function App() {
     const t = setTimeout(() => setShakeId(null), 400);
     return () => clearTimeout(t);
   }, [shakeId]);
+  // Locked drawings that overlap as shown: locks are exact, so two boxes locked
+  // close together collide once the detail view draws them ~5× bigger. Their
+  // padlocks turn amber, with a notice (any tool) when it starts.
+  const lockedOverlaps = useMemo(() => {
+    const locked = layout.children
+      .filter((c) => c.instance.locked)
+      .map((c) => ({ id: c.instance.id, rect: c.worldBounds }));
+    return new Set(findOverlaps(locked).flatMap((p) => [p.a, p.b]));
+  }, [layout]);
+  const hadLockedOverlap = useRef(false);
+  useEffect(() => {
+    const has = lockedOverlaps.size > 0;
+    if (has && !hadLockedOverlap.current) setNotice(LOCKED_OVERLAP_HINT);
+    hadLockedOverlap.current = has;
+  }, [lockedOverlaps]);
   const childDecor = useCallback(
     (child: ChildLayout, view: ChildDecorView) =>
-      boltDecor(child, view, { boxMode, shake: child.instance.id === shakeId }),
-    [boxMode, shakeId]
+      boltDecor(child, view, {
+        boxMode,
+        shake: child.instance.id === shakeId,
+        overlap: lockedOverlaps.has(child.instance.id)
+      }),
+    [boxMode, shakeId, lockedOverlaps]
   );
 
   const handleChildDown = useCallback(
@@ -837,16 +869,11 @@ export default function App() {
     tool
   ]);
 
-  const exportSvg = () => {
-    // Export through the same engine the canvas uses, so the SVG carries the
-    // box view's floating-connector routing (screen and export stay in lock-step).
-    const svg = new CompositeSvgExporter(engine).export(composite, {
-      boxMode: true,
-      boxFill: (c) => voltageFill(c.instance.resolved?.meta.voltageKv),
-      boxSubLabel: busLabel,
-      theme: { resolveElementFormat: formatResolver }
-    });
-    downloadText(`${slugify(composite.meta.name)}.svg`, svg, 'image/svg+xml');
+  const exportSvg = async () => {
+    // A snapshot of what the canvas shows (box or detail view, colours, fonts),
+    // in the light scheme whatever the page uses — slides are light.
+    const svg = await canvasRef.current?.exportSvg({ beforeSnapshot: lightScheme });
+    if (svg) downloadText(`${slugify(composite.meta.name)}.svg`, svg, 'image/svg+xml');
   };
   // ── Bulk import: append diagrams, or open a composite ─────────────────────
   const importSizes = useCallback((docs: SldDocument[]) => boxSizes(engine, docs), [engine]);
@@ -983,7 +1010,7 @@ export default function App() {
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
             )}
             {ghost && placing && (
-              <g opacity={0.6} pointerEvents="none">
+              <g opacity={0.6} pointerEvents="none" data-sld-chrome>
                 <rect
                   x={ghost.worldBounds.x - 6}
                   y={ghost.worldBounds.y - 6}

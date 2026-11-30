@@ -120,7 +120,11 @@ export class SvgExporter {
 
       // A three-winding transformer's third winding: stub, arrowhead, label.
       const branchLabel =
-        conn.from.kind === 'external' ? conn.from.branch?.label : conn.to.kind === 'external' ? conn.to.branch?.label : undefined;
+        conn.from.kind === 'external'
+          ? conn.from.branch?.label
+          : conn.to.kind === 'external'
+            ? conn.to.branch?.label
+            : undefined;
       if (geo.branch) {
         b.element('path', {
           d: connectionPath(geo.branch.points, undefined, cfg.hopRadius),
@@ -187,9 +191,11 @@ export class SvgExporter {
         height: geo.rect.height,
         fill: barFmt?.fill ?? theme.structure.busbar,
         'fill-opacity': barFmt?.fillOpacity,
-        // A bar has no stroke by default; a commissioning overlay that asks for
-        // a border (width or dash) reuses the structural bar color (no new color axis).
-        stroke: barFmt?.strokeWidth !== undefined || barFmt?.dashArray !== undefined ? theme.structure.busbar : undefined,
+        // A bar has no stroke by default; an overlay that asks for a border (width
+        // or dash) reuses the structural bar color, unless it gives its own.
+        stroke:
+          barFmt?.stroke ??
+          (barFmt?.strokeWidth !== undefined || barFmt?.dashArray !== undefined ? theme.structure.busbar : undefined),
         'stroke-width': barFmt?.strokeWidth,
         'stroke-dasharray': barFmt?.dashArray
       });
@@ -203,7 +209,7 @@ export class SvgExporter {
             'font-family': cfg.fontFamily,
             'font-size': cfg.busLabelFontSize,
             'font-weight': 'bold',
-            fill: theme.structure.label
+            fill: barFmt?.text ?? theme.structure.label
           },
           geo.label,
           geo.labelAt.x,
@@ -227,7 +233,7 @@ export class SvgExporter {
         rx: cfg.positionCornerRadius,
         fill: posFmt?.fill ?? colors.fill,
         'fill-opacity': posFmt?.fillOpacity,
-        stroke: colors.stroke,
+        stroke: posFmt?.stroke ?? colors.stroke,
         'stroke-width': posFmt?.strokeWidth ?? theme.structure.positionStrokeWidth,
         'stroke-dasharray': posFmt?.dashArray
       });
@@ -244,7 +250,7 @@ export class SvgExporter {
             'text-anchor': 'middle',
             'font-family': cfg.fontFamily,
             'font-size': fontSize,
-            fill: colors.text
+            fill: posFmt?.text ?? colors.text
           },
           pos.label,
           geo.rect.x + geo.rect.width / 2,

@@ -26,7 +26,7 @@
   }
 </script>
 
-<g class="pointer-events-none">
+<g class="pointer-events-none" data-sld-chrome>
   {#each slotRows as r}
     {#each cols as c}
       {@const rect = layout.cellRect({ row: r, col: c })}

@@ -407,6 +407,15 @@ multi-select, and restores each child's previous state on undo. An app that
 locks a child shown displaced by the spread should first move its `x` / `y` to
 the shown spot (`spreadOffset`), so both views agree.
 
+Because locks are exact, two children locked close together in box view can
+overlap in detail view, where drawings are several times bigger. Nothing moves
+them apart (that is what the lock asks for), so an app should make it visible:
+`findOverlaps(locked.map((c) => ({ id: c.instance.id, rect: c.worldBounds })))`
+lists the colliding pairs. react-box tints their padlocks amber and suggests
+unlocking one or a Tidy that includes locked children. Unlocked drawings never
+stay on a locked one: the spread moves them to the nearest clear spot, even
+when they are squeezed between two fixed neighbours.
+
 ### Frozen layout and Tidy
 
 By default every `layout()` is solved from scratch: every line re-routes around

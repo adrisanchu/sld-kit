@@ -60,7 +60,8 @@ export function LaneOverlay({ layout, selectedLane = null, labels, onSelectLane,
   const rowBandH = (row: number) => layout.rowBoundaryY(row + 1) - layout.rowBoundaryY(row);
 
   return (
-    <>
+    // Editor chrome: the SVG export leaves it out (see `exportSvg`).
+    <g data-sld-chrome>
       {/* Column hit bands (interactive, behind elements).
           pointerEvents="all" is required: SVG's default "visiblePainted" skips
           hit-testing on transparent fills, causing hover/click to pass through. */}
@@ -215,6 +216,6 @@ export function LaneOverlay({ layout, selectedLane = null, labels, onSelectLane,
       >
         +
       </text>
-    </>
+    </g>
   );
 }

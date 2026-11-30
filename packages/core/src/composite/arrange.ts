@@ -45,6 +45,13 @@ const EPS = 1e-6;
  * frames that don't overlap stay exactly where they are. Deterministic:
  * the same input gives the same output.
  *
+ * A frame that collides with `fixed` ones first jumps to the nearest spot
+ * clear of every fixed frame (see {@link escapePinned}), so one trapped
+ * between two fixed neighbours with no room between them gets out instead of
+ * being pushed back and forth. That runs again after the pushes, so no
+ * movable frame ends up overlapping a fixed one. Two movable frames can still
+ * overlap only in a crowd the pushes can't settle within `maxIterations`.
+ *
  * Returns each id's offset (zero when it didn't move).
  */
 export function removeOverlaps(items: readonly OverlapItem[], options: RemoveOverlapsOptions = {}): Map<string, Point> {
@@ -55,6 +62,7 @@ export function removeOverlaps(items: readonly OverlapItem[], options: RemoveOve
   const pinned = items.map((it) => fixed.has(it.id));
   const order = items.map((_, i) => i);
   if (options.expand ?? true) expandCrowd(rects, pinned);
+  escapePinned(rects, pinned, gap);
 
   for (let iter = 0; iter < maxIterations; iter++) {
     let moved = false;
@@ -92,10 +100,111 @@ export function removeOverlaps(items: readonly OverlapItem[], options: RemoveOve
     }
     if (!moved) break;
   }
+  // A push between two movable frames may have shoved one back into a fixed one.
+  escapePinned(rects, pinned, gap);
 
   const out = new Map<string, Point>();
   items.forEach((it, i) => out.set(it.id, { x: rects[i].x - it.rect.x, y: rects[i].y - it.rect.y }));
   return out;
+}
+
+/** Two frames that overlap, or come within the clearance (see {@link findOverlaps}). */
+export interface OverlapPair {
+  /** The pair's ids, in input order (`a` came first). */
+  a: string;
+  b: string;
+  /**
+   * Where the two frames intersect. Zero width or height when they only come
+   * within the clearance without touching.
+   */
+  overlap: Rect;
+}
+
+export interface FindOverlapsOptions {
+  /** Report frames closer than this too (default 0: only frames that really overlap). */
+  gap?: number;
+}
+
+/**
+ * Every pair of frames that overlap, or come within `gap` of each other: a
+ * query only, nothing moves (see {@link removeOverlaps} to separate them).
+ * E.g. to warn about two locked drawings that can't both keep their spot.
+ * Pairs come in input order (by `a`, then `b`), so the result is deterministic.
+ */
+export function findOverlaps(items: readonly OverlapItem[], options: FindOverlapsOptions = {}): OverlapPair[] {
+  const gap = options.gap ?? 0;
+  // Sweep by left edge: only frames starting before `a`'s right edge (+gap) can touch it.
+  const order = items.map((_, i) => i).sort((i, j) => items[i].rect.x - items[j].rect.x || i - j);
+  const found: [number, number][] = [];
+  for (let p = 0; p < order.length; p++) {
+    const a = items[order[p]].rect;
+    for (let q = p + 1; q < order.length; q++) {
+      const b = items[order[q]].rect;
+      if (b.x >= a.x + a.width + gap - EPS) break;
+      if (collides(a, b, gap)) found.push([Math.min(order[p], order[q]), Math.max(order[p], order[q])]);
+    }
+  }
+  found.sort((s, t) => s[0] - t[0] || s[1] - t[1]);
+  return found.map(([i, j]) => {
+    const a = items[i].rect;
+    const b = items[j].rect;
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return {
+      a: items[i].id,
+      b: items[j].id,
+      overlap: {
+        x,
+        y,
+        width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+        height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
+      }
+    };
+  });
+}
+
+/** True when two frames are closer than `gap` on both axes. */
+function collides(a: Rect, b: Rect, gap: number): boolean {
+  return (
+    Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) + gap > EPS &&
+    Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) + gap > EPS
+  );
+}
+
+/**
+ * Move every movable frame that collides with a pinned one to the nearest spot
+ * clear of every pinned frame. Candidates sit just outside the pinned frames'
+ * edges (`gap` away), on each axis, plus the frame's own x / y; the nearest
+ * clear one wins, ties going to the horizontal move (like the pushes), then the
+ * smaller x, then the smaller y, so the result is deterministic. A single pinned
+ * neighbour gives exactly the least-penetration push on the frame's own side. A
+ * clear candidate always exists: left of the leftmost pinned frame.
+ */
+function escapePinned(rects: Rect[], pinned: boolean[], gap: number): void {
+  const fixedRects = rects.filter((_, i) => pinned[i]);
+  if (!fixedRects.length) return;
+  rects.forEach((r, i) => {
+    if (pinned[i] || !fixedRects.some((f) => collides(r, f, gap))) return;
+    const xs = new Set([r.x]);
+    const ys = new Set([r.y]);
+    for (const f of fixedRects) {
+      xs.add(f.x - r.width - gap);
+      xs.add(f.x + f.width + gap);
+      ys.add(f.y - r.height - gap);
+      ys.add(f.y + f.height + gap);
+    }
+    const candidates: { x: number; y: number; dx: number; dy: number }[] = [];
+    for (const x of xs) for (const y of ys) candidates.push({ x, y, dx: Math.abs(x - r.x), dy: Math.abs(y - r.y) });
+    candidates.sort(
+      (a, b) => a.dx * a.dx + a.dy * a.dy - (b.dx * b.dx + b.dy * b.dy) || a.dy - b.dy || a.x - b.x || a.y - b.y
+    );
+    // Nearest first, so the search usually stops after a handful of checks.
+    const spot = candidates.find((c) => !fixedRects.some((f) => collides({ ...r, x: c.x, y: c.y }, f, gap)));
+    if (spot) {
+      r.x = spot.x;
+      r.y = spot.y;
+    }
+  });
 }
 
 /**

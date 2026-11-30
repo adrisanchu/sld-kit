@@ -63,6 +63,14 @@ export { useStore } from './useStore';
 export { useSldDocument, type Subscribable } from './useSldDocument';
 export { useCommandStack, type CommandStackLike, type UndoRedoState } from './useCommandStack';
 export { downloadText, slugify } from './download';
+export {
+  snapshotSvg,
+  CHROME_ATTR,
+  type SnapshotSvgOptions,
+  type ExportSvgOptions,
+  type SnapshotBounds,
+  type SnapshotColor
+} from './snapshot';
 export { type FormatResolver } from './format';
 export { DEFAULT_VIEW_STYLE, resolveViewStyle, type SldViewStyle } from './style';
 
