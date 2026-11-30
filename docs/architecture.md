@@ -77,12 +77,26 @@ it.
 
 ## Export
 
-`SvgExporter` renders a `DiagramLayout` to a standalone SVG string under strict
-Office-import constraints: presentation attributes only, arrowheads as filled
-paths (never `<marker>`), no `<style>` / classes / CSS variables / `currentColor`
-/ `<foreignObject>`, explicit pixel `width`/`height` on the root. It shares the
-`LayoutEngine` with the live view, so exports match the screen exactly. Glyphs
-come from an injectable `SymbolRegistry`.
+There are two ways to an SVG, both under the same strict Office-import
+constraints: presentation attributes only, arrowheads as filled paths (never
+`<marker>`), no `<style>` / classes / CSS variables / `currentColor` /
+`<foreignObject>`, explicit pixel `width`/`height` on the root.
+
+- **What you see: the adapters' `exportSvg`.** A canvas switches to its clean
+  view for one synchronous render (no selection, hover, chrome or zoom-grown
+  text), and a DOM walker (`snapshotSvg`) writes every element's _computed_
+  style as attributes. Type and voltage classes, CSS variables, the app's own
+  rules and fonts all come out exactly as on screen, in whichever view is
+  showing. The app picks the colour scheme (`beforeSnapshot`, e.g. light for
+  slides). Editor chrome is skipped by a `data-sld-chrome` marker. Browser only.
+- **Headless: `SvgExporter` / `CompositeSvgExporter`.** They render a layout
+  straight to a string, with colours from the injected `SldTheme` and no DOM, so
+  they run in Node (CLIs, servers, tests) and their output is byte-stable. They
+  share the `LayoutEngine` with the live view, so the geometry matches the
+  screen. Colours match it only as far as the theme and `resolveElementFormat`
+  encode them: CSS can't reach them.
+
+Glyphs come from an injectable `SymbolRegistry`.
 
 ## Theme
 

@@ -56,6 +56,65 @@ toolbar, dialogs) is the host app's job — see `SldEditor.svelte` in the
 [dpe-app](https://github.com/adrisanchu/dpe-app) reference consumer for a
 complete example.
 
+## Exporting what you see (`exportSvg`)
+
+Both canvases (`SldCanvas`, `CompositeCanvas`) expose
+`exportSvg(options?): Promise<string>` through `bind:this`. It returns a standalone SVG that looks
+exactly like the canvas: every element's **computed** style (type and voltage
+classes, CSS variables, `currentColor`, your own CSS rules, the app font) is
+written out as plain presentation attributes. That covers the current view too:
+box or detail, expanded children, hidden labels, colours.
+
+```svelte
+<script lang="ts">
+  import { CompositeCanvas, downloadText } from '@sld-kit/svelte';
+
+  let canvas: CompositeCanvas;
+
+  /** Export in the light scheme, whatever the page shows. */
+  function lightScheme() {
+    const root = document.documentElement;
+    if (!root.classList.contains('dark')) return undefined;
+    root.classList.remove('dark');
+    return () => root.classList.add('dark');
+  }
+
+  async function exportSvg() {
+    const svg = await canvas.exportSvg({ beforeSnapshot: lightScheme });
+    downloadText('grid.svg', svg, 'image/svg+xml');
+  }
+</script>
+
+<CompositeCanvas bind:this={canvas} {layout} />
+```
+
+- **The clean view.** For the snapshot, the canvas draws nothing as selected,
+  hovered or dragged, and zoom-grown texts (`textScreenSize`,
+  `lineNameScreenSize`) at their layout size. Chrome is left out: halos,
+  selection frames, handles, and the shipped overlays (`GhostPreview`,
+  `GridOverlay`, `LaneOverlay`).
+- **Your own overlays.** Mark anything you draw inside the canvas that isn't
+  diagram content with `data-sld-chrome` (`CHROME_ATTR`), and the export skips
+  it and everything inside it. Overlays without it (e.g. flow labels) are
+  exported.
+- **`beforeSnapshot`.** Called once the canvas shows the clean view: put the
+  page in the colour scheme the file should use and return how to undo it
+  (with mode-watcher, also reset the inline `color-scheme` it sets). The canvas
+  re-renders with `await tick()`, a microtask, so the user never sees the
+  switch; call `exportSvg` from an event handler without awaiting anything
+  slower first.
+- **Office-safe.** Like the core exporters: no `<style>`, classes, `style`
+  attributes, CSS variables or `currentColor`, no `<marker>`, `<use>` or
+  `<foreignObject>`. Colours become `#rrggbb` (including `oklch()` tokens),
+  alpha goes into `fill-opacity` / `stroke-opacity`, and the root has explicit
+  pixel `width` / `height`. The file frames the whole drawing, not the viewport.
+- `padding` (default 20) and `background` (default: the colour behind the
+  canvas; `false` for none) tune the frame. `snapshotSvg(svgElement, options)`
+  is the walker on its own, for any live `<svg>`.
+
+The core `SvgExporter` / `CompositeSvgExporter` stay the headless path (Node,
+CLI, server): theme-driven and byte-stable, but they can't see your CSS.
+
 ## Theming (tokens)
 
 ```svelte
@@ -219,7 +278,8 @@ Components: `SldCanvas`, `PositionView`, `BusBarView`, `ConnectionView`,
 `ExternalAssetPopover`, `LaneActionChip`, `AssetLegend`, `CompositeCanvas`,
 `CompositeToolbar`, `ChildDiagramView`, `SelectionFrame`.
 
-Utilities: `createPanZoom`, `createDocStore`, `downloadText`, `slugify`.
+Utilities: `createPanZoom`, `createDocStore`, `downloadText`, `slugify`,
+`snapshotSvg` (+ `CHROME_ATTR`; see [Exporting what you see](#exporting-what-you-see-exportsvg)).
 
 Labels/tokens: `DEFAULT_POSITION_TOKENS` and the `DEFAULT_*_LABELS` maps, plus
 their TypeScript interfaces.

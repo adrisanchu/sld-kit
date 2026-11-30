@@ -39,6 +39,7 @@ pnpm --filter @sld-kit/core test -- -t "roundtrip"  # by test name
 # React package
 pnpm --filter @sld-kit/react build            # tsup → dist
 pnpm --filter @sld-kit/react typecheck        # tsc --noEmit
+pnpm --filter @sld-kit/react test             # vitest + happy-dom (snapshot.ts)
 pnpm --filter @sld-kit/react verify:pack      # build + publint + attw
 
 # Example editors (SPAs over the packages; build core + the adapter first)
@@ -48,7 +49,7 @@ pnpm run dev:example:react                           # Vite dev server (port 517
 pnpm run build:example:react                         # static SPA → examples/react/dist
 ```
 
-**Build ordering gotcha:** `packages/core/dist` is gitignored, and both adapters' typechecks resolve `@sld-kit/core`'s types from that `dist`. So **core must be built before running `pnpm run typecheck` at the root** (CI runs `pnpm run build` first for this reason). If an adapter's typecheck complains it can't resolve `@sld-kit/core`, run `pnpm --filter @sld-kit/core build`.
+**Build ordering gotcha:** `packages/core/dist` is gitignored, and both adapters' typechecks resolve `@sld-kit/core`'s types from that `dist`. So **core must be built before running `pnpm run typecheck` at the root** (CI runs `pnpm run build` first for this reason). If an adapter's typecheck complains it can't resolve `@sld-kit/core`, run `pnpm --filter @sld-kit/core build`. Likewise the React examples' `ssr-smoke.mjs` tests render the **built** `@sld-kit/react` `dist` (and match exact markup, attribute order included): rebuild the adapter before `pnpm check` after changing it.
 
 Note `eslint` and `prettier` only have root-level scripts — run them as `pnpm -w run lint` / `pnpm -w run format` from a subdirectory.
 
@@ -76,6 +77,8 @@ Elements reference each other **only by id** (stable UUIDs via `newId()`), never
 ### Office-safe SVG export (hard constraint)
 
 `SvgExporter` output must paste into PowerPoint: **presentation attributes only** — no `<style>`, no classes, no CSS variables, no `currentColor`, no `<marker>` (arrowheads are filled `<path>`s), no `<foreignObject>`; explicit pixel `width`/`height` on the root. Preserve these constraints when touching export code. All colors resolve against an injected `SldTheme`; `DEFAULT_THEME` reproduces the historical palette byte-for-byte, so exports with no theme option must stay unchanged.
+
+The adapters have a second export path with the same constraints: the canvases' `exportSvg()` snapshots the **live view** (`snapshot.ts`: every computed style baked into attributes, colours to `#rrggbb`), so the file looks exactly like the screen. Chrome is skipped via `data-sld-chrome` (stays mounted during the export so entry animations don't replay); the canvas renders a clean view (no selection/hover, layout-size texts) for one synchronous render. `snapshot.ts` is byte-identical in both adapters (a React test enforces it, #96). Any new canvas chrome must carry `data-sld-chrome`, and any new visual option must reach the export too.
 
 ### Serialization & versioning
 
