@@ -55,7 +55,7 @@ export interface ChildHover {
   section?: string;
 }
 
-/** One frame to draw: the selected child's, or a hovered (unselected) child's. */
+/** One frame to draw: a selected child's, a hovered (unselected) child's, or a marquee preview. */
 export interface FrameSpec {
   id: string;
   state: 'selected' | 'hover';
@@ -65,22 +65,33 @@ export interface FrameSpec {
 }
 
 /**
- * Which frames to draw for a selection + hover. Hover never stacks a second
- * frame on the selected child: it marks the selected frame `hovered` instead.
+ * Which frames to draw for a selection + hover. `selected` is one id or
+ * several (multi-select). Hover never stacks a second frame on a selected
+ * child: it marks that selected frame `hovered` instead. `preview` (e.g. the
+ * children a marquee would select) adds a `hover` frame on each child not
+ * already framed, whether or not hover frames are on.
  */
-export function frameSpecs(selectedId: string | null, hover: ChildHover | null, hoverFrame: boolean): FrameSpec[] {
+export function frameSpecs(
+  selected: string | readonly string[] | null,
+  hover: ChildHover | null,
+  hoverFrame: boolean,
+  preview: readonly string[] = []
+): FrameSpec[] {
+  const ids = selected == null ? [] : typeof selected === 'string' ? [selected] : [...new Set(selected)];
   const out: FrameSpec[] = [];
-  const onSelected = hoverFrame && !!hover && hover.id === selectedId;
-  if (selectedId) {
-    out.push({
-      id: selectedId,
-      state: 'selected',
-      hovered: onSelected,
-      section: onSelected ? hover?.section : undefined
-    });
+  const shown = new Set(ids);
+  for (const id of ids) {
+    const onIt = hoverFrame && !!hover && hover.id === id;
+    out.push({ id, state: 'selected', hovered: onIt, section: onIt ? hover?.section : undefined });
   }
-  if (hoverFrame && hover && hover.id !== selectedId) {
+  if (hoverFrame && hover && !shown.has(hover.id)) {
     out.push({ id: hover.id, state: 'hover', hovered: true, section: hover.section });
+    shown.add(hover.id);
+  }
+  for (const id of preview) {
+    if (shown.has(id)) continue;
+    out.push({ id, state: 'hover', hovered: false });
+    shown.add(id);
   }
   return out;
 }
