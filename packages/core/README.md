@@ -610,7 +610,10 @@ imported at once. Full rules in
   room between them jumps to the nearest spot clear of all of them, so no
   movable frame ends up overlapping a fixed one. `findOverlaps(rects, { gap })`
   only reports the pairs that overlap (e.g. to warn about two locked children
-  that can't both keep their spot).
+  that can't both keep their spot). `resolveDrop(rects, movedIds, { gap,
+  strategy })` says where a drop may land: the moved frames go as one rigid
+  block, the rest hold still, and it returns the smallest offset that clears
+  them (`'nudge'`, default) or `null` when the drop overlaps (`'reject'`).
 - **Detail spread.** `new CompositeLayoutEngine(…, { detailSpread: {} })`: in
   detail view each drawing is centred on its box and overlapping drawings are
   pushed apart, at layout time only. A child's `x` / `y` stays its box-view
@@ -621,6 +624,12 @@ imported at once. Full rules in
   only: its lines still route and it can be deleted.
   `SetChildrenLockedCommand(ids, locked)` locks or unlocks several at once, as
   one undo step.
+- **Multi-select.** `childrenInRect(layout, rect, { mode })` lists the children
+  a world rect covers (e.g. a marquee), in z-order: `'intersect'` (default,
+  section boxes when split) or `'contain'`. `removeChildrenCommand(doc, ids)`
+  deletes several children and every line touching them as one undo step. A
+  group move is a `BatchCommand` of `TransformChildCommand`s; a bulk lock is
+  one `SetChildrenLockedCommand`.
 - **Frozen layout.** With `{ freeze: true }`, layouts change only where the
   document did: a line keeps its route until one of its own ends moves, and
   in detail view only moved or new drawings are placed. A drag then touches
@@ -717,7 +726,8 @@ and the composite classes (`CompositeDocument`,
 helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `placeLineName` / `lineNameLayout` / `fittedLineNameSize` /
 `readableLineNameSize`, the placement helpers `removeOverlaps` /
-`findOverlaps` / `projectLocations` / `arrangeByAnchors`, and `tidyCommand`).
+`findOverlaps` / `resolveDrop` / `projectLocations` / `arrangeByAnchors`, the selection helpers
+`childrenInRect` / `removeChildrenCommand`, and `tidyCommand`).
 
 See [`docs/architecture.md`](../../docs/architecture.md) for the design.
 

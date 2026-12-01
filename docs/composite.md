@@ -402,10 +402,10 @@ asked to include locked children. A lock is about position only: the child's
 lines still route, and it can still be deleted or expanded in place. It belongs
 to the placement in this composite, not to the diagram.
 
-`SetChildrenLockedCommand(ids, locked)` takes a list of ids, ready for
-multi-select, and restores each child's previous state on undo. An app that
-locks a child shown displaced by the spread should first move its `x` / `y` to
-the shown spot (`spreadOffset`), so both views agree.
+`SetChildrenLockedCommand(ids, locked)` takes a list of ids (a whole
+multi-selection locks in one step) and restores each child's previous state on
+undo. An app that locks a child shown displaced by the spread should first move
+its `x` / `y` to the shown spot (`spreadOffset`), so both views agree.
 
 Because locks are exact, two children locked close together in box view can
 overlap in detail view, where drawings are several times bigger. Nothing moves
@@ -415,6 +415,51 @@ lists the colliding pairs. react-box tints their padlocks amber and suggests
 unlocking one or a Tidy that includes locked children. Unlocked drawings never
 stay on a locked one: the spread moves them to the nearest clear spot, even
 when they are squeezed between two fixed neighbours.
+
+### Multi-select
+
+The selection is view state, owned by the app; core only answers questions
+about it and builds the undoable steps.
+
+- `childrenInRect(layout, rect, { mode })`: the children a world rect covers,
+  by instance id, in z-order. The rect may have a negative width or height (a
+  drag up or left). `'intersect'` (default) counts a child when the rect
+  touches it, by its section boxes when it is split, so the gap between them
+  selects nothing. `'contain'` counts it only when its whole frame is inside.
+- `removeChildrenCommand(doc, ids, label?)`: deletes the children and every
+  line touching any of them (each line once), as one undo step. Undo brings the
+  children back on top of the z-order, in their original relative order, then
+  their lines.
+- A group move is a `BatchCommand` of `TransformChildCommand`s, one per moved
+  child. With `freeze`, only the moved children's lines re-route; pass the
+  moved ids as `layout(doc, { fixed })` so the detail spread doesn't push them.
+
+The React canvas draws the selection (`selectedIds`) and an opt-in Shift+drag
+marquee (`marquee` / `onMarquee`); see the React adapter README. react-box
+wires the rest: Shift / ⌘ click, ⌘A, Esc, group drag (locked members stay put),
+bulk delete and lock. Svelte parity is tracked in #54.
+
+### Dropping without overlaps
+
+In box view a dropped box can land on another one: the layout never separates
+boxes between Tidies. `resolveDrop(items, movedIds, { gap, strategy })` is the
+query an app runs on drop (#74):
+
+- The moved frames (one box, or a whole selection) go as **one rigid block**;
+  every other frame holds still. Overlaps inside the block don't count.
+- `'nudge'` (default) returns the smallest offset that clears every other frame
+  by `gap`: a best-first search over the moves that clear each collision it
+  meets, so a block squeezed between several boxes finds the nearest spot clear
+  of all of them. Ties go to the smaller vertical move. Deterministic.
+- `'reject'` returns `null` when anything collides.
+- A clear drop returns `{ x: 0, y: 0 }`.
+
+It's a query, not a policy, and there's no canvas prop: the app owns the drag,
+so it adds the offset to the move command itself (one undo step). react-box
+asks on every drag frame, from the rects captured when the drag started: the
+clashing boxes get an amber outline, each dragged box shows where it will
+land, and the release lands there. Detail view needs none of this: the detail
+spread already keeps drawings apart.
 
 ### Frozen layout and Tidy
 

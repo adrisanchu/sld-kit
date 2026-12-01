@@ -512,3 +512,32 @@
     color: var(--foreground);
   }
 }
+
+/*
+  Box view, dropping onto other boxes (see editor/DropDecor.tsx, #74): the
+  boxes that clash get an amber outline, and each dragged box shows where it
+  will land once nudged clear (marching dashes). Screen only.
+*/
+.sld-drop-clash {
+  fill: none;
+  stroke: var(--sld-bolt-warn);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  animation: sld-fx-fade 120ms ease-out backwards;
+}
+.sld-drop-landing {
+  fill: var(--sld-bolt-warn);
+  fill-opacity: 0.08;
+  stroke: var(--sld-bolt-warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+  vector-effect: non-scaling-stroke;
+  animation:
+    sld-fx-fade 120ms ease-out backwards,
+    sld-fx-march 900ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sld-drop-landing {
+    animation: none;
+  }
+}

@@ -228,7 +228,7 @@ One frame serves both selection and hover, so the two never stack.
 | `sld-selection-body`    | The child's own corners, **unpainted** — a hook for a wash or a ping.              |
 | `sld-selection-outline` | The dashed outline (`padding` outside the child, rounded by `radius`).             |
 | `sld-selection-corner`  | Corner dots or brackets.                                                           |
-| `sld-selection-rotate`  | Rotation handle + stem (selected frames only).                                     |
+| `sld-selection-rotate`  | Rotation handle + stem (the primary selected frame only).                          |
 
 | Attribute (on the root) | Values                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------- |
@@ -242,6 +242,39 @@ CSS variables: `--sld-selection-stroke` (colour, default the `text-primary`
 `style.composite.selection` — `strokeWidth`, `dashArray`, `padding`, `radius`,
 `bodyRadius`, `cornerRadius` (dots), `cornerArm` (selected brackets),
 `hoverCornerArm`, `rotateHandleOffset`, `rotateHandleRadius`.
+
+### Multi-select (`CompositeCanvas`)
+
+The app owns the selection; the canvas draws it and reports a marquee.
+
+| Prop          | Effect                                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectedIds` | Every child here gets a selection frame. `selectedId`, when set, stays the **primary**: the only frame with the rotation handle, and (box view) the only one with feeder handles, while nothing else is selected. |
+| `marquee`     | Opt-in rubber band: **Shift+drag on the empty background** (a plain drag still pans). The children it covers show hover frames while it's drawn. Esc cancels; a Shift+click without a drag does nothing.          |
+| `onMarquee`   | `({ rect, ids, event })` on release: the world rect, the children it covers in z-order (core `childrenInRect`), and the pointer event for its modifiers. Add or replace: the app decides.                         |
+
+```tsx
+const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+const toggle = (s: ReadonlySet<string>, id: string) =>
+  s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]);
+
+<CompositeCanvas
+  layout={layout}
+  selectedIds={ids}
+  marquee
+  onMarquee={({ ids: hit }) => setIds((s) => new Set([...s, ...hit]))}
+  onChildDown={({ id, event }) => setIds((s) => (event.shiftKey ? toggle(s, id) : new Set([id])))}
+  onClearSelection={() => setIds(new Set())}
+/>;
+```
+
+Moving, deleting and locking a group are app commands (core
+`removeChildrenCommand`, `SetChildrenLockedCommand`, a `BatchCommand` of
+`TransformChildCommand`s); `examples/react-box` wires them all. The band is a
+`rect.sld-marquee` (`fill-primary/10`, dashed `stroke-primary`), marked
+`data-sld-chrome` so the export never sees it. `SelectionFrame` takes
+`rotateHandle={false}` to draw a selected frame without the handle. React only
+for now; Svelte parity is tracked in #54.
 
 ### Line names (`CompositeCanvas`)
 

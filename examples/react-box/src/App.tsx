@@ -28,6 +28,7 @@ import {
   tidyCommand,
   findOverlaps,
   removeChildrenCommand,
+  resolveDrop,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -41,6 +42,7 @@ import {
   type LineName,
   type CompositeLineLayout,
   type ExternalDirection,
+  type OverlapItem,
   type Point
 } from '@sld-kit/core';
 import {
@@ -83,6 +85,7 @@ import type { LineRatingData } from './fixture';
 import { SubstationDialog, type SubstationEditTarget } from './editor/SubstationDialog';
 import { ImportDialog } from './editor/ImportDialog';
 import { boltDecor } from './editor/BoltDecor';
+import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
 import { appendCommand, appendOrigin, boxSizes } from './importBatch';
@@ -171,6 +174,12 @@ const snap = (v: number) => Math.round(v / PLACE_SNAP) * PLACE_SNAP;
 const TEXT_SCREEN_SIZE = { minPx: 11 };
 
 const NO_IDS: readonly string[] = [];
+
+/**
+ * Box view: the clearance a dropped box keeps from the others (#74). Two router
+ * clearances, so a line still fits between neighbours.
+ */
+const DROP_GAP = 24;
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -323,7 +332,17 @@ export default function App() {
     moved: boolean;
     /** A plain press on a box of a multi-selection: released without moving, select just it. */
     collapseTo: string | null;
+    /**
+     * Box view: every box's rect when the drag started, so each move can ask
+     * where the drop would land (core `resolveDrop`) without waiting for a
+     * re-layout. `null` in detail view, which the detail spread keeps apart.
+     */
+    items: OverlapItem[] | null;
+    /** The nudge the drop gets on release (zero when it lands clear). */
+    offset: Point;
   } | null>(null);
+  // What the current drag's drop will do (box view; null when it lands clear).
+  const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
 
   const boxMode = !!composite.meta.boxMode;
   const autoFacing = !!composite.meta.autoFacing;
@@ -563,12 +582,15 @@ export default function App() {
   }, [lockedOverlaps]);
   const childDecor = useCallback(
     (child: ChildLayout, view: ChildDecorView) =>
-      boltDecor(child, view, {
-        boxMode,
-        shake: shakeIds.has(child.instance.id),
-        overlap: lockedOverlaps.has(child.instance.id)
-      }),
-    [boxMode, shakeIds, lockedOverlaps]
+      mergeDecor(
+        boltDecor(child, view, {
+          boxMode,
+          shake: shakeIds.has(child.instance.id),
+          overlap: lockedOverlaps.has(child.instance.id)
+        }),
+        dropDecor(child, dropPreview)
+      ),
+    [boxMode, shakeIds, lockedOverlaps, dropPreview]
   );
 
   const handleChildDown = useCallback(
@@ -608,7 +630,9 @@ export default function App() {
       const collapseTo = !toggle && next.ids.size > 1 ? id : null;
       if (child.locked) {
         // Nothing moves; a click still narrows a multi-selection to this box.
-        dragRef.current = collapseTo ? { startPtr, members: [], lockedOthers: [], moved: false, collapseTo } : null;
+        dragRef.current = collapseTo
+          ? { startPtr, members: [], lockedOthers: [], moved: false, collapseTo, items: null, offset: { x: 0, y: 0 } }
+          : null;
         // Released over the background, the trailing click would clear the selection.
         swallowClick.current = true;
         setShakeIds(new Set([id]));
@@ -628,10 +652,16 @@ export default function App() {
         members,
         lockedOthers: [...next.ids].filter((mid) => composite.getChild(mid)?.locked),
         moved: false,
-        collapseTo
+        collapseTo,
+        // Box view (nothing expanded): keep drops off the other boxes.
+        items:
+          boxMode && !layout.children.some((c) => c.expanded)
+            ? layout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
+            : null,
+        offset: { x: 0, y: 0 }
       };
     },
-    [tool, composite, layout, selection]
+    [tool, composite, layout, selection, boxMode]
   );
 
   // Global drag handlers: move transiently, commit one undoable step on release.
@@ -659,6 +689,24 @@ export default function App() {
         }
       }
       for (const m of d.members) composite.setChildTransform(m.id, m.base.x + dx, m.base.y + dy, m.before.angleDeg);
+      if (d.items) {
+        // Where would the boxes land? The dragged ones shifted, the rest as they stand.
+        const moving = new Set(d.members.map((m) => m.id));
+        const items = d.items.map((it) =>
+          moving.has(it.id) ? { id: it.id, rect: { ...it.rect, x: it.rect.x + dx, y: it.rect.y + dy } } : it
+        );
+        const offset = resolveDrop(items, moving, { gap: DROP_GAP }) ?? { x: 0, y: 0 };
+        d.offset = offset;
+        if (!offset.x && !offset.y) setDropPreview(null);
+        else {
+          const clashing = new Set(
+            findOverlaps(items, { gap: DROP_GAP })
+              .filter((p) => moving.has(p.a) !== moving.has(p.b))
+              .flatMap((p) => [p.a, p.b])
+          );
+          setDropPreview({ offset, moving, clashing });
+        }
+      }
     };
     const up = () => {
       const d = dragRef.current;
@@ -668,10 +716,13 @@ export default function App() {
         if (d.collapseTo) setSelection(selectOnly(d.collapseTo));
         return;
       }
+      setDropPreview(null);
+      // A drop onto other boxes lands nudged clear of them: the nudge is part
+      // of the move, one undo step.
       const moves = d.members.flatMap((m) => {
         const child = composite.getChild(m.id);
         if (!child) return [];
-        const after = { x: child.x, y: child.y, angleDeg: child.angleDeg };
+        const after = { x: child.x + d.offset.x, y: child.y + d.offset.y, angleDeg: child.angleDeg };
         return after.x !== m.before.x || after.y !== m.before.y
           ? [new TransformChildCommand('Move box', m.id, m.before, after)]
           : [];
