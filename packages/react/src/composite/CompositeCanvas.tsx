@@ -255,6 +255,16 @@ export interface CompositeCanvasHandle {
   exportSvg(options?: ExportSvgOptions): Promise<string>;
 }
 
+/** The world rect between a marquee's press and its current point. */
+function rectOf(b: { start: Point; end: Point }): Rect {
+  return {
+    x: Math.min(b.start.x, b.end.x),
+    y: Math.min(b.start.y, b.end.y),
+    width: Math.abs(b.end.x - b.start.x),
+    height: Math.abs(b.end.y - b.start.y)
+  };
+}
+
 /** Snap distance for drawn ends, in composite (SVG) units. */
 const SNAP_RADIUS = 16;
 
@@ -552,19 +562,16 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
   // ── Marquee (opt-in) ──────────────────────────────────────────────────────
   // Shift+drag on the background: a world rect from the press to the pointer.
-  const [band, setBand] = useState<{ pointerId: number; start: Point; end: Point } | null>(null);
-  const bandRect = useMemo<Rect | null>(
-    () =>
-      band
-        ? {
-            x: Math.min(band.start.x, band.end.x),
-            y: Math.min(band.start.y, band.end.y),
-            width: Math.abs(band.end.x - band.start.x),
-            height: Math.abs(band.end.y - band.start.y)
-          }
-        : null,
-    [band]
-  );
+  // The gesture lives in a ref (pointer events can outrun a re-render); the
+  // state only drives what's drawn.
+  type Band = { pointerId: number; start: Point; end: Point };
+  const bandRef = useRef<Band | null>(null);
+  const [band, setBandState] = useState<Band | null>(null);
+  const setBand = useCallback((b: Band | null) => {
+    bandRef.current = b;
+    setBandState(b);
+  }, []);
+  const bandRect = useMemo(() => (band ? rectOf(band) : null), [band]);
   const bandIds = useMemo(() => (bandRect ? childrenInRect(layout, bandRect) : []), [layout, bandRect]);
   const canMarquee = marquee && interactive && !drawMode && !explore;
   useEffect(() => {
@@ -574,7 +581,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [band]);
+  }, [band, setBand]);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
@@ -598,33 +605,35 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       // In draw mode a tap/click places a point, so only pinch/space/middle pan.
       pz.tryStartPan(e.nativeEvent, { panOnDrag: !drawMode, background });
     },
-    [pz, drawMode, canMarquee]
+    [pz, drawMode, canMarquee, setBand]
   );
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (band && e.pointerId === band.pointerId) {
-        const end = pz.clientToSvg(e.clientX, e.clientY);
-        setBand((b) => (b ? { ...b, end } : b));
+      const b = bandRef.current;
+      if (b && e.pointerId === b.pointerId) {
+        setBand({ ...b, end: pz.clientToSvg(e.clientX, e.clientY) });
         return;
       }
       pz.movePan(e.nativeEvent);
     },
-    [pz, band]
+    [pz, setBand]
   );
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (band && e.pointerId === band.pointerId) {
+      const b = bandRef.current;
+      if (b && e.pointerId === b.pointerId) {
         setBand(null);
+        const rect = rectOf({ ...b, end: pz.clientToSvg(e.clientX, e.clientY) });
         // A Shift+click without a drag selects nothing (and clears nothing).
-        if (e.type === 'pointerup' && bandRect && (bandRect.width > 0 || bandRect.height > 0)) {
-          onMarquee?.({ rect: bandRect, ids: childrenInRect(layout, bandRect), event: e });
+        if (e.type === 'pointerup' && (rect.width > 0 || rect.height > 0)) {
+          onMarquee?.({ rect, ids: childrenInRect(layoutRef.current, rect), event: e });
         }
         return;
       }
       const res = pz.endPan(e.nativeEvent);
       if (res.wasPanning) suppressNextClick.current = res.moved;
     },
-    [pz, band, bandRect, layout, onMarquee]
+    [pz, setBand, onMarquee]
   );
 
   const handleClick = useCallback(
