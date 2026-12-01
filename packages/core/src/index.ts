@@ -245,11 +245,13 @@ export { childrenInRect, removeChildrenCommand, type ChildrenInRectOptions } fro
 export {
   removeOverlaps,
   findOverlaps,
+  resolveDrop,
   projectLocations,
   arrangeByAnchors,
   type OverlapItem,
   type OverlapPair,
   type FindOverlapsOptions,
+  type ResolveDropOptions,
   type RemoveOverlapsOptions,
   type ArrangeItem,
   type ArrangeOptions
