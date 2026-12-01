@@ -241,6 +241,7 @@ export {
 } from './composite/sections';
 export { tallyComposite, type CompositeTally } from './composite/tally';
 export { tidyCommand, TIDY_BOX_GAP, type TidyOptions } from './composite/tidy';
+export { childrenInRect, removeChildrenCommand, type ChildrenInRectOptions } from './composite/select';
 export {
   removeOverlaps,
   findOverlaps,
