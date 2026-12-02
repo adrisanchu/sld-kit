@@ -122,7 +122,9 @@
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
-    canvas?.flyTo(hit.bounds, { durationMs: 450, padding: 0.6 });
+    // A thin margin: `padding` is a fraction of the drawing's own size, so the
+    // drawing fills ~3/4 of the screen, with its frame and name clear of the edge.
+    canvas?.flyTo(hit.bounds, { durationMs: 450, padding: 0.15 });
     clearTimeout(beaconTimer);
     beaconTimer = setTimeout(() => (beacon = { key: Date.now(), bounds: hit.bounds }), 380);
   }

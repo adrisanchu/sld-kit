@@ -1033,7 +1033,12 @@ export default function App() {
       setLineEditAt(null);
       setSelection(selectOnly(hit.instanceId));
     }
-    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: 3 });
+    // `padding` is a fraction of the target's own size, so it depends on what's
+    // shown: a box is small, so a lot of context keeps its neighbours in view
+    // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
+    // place) is several times bigger and only needs a thin margin (~3/4).
+    const drawing = !boxMode || !!layout.children.find((c) => c.instance.id === hit.instanceId)?.expanded;
+    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: drawing ? 0.15 : 1 });
     clearTimeout(beaconTimer.current ?? undefined);
     beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
   };
