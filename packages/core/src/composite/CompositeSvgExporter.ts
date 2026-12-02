@@ -20,6 +20,7 @@ import {
   type LineNameLayout,
   type TextLeader
 } from './CompositeLayoutEngine';
+import { filterLayout } from './filter';
 import { LEADER_DOT_RADIUS, LEADER_OPACITY, LEADER_STROKE_WIDTH } from './layout-constants';
 import type { BoxSection } from './sections';
 
@@ -45,6 +46,13 @@ export interface CompositeSvgExportOptions {
    * box's `section` (its opaque `data` carries whatever the consumer put there).
    */
   boxSubLabel?: (child: ChildLayout, section?: BoxSection) => string | null | undefined;
+  /**
+   * Export only these children (e.g. a layer filter's `visibleChildIds`),
+   * hidden in place like `filterLayout` does on screen: the rest keep their
+   * spots, and the lines touching a hidden child are left out. Absent or
+   * `null`: everything (the output is unchanged).
+   */
+  visible?: ReadonlySet<string> | null;
 }
 
 /**
@@ -67,7 +75,7 @@ export class CompositeSvgExporter {
   export(doc: CompositeDocument, options: CompositeSvgExportOptions = {}): string {
     const theme = options.theme ? resolveTheme(options.theme) : this.theme;
     const boxMode = options.boxMode ?? doc.meta.boxMode ?? false;
-    const layout = this.engine.layout(doc);
+    const layout = filterLayout(this.engine.layout(doc), options.visible ?? null);
     const pad = 40;
     const bounds = layout.bounds;
     const hasContent = bounds.width > 0 || bounds.height > 0;

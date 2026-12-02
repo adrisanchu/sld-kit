@@ -34,7 +34,8 @@ import {
   type Point,
   type Rect,
   type BoxSection,
-  type TextLeader
+  type TextLeader,
+  childrenInRect
 } from '@sld-kit/core';
 import { createPanZoom, type ContentBounds } from '../panzoom';
 import { useStore } from '../useStore';
@@ -70,7 +71,25 @@ export interface ChildDecor {
 
 export interface CompositeCanvasProps {
   layout: CompositeLayout;
+  /**
+   * The primary selected child: it gets the rotation handle and, in box view,
+   * the feeder handles (those only while it is the only one selected).
+   */
   selectedId?: string | null;
+  /**
+   * Multi-select: every child here gets a selection frame too (`selectedId`,
+   * when set, stays the primary). The app owns the selection; the canvas only
+   * draws it.
+   */
+  selectedIds?: readonly string[] | ReadonlySet<string> | null;
+  /**
+   * Opt-in rubber-band selection: Shift+drag on the empty background draws a
+   * rectangle (a plain drag still pans). While it is drawn, the children it
+   * covers show hover frames; on release `onMarquee` reports them (core
+   * `childrenInRect`, `'intersect'` mode). Esc cancels. Not in draw or explore
+   * mode.
+   */
+  marquee?: boolean;
   /** Currently selected manual line (shows its draggable bend handles). */
   selectedLineId?: string | null;
   /**
@@ -189,6 +208,12 @@ export interface CompositeCanvasProps {
   onElementActivate?: (detail: { instanceId: string; elementId: string }) => void;
   onRotateStart?: (detail: { event: React.PointerEvent }) => void;
   onClearSelection?: () => void;
+  /**
+   * A marquee was released (see `marquee`): the world rect and the children it
+   * covers, in z-order. `event` carries the modifiers (e.g. ⌘/Ctrl to add to
+   * the selection rather than replace it — the app decides).
+   */
+  onMarquee?: (detail: { rect: Rect; ids: string[]; event: React.PointerEvent }) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
@@ -213,8 +238,11 @@ export interface CompositeCanvasHandle {
   zoomToFit(): void;
   zoomIn(): void;
   zoomOut(): void;
-  /** Smoothly frame an arbitrary world rect (e.g. a child's `worldBounds`). */
-  flyTo(bounds: ContentBounds, opts?: { durationMs?: number }): void;
+  /**
+   * Smoothly frame an arbitrary world rect (e.g. a child's `worldBounds`).
+   * `padding` adds context around it: a fraction of its larger side.
+   */
+  flyTo(bounds: ContentBounds, opts?: { durationMs?: number; padding?: number }): void;
   /** Smoothly return to the whole-composite fit. */
   flyToFit(opts?: { durationMs?: number }): void;
   /**
@@ -230,6 +258,16 @@ export interface CompositeCanvasHandle {
   exportSvg(options?: ExportSvgOptions): Promise<string>;
 }
 
+/** The world rect between a marquee's press and its current point. */
+function rectOf(b: { start: Point; end: Point }): Rect {
+  return {
+    x: Math.min(b.start.x, b.end.x),
+    y: Math.min(b.start.y, b.end.y),
+    width: Math.abs(b.end.x - b.start.x),
+    height: Math.abs(b.end.y - b.start.y)
+  };
+}
+
 /** Snap distance for drawn ends, in composite (SVG) units. */
 const SNAP_RADIUS = 16;
 
@@ -243,6 +281,8 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   {
     layout,
     selectedId = null,
+    selectedIds = null,
+    marquee = false,
     selectedLineId = null,
     hoverFrame = false,
     hoveredChild,
@@ -277,6 +317,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onElementActivate,
     onRotateStart,
     onClearSelection,
+    onMarquee,
     onLinkDown,
     onLineDown,
     onLineVertexDown,
@@ -388,7 +429,14 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the hover's identity
   }, [trackedKey]);
 
-  const selectedChild = selectedId ? (layout.children.find((c) => c.instance.id === selectedId) ?? null) : null;
+  // Every selected id (primary first), and the primary: `selectedId`, else the
+  // only one of `selectedIds`.
+  const selectedList = useMemo(() => {
+    const ids = selectedIds ? [...selectedIds] : [];
+    return selectedId ? [selectedId, ...ids.filter((id) => id !== selectedId)] : ids;
+  }, [selectedId, selectedIds]);
+  const primaryId = selectedId ?? (selectedList.length === 1 ? selectedList[0] : null);
+  const selectedChild = primaryId ? (layout.children.find((c) => c.instance.id === primaryId) ?? null) : null;
   const selectedLine = selectedLineId ? (layout.lines.find((l) => l.line.id === selectedLineId) ?? null) : null;
 
   useImperativeHandle(
@@ -515,20 +563,80 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onPortDirection?.({ instanceId: tip.instanceId, connectionId: tip.connectionId, side });
   };
 
+  // ── Marquee (opt-in) ──────────────────────────────────────────────────────
+  // Shift+drag on the background: a world rect from the press to the pointer.
+  // The gesture lives in a ref (pointer events can outrun a re-render); the
+  // state only drives what's drawn.
+  type Band = { pointerId: number; start: Point; end: Point };
+  const bandRef = useRef<Band | null>(null);
+  const [band, setBandState] = useState<Band | null>(null);
+  const setBand = useCallback((b: Band | null) => {
+    bandRef.current = b;
+    setBandState(b);
+  }, []);
+  const bandRect = useMemo(() => (band ? rectOf(band) : null), [band]);
+  const bandIds = useMemo(() => (bandRect ? childrenInRect(layout, bandRect) : []), [layout, bandRect]);
+  const canMarquee = marquee && interactive && !drawMode && !explore;
+  useEffect(() => {
+    if (!band) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBand(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [band, setBand]);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
+      const background = e.target === svgRef.current;
+      if (
+        canMarquee &&
+        background &&
+        e.shiftKey &&
+        e.button === 0 &&
+        e.pointerType !== 'touch' &&
+        !pz.spaceDown.get()
+      ) {
+        const p = pz.clientToSvg(e.clientX, e.clientY);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        // The trailing click must neither clear the selection nor reach the app.
+        suppressNextClick.current = true;
+        setBand({ pointerId: e.pointerId, start: p, end: p });
+        return;
+      }
       // In draw mode a tap/click places a point, so only pinch/space/middle pan.
-      pz.tryStartPan(e.nativeEvent, { panOnDrag: !drawMode, background: e.target === svgRef.current });
+      pz.tryStartPan(e.nativeEvent, { panOnDrag: !drawMode, background });
     },
-    [pz, drawMode]
+    [pz, drawMode, canMarquee, setBand]
   );
-  const handlePointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => pz.movePan(e.nativeEvent), [pz]);
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      const b = bandRef.current;
+      if (b && e.pointerId === b.pointerId) {
+        setBand({ ...b, end: pz.clientToSvg(e.clientX, e.clientY) });
+        return;
+      }
+      pz.movePan(e.nativeEvent);
+    },
+    [pz, setBand]
+  );
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
+      const b = bandRef.current;
+      if (b && e.pointerId === b.pointerId) {
+        setBand(null);
+        const rect = rectOf({ ...b, end: pz.clientToSvg(e.clientX, e.clientY) });
+        // A Shift+click without a drag selects nothing (and clears nothing).
+        if (e.type === 'pointerup' && (rect.width > 0 || rect.height > 0)) {
+          onMarquee?.({ rect, ids: childrenInRect(layoutRef.current, rect), event: e });
+        }
+        return;
+      }
       const res = pz.endPan(e.nativeEvent);
       if (res.wasPanning) suppressNextClick.current = res.moved;
     },
-    [pz]
+    [pz, setBand, onMarquee]
   );
 
   const handleClick = useCallback(
@@ -556,13 +664,15 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     if (drawMode && interactive) onDrawCommit?.();
   }, [drawMode, interactive, onDrawCommit]);
 
-  const cursorClass = panning
-    ? 'cursor-grabbing'
-    : drawMode && interactive
-      ? 'cursor-crosshair'
-      : spaceDown || !drawMode
-        ? 'cursor-grab'
-        : '';
+  const cursorClass = band
+    ? 'cursor-crosshair'
+    : panning
+      ? 'cursor-grabbing'
+      : drawMode && interactive
+        ? 'cursor-crosshair'
+        : spaceDown || !drawMode
+          ? 'cursor-grab'
+          : '';
 
   const expandedIds = useMemo(
     () => new Set(layout.children.filter((c) => c.expanded).map((c) => c.instance.id)),
@@ -856,8 +966,8 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           state in `data-state`. Styleable through its classes and CSS variables
           (see SelectionFrame); hide it with `.sld-selection { display: none }`.
           Keyed by state so CSS entry animations replay on a state change. */}
-      {frameSpecs(selectedId, shownHover, hoverFrame).map((f) => {
-        const child = f.id === selectedId ? selectedChild : layout.children.find((c) => c.instance.id === f.id);
+      {frameSpecs(selectedList, band ? null : shownHover, hoverFrame, bandIds).map((f) => {
+        const child = f.id === primaryId ? selectedChild : layout.children.find((c) => c.instance.id === f.id);
         if (!child) return null;
         return (
           <SelectionFrame
@@ -872,10 +982,12 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
               f.state === 'hover' && f.section ? (sectionWorldCorners(child, f.section) ?? undefined) : undefined
             }
             cornerStyle={selectionCorners}
-            interactive={interactive && f.state === 'selected'}
+            // Only the primary carries the rotation handle.
+            rotateHandle={f.id === primaryId}
+            interactive={interactive && f.state === 'selected' && f.id === primaryId}
             colorClass={childColorClass(child)}
             style={style}
-            onRotateStart={f.state === 'selected' ? onRotateStart : undefined}
+            onRotateStart={f.state === 'selected' && f.id === primaryId ? onRotateStart : undefined}
           />
         );
       })}
@@ -946,7 +1058,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       {/* Box-mode feeder handles on the selected child: click one to override its
           exit side (cycles clockwise). Only shown for the selected box so the
           canvas stays uncluttered; auto-facing needs no handle (it's derived). */}
-      {boxMode && interactive && !drawMode && selectedChild && onPortDirection && (
+      {boxMode && interactive && !drawMode && selectedChild && selectedList.length <= 1 && onPortDirection && (
         <g data-sld-chrome>
           {snapTargets
             .filter((t) => t.instanceId === selectedChild.instance.id)
@@ -1000,6 +1112,21 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             </>
           )}
         </g>
+      )}
+
+      {/* Marquee band (screen-constant stroke). Style it through `.sld-marquee`. */}
+      {bandRect && (
+        <rect
+          x={bandRect.x}
+          y={bandRect.y}
+          width={bandRect.width}
+          height={bandRect.height}
+          className="sld-marquee pointer-events-none fill-primary/10 stroke-primary"
+          strokeWidth={1}
+          strokeDasharray="4 3"
+          vectorEffect="non-scaling-stroke"
+          data-sld-chrome
+        />
       )}
 
       {children}

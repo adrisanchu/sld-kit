@@ -163,6 +163,98 @@ export function findOverlaps(items: readonly OverlapItem[], options: FindOverlap
   });
 }
 
+export interface ResolveDropOptions {
+  /** Clearance kept between the dropped frames and every other one (default 0). */
+  gap?: number;
+  /**
+   * `'nudge'` (default): the smallest offset that clears every other frame.
+   * `'reject'`: `null` when the drop overlaps anything, else a zero offset.
+   */
+  strategy?: 'nudge' | 'reject';
+}
+
+/** Cap on the nudge search; past it the block goes right of everything (always clear). */
+const DROP_SEARCH_LIMIT = 4000;
+
+/**
+ * Where a drop may land: the frames in `movedIds` (one, or a whole selection)
+ * move together as one rigid block, every other frame holds still. Returns the
+ * offset to add to the moved frames so that none of them overlaps, or comes
+ * within `gap` of, a frame that isn't moving. The moved frames may overlap one
+ * another: they keep their relative places.
+ *
+ * - Already clear: `{ x: 0, y: 0 }`.
+ * - `'nudge'`: the nearest clear offset (by distance; ties go to the smaller
+ *   vertical move, then the smaller x, then the smaller y, like the pushes of
+ *   {@link removeOverlaps}). A best-first search over the offsets that clear
+ *   each collision it meets, so a block squeezed between several frames finds
+ *   the closest spot that clears them all. Deterministic.
+ * - `'reject'`: `null` when anything collides.
+ *
+ * A query only: the caller applies the offset (e.g. inside the move command,
+ * so the drop and the nudge are one undo step).
+ */
+export function resolveDrop(
+  items: readonly OverlapItem[],
+  movedIds: Iterable<string>,
+  options: ResolveDropOptions = {}
+): Point | null {
+  const gap = options.gap ?? 0;
+  const movingIds = new Set(movedIds);
+  const moving = items.filter((it) => movingIds.has(it.id)).map((it) => it.rect);
+  const still = items.filter((it) => !movingIds.has(it.id)).map((it) => it.rect);
+  const zero = { x: 0, y: 0 };
+  if (!moving.length || !still.length) return zero;
+
+  /** The first moved / still pair that collides at `offset`, or null when clear. */
+  const clash = (o: Point): [Rect, Rect] | null => {
+    for (const m of moving) {
+      const r = { ...m, x: m.x + o.x, y: m.y + o.y };
+      for (const f of still) if (collides(r, f, gap)) return [r, f];
+    }
+    return null;
+  };
+  if (!clash(zero)) return zero;
+  if (options.strategy === 'reject') return null;
+
+  // Best-first: pop the nearest offset; if something still collides, branch
+  // into the four moves that clear that one collision.
+  const before = (a: Point, b: Point) => {
+    const d = a.x * a.x + a.y * a.y - (b.x * b.x + b.y * b.y);
+    if (Math.abs(d) > EPS) return d < 0;
+    const dy = Math.abs(a.y) - Math.abs(b.y);
+    if (Math.abs(dy) > EPS) return dy < 0;
+    return a.x !== b.x ? a.x < b.x : a.y < b.y;
+  };
+  const queue: Point[] = [zero];
+  const seen = new Set<string>();
+  const key = (o: Point) => `${Math.round(o.x * 1e4)},${Math.round(o.y * 1e4)}`;
+  seen.add(key(zero));
+  for (let n = 0; queue.length && n < DROP_SEARCH_LIMIT; n++) {
+    let best = 0;
+    for (let i = 1; i < queue.length; i++) if (before(queue[i], queue[best])) best = i;
+    const o = queue.splice(best, 1)[0];
+    const hit = clash(o);
+    if (!hit) return o;
+    const [r, f] = hit;
+    for (const next of [
+      { x: o.x + (f.x - gap - (r.x + r.width)), y: o.y },
+      { x: o.x + (f.x + f.width + gap - r.x), y: o.y },
+      { x: o.x, y: o.y + (f.y - gap - (r.y + r.height)) },
+      { x: o.x, y: o.y + (f.y + f.height + gap - r.y) }
+    ]) {
+      const k = key(next);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      queue.push(next);
+    }
+  }
+  // Fallback: right of every still frame.
+  const right = Math.max(...still.map((f) => f.x + f.width));
+  const left = Math.min(...moving.map((m) => m.x));
+  return { x: right + gap - left, y: 0 };
+}
+
 /** True when two frames are closer than `gap` on both axes. */
 function collides(a: Rect, b: Rect, gap: number): boolean {
   return (

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AddChildCommand,
-  RemoveChildCommand,
   CommandStack,
   CompositeDocument,
   CompositeLayoutEngine,
@@ -28,6 +27,12 @@ import {
   SetChildrenLockedCommand,
   tidyCommand,
   findOverlaps,
+  removeChildrenCommand,
+  resolveDrop,
+  filterLayout,
+  visibleChildIds,
+  facetsHiding,
+  clearFacets,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -41,11 +46,16 @@ import {
   type LineName,
   type CompositeLineLayout,
   type ExternalDirection,
-  type Point
+  type OverlapItem,
+  type Point,
+  type Rect,
+  type SearchHit,
+  type FilterSelection
 } from '@sld-kit/core';
 import {
   ChildDiagramView,
   CompositeCanvas,
+  LocateBeacon,
   downloadText,
   resolveViewStyle,
   slugify,
@@ -57,6 +67,7 @@ import {
 import {
   ArrowLeft,
   Boxes,
+  X,
   Layers,
   Lock,
   LockOpen,
@@ -83,7 +94,12 @@ import type { LineRatingData } from './fixture';
 import { SubstationDialog, type SubstationEditTarget } from './editor/SubstationDialog';
 import { ImportDialog } from './editor/ImportDialog';
 import { boltDecor } from './editor/BoltDecor';
+import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
+import { SearchPopover } from './editor/SearchPopover';
+import { FilterPopover } from './editor/FilterPopover';
+import { FACETS } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
+import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
 import { appendCommand, appendOrigin, boxSizes } from './importBatch';
 import {
   barFor,
@@ -162,13 +178,22 @@ const LOCK_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navi
 const PLACE_SNAP = 20;
 const snap = (v: number) => Math.round(v / PLACE_SNAP) * PLACE_SNAP;
 
-
 /**
  * Zoomed out, line texts (ratings, line names, demand / generator labels) grow
  * to at least 11 px on screen, each only as far as it can without touching its
  * neighbours.
  */
 const TEXT_SCREEN_SIZE = { minPx: 11 };
+
+const NO_IDS: readonly string[] = [];
+
+/**
+ * Box view: the clearance a dropped box keeps from the others (#74). Two router
+ * clearances, so a line still fits between neighbours.
+ */
+const DROP_GAP = 24;
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 export default function App() {
   // Both are replaced when an imported composite is opened (a fresh history).
@@ -221,26 +246,52 @@ export default function App() {
   // (its detail drawing, centred on its box); everything else stays a box.
   const expanded = operating && composite.meta.boxMode && focusedId ? [focusedId] : [];
   const expandedKey = expanded.join();
-  // Detail view: the substation last dragged, which the spread must not push —
-  // its neighbours make room instead, during the drag and after the drop (so
-  // it stays where it was dropped). View state, like a selection.
-  const [dragFixed, setDragFixed] = useState<string | null>(null);
+  // Detail view: the substations last dragged, which the spread must not push —
+  // their neighbours make room instead, during the drag and after the drop (so
+  // they stay where they were dropped). View state, like a selection.
+  const [dragFixed, setDragFixed] = useState<readonly string[]>(NO_IDS);
   // Bumped by a Tidy: the engine forgot its frozen layout, even when no
   // position changed (so `version` didn't move), and must lay out again.
   const [tidyTick, setTidyTick] = useState(0);
 
   // `version` is the load-bearing dep: `composite` mutates in place.
-  const layout = useMemo(
-    () => engine.layout(composite, { expanded, fixed: dragFixed ? [dragFixed] : [] }),
+  const fullLayout = useMemo(
+    () => engine.layout(composite, { expanded, fixed: dragFixed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, composite, version, expandedKey, dragFixed, tidyTick]
+  );
+
+  // ── Layer filter: view state, never saved ─────────────────────────────────
+  // The canvas (and ⌘A, the marquee, Fit, the export) gets `layout`: only the
+  // substations the filter shows, hidden ones keeping their spots (no
+  // re-layout). Search, drops and imports keep the full layout: search still
+  // finds hidden substations, a drop never lands on one, an import goes right
+  // of everything.
+  const [filter, setFilter] = useState<FilterSelection>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, FACETS, filter), [fullLayout, filter]);
+  const layout = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  const filtering = visibleIds !== null;
+  const hiddenIds = useMemo(
+    () =>
+      visibleIds ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds.has(id))) : null,
+    [fullLayout, visibleIds]
   );
 
   const canvasRef = useRef<CompositeCanvasHandle>(null);
 
   const [lineKind, setLineKind] = useState<CompositeLineKind>('line');
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
-  const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
+  // Several substations can be selected (Shift / ⌘ click, Shift+drag a
+  // marquee, ⌘A); the primary is the last one clicked.
+  const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
+  const selectedChildId = selection.primary;
+  const selectedCount = selection.ids.size;
+  const setSelectedChildId = useCallback((id: string | null) => setSelection(selectOnly(id)), []);
+  // Drop what no longer exists (an undone add, a deleted box) or is hidden by the filter.
+  useEffect(() => {
+    setSelection((s) => keepOnly(s, (id) => !!composite.getChild(id) && (!visibleIds || visibleIds.has(id))));
+  }, [composite, version, visibleIds]);
   const [draft, setDraft] = useState<DraftVertex[]>([]);
   const [picker, setPicker] = useState<Picker | null>(null);
   // Transient draw feedback (e.g. "that feeder already has a line").
@@ -257,6 +308,11 @@ export default function App() {
     const t = setTimeout(() => setNotice(null), 2500);
     return () => clearTimeout(t);
   }, [notice]);
+  // Search (⌘K): the popover, and the beacon marking where a pick flew to.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [beacon, setBeacon] = useState<{ key: number; bounds: Rect } | null>(null);
+  const beaconTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(beaconTimer.current ?? undefined), []);
   // Last pointer-down position (viewport px), to anchor popovers.
   const lastPointer = useRef({ x: 0, y: 0 });
   const mainRef = useRef<HTMLElement>(null);
@@ -298,20 +354,46 @@ export default function App() {
   const tidy = () => (lockedCount > 0 ? setTidyAsk(true) : runTidy(false));
 
   // Box drag: transient setChildTransform during the gesture, one undoable
-  // TransformChildCommand committed on pointer-up (mirrors the Svelte editor).
-  // `base` is where the drag moves from: the stored spot plus the detail
-  // spread's offset, i.e. where the drawing is shown — so it doesn't jump.
+  // step committed on pointer-up (mirrors the Svelte editor). Every selected,
+  // unlocked box moves together. Each member's `base` is where it moves from:
+  // the stored spot plus the detail spread's offset, i.e. where the drawing is
+  // shown — so it doesn't jump.
   const dragRef = useRef<{
-    id: string;
     startPtr: Point;
-    before: { x: number; y: number; angleDeg: number };
-    base: Point;
+    members: { id: string; before: { x: number; y: number; angleDeg: number }; base: Point }[];
+    /** Selected but locked: they stay put (and say so once the drag starts). */
+    lockedOthers: string[];
+    moved: boolean;
+    /** A plain press on a box of a multi-selection: released without moving, select just it. */
+    collapseTo: string | null;
+    /**
+     * Box view: every box's rect when the drag started, so each move can ask
+     * where the drop would land (core `resolveDrop`) without waiting for a
+     * re-layout. `null` in detail view, which the detail spread keeps apart.
+     */
+    items: OverlapItem[] | null;
+    /** The nudge the drop gets on release (zero when it lands clear). */
+    offset: Point;
   } | null>(null);
+  // What the current drag's drop will do (box view; null when it lands clear).
+  const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
 
   const boxMode = !!composite.meta.boxMode;
   const autoFacing = !!composite.meta.autoFacing;
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
+
+  // The filter hid what you were working on: let go of it (a line's editor, an
+  // opened substation, a bay picker).
+  useEffect(() => {
+    if (!visibleIds) return;
+    if (selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) {
+      setSelectedLineId(null);
+      setLineEditAt(null);
+    }
+    if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
+    if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
+  }, [visibleIds, layout, selectedLineId, focusedId, picker]);
 
   const childColorClass = useCallback((c: ChildLayout) => voltageClass(c.instance.resolved?.meta.voltageKv), []);
 
@@ -378,7 +460,7 @@ export default function App() {
     if (t !== 'operate') setFocusedId(null); // leaving operate closes the open substation
     if (t !== 'move') {
       setSelectedLineId(null);
-      setSelectedChildId(null);
+      setSelection(NO_SELECTION);
     }
   }, []);
 
@@ -464,9 +546,9 @@ export default function App() {
   };
 
   /**
-   * Delete the selected line, or the selected substation together with every
-   * line anchored to it — ONE undoable step either way (undo restores the box,
-   * its resolved diagram and its lines).
+   * Delete the selected line, or the selected substations together with every
+   * line anchored to them — ONE undoable step either way (undo restores the
+   * boxes, their resolved diagrams and their lines).
    */
   const deleteSelected = useCallback(() => {
     if (selectedLineId) {
@@ -474,49 +556,61 @@ export default function App() {
       setSelectedLineId(null);
       return;
     }
-    if (!selectedChildId) return;
-    const id = selectedChildId;
-    run(
-      new BatchCommand('Delete substation', [
-        ...composite.linesAt(id).map((l) => new RemoveLineCommand(l.id)),
-        new RemoveChildCommand(id)
-      ])
-    );
-    setSelectedChildId(null);
-    if (focusedId === id) setFocusedId(null);
-    // A draft anchored to the deleted box can't finish.
-    setDraft((d) => (d.some((v) => v.kind !== 'point' && v.instanceId === id) ? [] : d));
-  }, [selectedLineId, selectedChildId, focusedId, composite, run]);
+    const ids = selection.ids;
+    if (!ids.size) return;
+    run(removeChildrenCommand(composite, ids, ids.size > 1 ? `Delete ${ids.size} substations` : 'Delete substation'));
+    setSelection(NO_SELECTION);
+    if (focusedId && ids.has(focusedId)) setFocusedId(null);
+    // A draft anchored to a deleted box can't finish.
+    setDraft((d) => (d.some((v) => v.kind !== 'point' && ids.has(v.instanceId)) ? [] : d));
+  }, [selectedLineId, selection, focusedId, composite, run]);
 
   // ── Lock: pin a substation exactly where it is ────────────────────────────
   // Position only: a locked box keeps its stored x/y in both views, no layout
   // algorithm moves it and it can't be dragged (it can still be deleted).
-  const selectedLocked = !!(selectedChildId && composite.getChild(selectedChildId)?.locked);
+  // Every selected substation locked: the button unlocks them all.
+  const selectedLocked = selectedCount > 0 && [...selection.ids].every((id) => composite.getChild(id)?.locked);
   const toggleLock = useCallback(() => {
-    if (!selectedChildId || selectedLineId) return;
-    const child = composite.getChild(selectedChildId);
-    if (!child) return;
-    if (child.locked) return run(new SetChildrenLockedCommand([child.id], false));
-    // Detail view may show the drawing away from its stored spot (the spread):
-    // lock it where it's SHOWN, so both views agree — one undoable step.
-    const shown = layout.children.find((c) => c.instance.id === child.id)?.spreadOffset;
-    if (!shown) return run(new SetChildrenLockedCommand([child.id], true));
-    const before = { x: child.x, y: child.y, angleDeg: child.angleDeg };
-    const after = { ...before, x: child.x + shown.x, y: child.y + shown.y };
-    run(
-      new BatchCommand('Lock position', [
-        new TransformChildCommand('Move box', child.id, before, after),
-        new SetChildrenLockedCommand([child.id], true)
-      ])
+    if (!selection.ids.size || selectedLineId) return;
+    const children = [...selection.ids].flatMap((id) => composite.getChild(id) ?? []);
+    if (!children.length) return;
+    if (children.every((c) => c.locked)) {
+      return run(
+        new SetChildrenLockedCommand(
+          children.map((c) => c.id),
+          false
+        )
+      );
+    }
+    // Lock the unlocked ones. Detail view may show a drawing away from its
+    // stored spot (the spread): lock it where it's SHOWN, so both views agree —
+    // one undoable step for the moves and the lock.
+    const toLock = children.filter((c) => !c.locked);
+    const moves = toLock.flatMap((child) => {
+      const shown = layout.children.find((c) => c.instance.id === child.id)?.spreadOffset;
+      if (!shown) return [];
+      const before = { x: child.x, y: child.y, angleDeg: child.angleDeg };
+      return [
+        new TransformChildCommand('Move box', child.id, before, {
+          ...before,
+          x: child.x + shown.x,
+          y: child.y + shown.y
+        })
+      ];
+    });
+    const lock = new SetChildrenLockedCommand(
+      toLock.map((c) => c.id),
+      true
     );
-  }, [selectedChildId, selectedLineId, composite, layout, run]);
-  // A refused drag rattles the box's padlock for a moment.
-  const [shakeId, setShakeId] = useState<string | null>(null);
+    run(moves.length ? new BatchCommand('Lock position', [...moves, lock]) : lock);
+  }, [selection, selectedLineId, composite, layout, run]);
+  // A refused drag rattles the boxes' padlocks for a moment.
+  const [shakeIds, setShakeIds] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (!shakeId) return;
-    const t = setTimeout(() => setShakeId(null), 400);
+    if (!shakeIds.size) return;
+    const t = setTimeout(() => setShakeIds(new Set()), 400);
     return () => clearTimeout(t);
-  }, [shakeId]);
+  }, [shakeIds]);
   // Locked drawings that overlap as shown: locks are exact, so two boxes locked
   // close together collide once the detail view draws them ~5× bigger. Their
   // padlocks turn amber, with a notice (any tool) when it starts.
@@ -534,50 +628,87 @@ export default function App() {
   }, [lockedOverlaps]);
   const childDecor = useCallback(
     (child: ChildLayout, view: ChildDecorView) =>
-      boltDecor(child, view, {
-        boxMode,
-        shake: child.instance.id === shakeId,
-        overlap: lockedOverlaps.has(child.instance.id)
-      }),
-    [boxMode, shakeId, lockedOverlaps]
+      mergeDecor(
+        boltDecor(child, view, {
+          boxMode,
+          shake: shakeIds.has(child.instance.id),
+          overlap: lockedOverlaps.has(child.instance.id)
+        }),
+        dropDecor(child, dropPreview)
+      ),
+    [boxMode, shakeIds, lockedOverlaps, dropPreview]
   );
 
   const handleChildDown = useCallback(
     ({ id, event }: { id: string; event: React.PointerEvent }) => {
       if (tool !== 'move') return;
-      setSelectedChildId(id);
       setSelectedLineId(null);
-      // A second press on the same box within the double-click window opens
-      // its editor instead of starting another drag (the canvas emits presses
-      // only, so the app times them).
+      // Shift / ⌘ / Ctrl click adds or removes a box. A plain press on a box
+      // that's already part of a multi-selection keeps the group (to drag it);
+      // released without moving, it selects just that box.
+      const toggle = event.shiftKey || event.metaKey || event.ctrlKey;
+      const next = toggle
+        ? toggleIn(selection, id)
+        : selection.ids.has(id)
+          ? { ...selection, primary: id }
+          : selectOnly(id);
+      setSelection(next);
+      if (!next.ids.has(id)) {
+        dragRef.current = null; // just deselected
+        return;
+      }
+      // A second plain press on the same box within the double-click window
+      // opens its editor instead of starting another drag (the canvas emits
+      // presses only, so the app times them).
       const last = lastChildDown.current;
-      lastChildDown.current = { id, t: event.timeStamp };
-      if (last && last.id === id && event.timeStamp - last.t < 350) {
+      lastChildDown.current = toggle ? null : { id, t: event.timeStamp };
+      if (!toggle && last && last.id === id && event.timeStamp - last.t < 350) {
         lastChildDown.current = null;
         dragRef.current = null;
+        setSelection(selectOnly(id));
         openEditRef.current(id);
         return;
       }
       const child = composite.getChild(id);
       const handle = canvasRef.current;
       if (!child || !handle) return;
+      const startPtr = handle.clientToSvg(event.clientX, event.clientY);
+      const collapseTo = !toggle && next.ids.size > 1 ? id : null;
       if (child.locked) {
-        dragRef.current = null;
+        // Nothing moves; a click still narrows a multi-selection to this box.
+        dragRef.current = collapseTo
+          ? { startPtr, members: [], lockedOthers: [], moved: false, collapseTo, items: null, offset: { x: 0, y: 0 } }
+          : null;
         // Released over the background, the trailing click would clear the selection.
         swallowClick.current = true;
-        setShakeId(id);
+        setShakeIds(new Set([id]));
         setHint(`Locked — unlock to move (${LOCK_KEY})`);
         return;
       }
-      const shown = layout.children.find((c) => c.instance.id === id)?.spreadOffset ?? { x: 0, y: 0 };
+      const members = [...next.ids].flatMap((mid) => {
+        const c = composite.getChild(mid);
+        if (!c || c.locked) return [];
+        const shown = layout.children.find((l) => l.instance.id === mid)?.spreadOffset ?? { x: 0, y: 0 };
+        return [
+          { id: mid, before: { x: c.x, y: c.y, angleDeg: c.angleDeg }, base: { x: c.x + shown.x, y: c.y + shown.y } }
+        ];
+      });
       dragRef.current = {
-        id,
-        startPtr: handle.clientToSvg(event.clientX, event.clientY),
-        before: { x: child.x, y: child.y, angleDeg: child.angleDeg },
-        base: { x: child.x + shown.x, y: child.y + shown.y }
+        startPtr,
+        members,
+        lockedOthers: [...next.ids].filter((mid) => composite.getChild(mid)?.locked),
+        moved: false,
+        collapseTo,
+        // Box view (nothing expanded): keep drops off the other boxes, hidden
+        // ones included (they're still there, and come back with the filter).
+        items:
+          boxMode && !fullLayout.children.some((c) => c.expanded)
+            ? fullLayout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
+            : null,
+        offset: { x: 0, y: 0 }
       };
     },
-    [tool, composite, layout]
+    [tool, composite, layout, fullLayout, selection, boxMode]
   );
 
   // Global drag handlers: move transiently, commit one undoable step on release.
@@ -587,24 +718,64 @@ export default function App() {
       const handle = canvasRef.current;
       if (!d || !handle) return;
       const p = handle.clientToSvg(e.clientX, e.clientY);
-      setDragFixed(d.id);
-      composite.setChildTransform(
-        d.id,
-        d.base.x + (p.x - d.startPtr.x),
-        d.base.y + (p.y - d.startPtr.y),
-        d.before.angleDeg
-      );
+      const dx = p.x - d.startPtr.x;
+      const dy = p.y - d.startPtr.y;
+      if (!d.moved) {
+        if (!dx && !dy) return;
+        d.moved = true;
+        if (!d.members.length) return; // a locked box: nothing to move
+        const ids = d.members.map((m) => m.id);
+        setDragFixed((prev) => (sameIds(prev, ids) ? prev : ids));
+        if (d.lockedOthers.length) {
+          setShakeIds(new Set(d.lockedOthers));
+          setHint(
+            d.lockedOthers.length > 1
+              ? `${d.lockedOthers.length} locked substations stay put`
+              : 'A locked substation stays put'
+          );
+        }
+      }
+      for (const m of d.members) composite.setChildTransform(m.id, m.base.x + dx, m.base.y + dy, m.before.angleDeg);
+      if (d.items) {
+        // Where would the boxes land? The dragged ones shifted, the rest as they stand.
+        const moving = new Set(d.members.map((m) => m.id));
+        const items = d.items.map((it) =>
+          moving.has(it.id) ? { id: it.id, rect: { ...it.rect, x: it.rect.x + dx, y: it.rect.y + dy } } : it
+        );
+        const offset = resolveDrop(items, moving, { gap: DROP_GAP }) ?? { x: 0, y: 0 };
+        d.offset = offset;
+        if (!offset.x && !offset.y) setDropPreview(null);
+        else {
+          const clashing = new Set(
+            findOverlaps(items, { gap: DROP_GAP })
+              .filter((p) => moving.has(p.a) !== moving.has(p.b))
+              .flatMap((p) => [p.a, p.b])
+          );
+          setDropPreview({ offset, moving, clashing });
+        }
+      }
     };
     const up = () => {
       const d = dragRef.current;
       if (!d) return;
       dragRef.current = null;
-      const child = composite.getChild(d.id);
-      if (!child) return;
-      const after = { x: child.x, y: child.y, angleDeg: child.angleDeg };
-      if (after.x !== d.before.x || after.y !== d.before.y) {
-        stack.execute(new TransformChildCommand('Move box', d.id, d.before, after), composite);
+      if (!d.moved) {
+        if (d.collapseTo) setSelection(selectOnly(d.collapseTo));
+        return;
       }
+      setDropPreview(null);
+      // A drop onto other boxes lands nudged clear of them: the nudge is part
+      // of the move, one undo step.
+      const moves = d.members.flatMap((m) => {
+        const child = composite.getChild(m.id);
+        if (!child) return [];
+        const after = { x: child.x + d.offset.x, y: child.y + d.offset.y, angleDeg: child.angleDeg };
+        return after.x !== m.before.x || after.y !== m.before.y
+          ? [new TransformChildCommand('Move box', m.id, m.before, after)]
+          : [];
+      });
+      if (moves.length === 1) stack.execute(moves[0], composite);
+      else if (moves.length) stack.execute(new BatchCommand(`Move ${moves.length} substations`, moves), composite);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -829,8 +1000,28 @@ export default function App() {
         setGhostAt(null);
         blur();
         if (!inProgress && tool === 'draw') chooseTool('move');
+        // Move: with nothing in progress, Esc drops the selection.
+        if (!inProgress && tool === 'move') {
+          setSelection(NO_SELECTION);
+          setSelectedLineId(null);
+        }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedLineId || selectedChildId)) deleteSelected();
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedLineId || selectedCount)) deleteSelected();
+      // ⌘K / Ctrl+K: search substations.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      // ⌘A / Ctrl+A (Move): select every substation on the canvas.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'a' && tool === 'move') {
+        e.preventDefault();
+        const ids = layout.children.map((c) => c.instance.id);
+        setSelectedLineId(null);
+        setLineEditAt(null);
+        setSelection(ids.length ? { primary: ids[ids.length - 1], ids: new Set(ids) } : NO_SELECTION);
+        return;
+      }
       // ⌥L / Alt+L (or ⌘/Ctrl+Shift+L): lock / unlock the selected substation.
       // By physical key: ⌥L types "¬" on a Mac.
       const lockAlt = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
@@ -854,7 +1045,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [
     selectedLineId,
-    selectedChildId,
+    selectedCount,
+    layout,
     deleteSelected,
     toggleLock,
     blur,
@@ -869,6 +1061,34 @@ export default function App() {
     tool
   ]);
 
+  /**
+   * A search pick: fly there with its neighbours in view, select it (Move),
+   * and once the camera lands, pulse a beacon around it.
+   */
+  const pickSearchHit = (hit: SearchHit) => {
+    // Hidden by the filter: clear the facets that hide it first, and say so.
+    const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
+    if (child && hiddenIds?.has(hit.instanceId)) {
+      const keys = facetsHiding(child, FACETS, filter);
+      setFilter((f) => clearFacets(f, keys));
+      const names = FACETS.filter((f) => keys.includes(f.key)).map((f) => f.label.toLowerCase());
+      setNotice(`Showing ${hit.label}: ${names.join(' and ')} filter cleared`);
+    }
+    if (tool === 'move') {
+      setSelectedLineId(null);
+      setLineEditAt(null);
+      setSelection(selectOnly(hit.instanceId));
+    }
+    // `padding` is a fraction of the target's own size, so it depends on what's
+    // shown: a box is small, so a lot of context keeps its neighbours in view
+    // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
+    // place) is several times bigger and only needs a thin margin (~3/4).
+    const drawing = !boxMode || !!child?.expanded;
+    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: drawing ? 0.15 : 1 });
+    clearTimeout(beaconTimer.current ?? undefined);
+    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
+  };
+
   const exportSvg = async () => {
     // A snapshot of what the canvas shows (box or detail view, colours, fonts),
     // in the light scheme whatever the page uses — slides are light.
@@ -879,7 +1099,7 @@ export default function App() {
   const importSizes = useCallback((docs: SldDocument[]) => boxSizes(engine, docs), [engine]);
   const appendBatch = (docs: SldDocument[], positions: Map<string, Point>) => {
     // Right of what's already there, as ONE undoable step (boxes + their lines).
-    const origin = appendOrigin(layout.children.length ? layout.bounds : null);
+    const origin = appendOrigin(fullLayout.children.length ? fullLayout.bounds : null);
     run(appendCommand(composite, docs, positions, origin, PLACE_SNAP));
     setImporting(false);
     setFitPending(true);
@@ -894,7 +1114,7 @@ export default function App() {
     setDraft([]);
     setPicker(null);
     setPlacing(null);
-    setDragFixed(null);
+    setDragFixed(NO_IDS);
     setImporting(false);
     setFitPending(true);
   };
@@ -927,7 +1147,7 @@ export default function App() {
         <div className="mr-auto">
           <h1 className="text-sm font-semibold">{composite.meta.name}</h1>
           <p className="text-xs text-muted-foreground">
-            @sld-kit/react — grid-level box view · {layout.children.length} buses, {layout.lines.length} lines
+            @sld-kit/react — grid-level box view · {fullLayout.children.length} buses, {fullLayout.lines.length} lines
           </p>
         </div>
         <button
@@ -976,6 +1196,14 @@ export default function App() {
             snapTargets={snapTargets}
             draftPoints={draft.map((d) => d.point)}
             selectedId={selectedChildId}
+            selectedIds={selection.ids}
+            // Shift+drag on the empty canvas adds every box it covers.
+            marquee={tool === 'move' && !placing}
+            onMarquee={({ ids }) => {
+              setSelectedLineId(null);
+              setLineEditAt(null);
+              setSelection((s) => addAll(s, ids));
+            }}
             // Hover lock-on in Operate / Move (the canvas masks it while dragging,
             // panning or drawing, and skips the substation opened in Operate).
             hoverFrame={(tool === 'operate' || tool === 'move') && !placing}
@@ -1005,6 +1233,7 @@ export default function App() {
               blur();
             }}
           >
+            {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
             {tool === 'move' && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
@@ -1046,7 +1275,7 @@ export default function App() {
             <Pointer className="h-4 w-4" />
           </ToolButton>
           <ToolButton
-            title="Move (V) — drag substations, edit lines"
+            title="Move (V) — drag substations, edit lines · Shift+click or Shift+drag to select several"
             active={tool === 'move'}
             onClick={() => chooseTool('move')}
           >
@@ -1061,11 +1290,24 @@ export default function App() {
 
           {tool === 'move' && selectedChildId && (
             <div className="mx-1 flex items-center rounded-md border border-border p-0.5 text-xs">
+              {selectedCount > 1 && (
+                <button
+                  type="button"
+                  title="Clear the selection (Esc)"
+                  onClick={() => setSelection(NO_SELECTION)}
+                  className="rounded bg-primary px-2 py-0.5 tabular-nums text-primary-foreground"
+                >
+                  {selectedCount} selected
+                </button>
+              )}
               <button
                 type="button"
-                title="Edit substation (or double-click it)"
+                title={
+                  selectedCount > 1 ? 'Select a single substation to edit it' : 'Edit substation (or double-click it)'
+                }
+                disabled={selectedCount > 1}
                 onClick={() => openEdit(selectedChildId)}
-                className="flex items-center gap-1 rounded px-2 py-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                className="flex items-center gap-1 rounded px-2 py-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
               >
                 <SquarePen className="h-3.5 w-3.5" /> Edit
               </button>
@@ -1109,20 +1351,34 @@ export default function App() {
           >
             <Spline className="h-4 w-4" />
           </ToolButton>
-          <ToolButton title="Tidy the layout (re-route all lines, separate boxes)" onClick={tidy}>
+          <ToolButton
+            title={
+              filtering
+                ? 'Clear the filter to tidy (it would move substations you can’t see)'
+                : 'Tidy the layout (re-route all lines, separate boxes)'
+            }
+            disabled={filtering}
+            onClick={tidy}
+          >
             <WandSparkles className="h-4 w-4" />
           </ToolButton>
           <ToolButton
-            title={`${selectedLocked ? 'Unlock position' : 'Lock position'} (${LOCK_KEY})`}
+            title={`${selectedLocked ? 'Unlock' : 'Lock'} ${selectedCount > 1 ? `${selectedCount} positions` : 'position'} (${LOCK_KEY})`}
             active={selectedLocked}
-            disabled={!selectedChildId || !!selectedLineId}
+            disabled={!selectedCount || !!selectedLineId}
             onClick={toggleLock}
           >
             {selectedLocked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
           </ToolButton>
           <ToolButton
-            title={selectedChildId && !selectedLineId ? 'Delete substation (and its lines)' : 'Delete line'}
-            disabled={!selectedLineId && !selectedChildId}
+            title={
+              selectedLineId
+                ? 'Delete line'
+                : selectedCount > 1
+                  ? `Delete ${selectedCount} substations (and their lines)`
+                  : 'Delete substation (and its lines)'
+            }
+            disabled={!selectedLineId && !selectedCount}
             onClick={deleteSelected}
           >
             <Trash2 className="h-4 w-4" />
@@ -1138,6 +1394,21 @@ export default function App() {
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
             <Maximize className="h-4 w-4" />
           </ToolButton>
+          <SearchPopover
+            layout={fullLayout}
+            hiddenIds={hiddenIds}
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            onPick={pickSearchHit}
+          />
+          <FilterPopover
+            layout={fullLayout}
+            value={filter}
+            onChange={setFilter}
+            shown={layout.children.length}
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+          />
 
           <Divider />
           <button
@@ -1156,6 +1427,21 @@ export default function App() {
           </button>
         </div>
 
+        {filtering && (
+          // Top-left: the tool hints own the top centre. Click to show everything again.
+          <button
+            type="button"
+            title="Clear the filter"
+            onClick={() => setFilter({})}
+            className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+          >
+            <span className="font-medium">Filtered</span>
+            <span className="tabular-nums">
+              {layout.children.length} of {fullLayout.children.length}
+            </span>
+            <X className="h-3 w-3" />
+          </button>
+        )}
         {placing && (
           <p className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
             Click to place {placing.meta.name} · Esc to cancel

@@ -44,6 +44,19 @@ export {
   type CompositeExplorerHandle
 } from './composite/CompositeExplorer';
 export { CompositeToolbar, type CompositeToolbarProps } from './composite/CompositeToolbar';
+export {
+  CompositeSearch,
+  SearchPanel,
+  type CompositeSearchProps,
+  type SearchPanelProps
+} from './composite/CompositeSearch';
+export { LocateBeacon, type LocateBeaconProps } from './composite/LocateBeacon';
+export {
+  CompositeFilter,
+  FilterPanel,
+  type CompositeFilterProps,
+  type FilterPanelProps
+} from './composite/CompositeFilter';
 export { ChildDiagramView, type ChildDiagramViewProps } from './composite/ChildDiagramView';
 export { SelectionFrame, type SelectionFrameProps } from './composite/SelectionFrame';
 export type { ChildHover, FrameCorners } from './composite/frameGeometry';
@@ -86,6 +99,8 @@ export {
   DEFAULT_LANE_OVERLAY_LABELS,
   DEFAULT_LANE_ACTION_CHIP_LABELS,
   DEFAULT_COMPOSITE_TOOLBAR_LABELS,
+  DEFAULT_COMPOSITE_SEARCH_LABELS,
+  DEFAULT_COMPOSITE_FILTER_LABELS,
   DEFAULT_CHILD_NOT_FOUND,
   DEFAULT_ASSET_LEGEND_LABELS,
   DEFAULT_ASSET_LEGEND_TYPE_LABELS,
@@ -98,5 +113,7 @@ export {
   type LaneOverlayLabels,
   type LaneActionChipLabels,
   type CompositeToolbarLabels,
+  type CompositeSearchLabels,
+  type CompositeFilterLabels,
   type AssetLegendLabels
 } from './labels';

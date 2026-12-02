@@ -176,9 +176,23 @@ export function createPanZoom(getSvgEl: () => SVGSVGElement | null, getContentBo
    * the "fly into a diagram" camera move. Interrupted by any user pan/zoom.
    * `fitScale` (the zoom clamp reference) is left on the whole-content fit so
    * the user can still zoom in/out normally once framed.
+   *
+   * `padding` adds context around the target: that fraction of its larger
+   * side on every side (default 0), e.g. `1.5` lands on a box with its
+   * neighbours in view instead of filling the screen with it.
    */
-  function flyTo(target: ContentBounds, opts: { durationMs?: number } = {}) {
-    const fit = computeFit(target);
+  function flyTo(target: ContentBounds, opts: { durationMs?: number; padding?: number } = {}) {
+    const pad = Math.max(0, opts.padding ?? 0) * Math.max(target.width, target.height);
+    const fit = computeFit(
+      pad
+        ? {
+            x: (target.x ?? 0) - pad,
+            y: (target.y ?? 0) - pad,
+            width: target.width + 2 * pad,
+            height: target.height + 2 * pad
+          }
+        : target
+    );
     if (!fit) return;
     animateTo(fit.vb, opts.durationMs ?? 450);
   }

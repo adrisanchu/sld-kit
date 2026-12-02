@@ -46,6 +46,8 @@ export interface CompositeExplorerProps {
 
 /** Imperative API, obtained with a `ref`. */
 export interface CompositeExplorerHandle {
+  /** Fly into a child, as a click on it would (e.g. a search pick). */
+  focus(id: string): void;
   /** Fly back out to the whole-grid overview. */
   blur(): void;
   zoomToFit(): void;
@@ -116,14 +118,15 @@ export const CompositeExplorer = forwardRef<CompositeExplorerHandle, CompositeEx
   useImperativeHandle(
     ref,
     (): CompositeExplorerHandle => ({
+      focus: focusChild,
       blur,
       zoomToFit: () => canvasRef.current?.zoomToFit(),
       zoomIn: () => canvasRef.current?.zoomIn(),
       zoomOut: () => canvasRef.current?.zoomOut()
     }),
-    // `blur` closes over `focusedId`; re-create the handle when it changes.
+    // `blur` closes over `focusedId`, `focus` over `layout`; re-create the handle when they change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [focusedId]
+    [focusedId, layout]
   );
 
   return (

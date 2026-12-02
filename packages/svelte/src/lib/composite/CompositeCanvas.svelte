@@ -310,7 +310,7 @@
   }
 
   /** Smoothly frame an arbitrary world rect (e.g. a child's `worldBounds`). */
-  export function flyTo(bounds: ContentBounds, opts?: { durationMs?: number }) {
+  export function flyTo(bounds: ContentBounds, opts?: { durationMs?: number; padding?: number }) {
     pz.flyTo(bounds, opts);
   }
 

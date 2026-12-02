@@ -228,7 +228,7 @@ One frame serves both selection and hover, so the two never stack.
 | `sld-selection-body`    | The child's own corners, **unpainted** — a hook for a wash or a ping.              |
 | `sld-selection-outline` | The dashed outline (`padding` outside the child, rounded by `radius`).             |
 | `sld-selection-corner`  | Corner dots or brackets.                                                           |
-| `sld-selection-rotate`  | Rotation handle + stem (selected frames only).                                     |
+| `sld-selection-rotate`  | Rotation handle + stem (the primary selected frame only).                          |
 
 | Attribute (on the root) | Values                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------- |
@@ -242,6 +242,113 @@ CSS variables: `--sld-selection-stroke` (colour, default the `text-primary`
 `style.composite.selection` — `strokeWidth`, `dashArray`, `padding`, `radius`,
 `bodyRadius`, `cornerRadius` (dots), `cornerArm` (selected brackets),
 `hoverCornerArm`, `rotateHandleOffset`, `rotateHandleRadius`.
+
+### Search (`CompositeSearch`, `SearchPanel`, `LocateBeacon`)
+
+A search button with a pop-up right above it: type to find a child (core
+`searchChildren`: name or id by default), ↑ / ↓ / Enter to pick, Esc or a click
+outside to close, `/` to open. Picking only calls `onPick`: what happens next is
+the app's call.
+
+```tsx
+const [beacon, setBeacon] = useState<{ key: number; bounds: Rect } | null>(null);
+
+<CompositeCanvas ref={canvasRef} layout={layout}>
+  {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
+</CompositeCanvas>
+
+<CompositeToolbar
+  search={{
+    layout,
+    onPick: (hit) => {
+      canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: 1 });
+      setBeacon({ key: Date.now(), bounds: hit.bounds });
+    }
+  }}
+/>
+```
+
+Override as much as you need:
+
+| Step                  | How                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| What matches          | `fields={(c) => [c.name, myData(c)?.community]}`, or `search={(q, layout) => hits}` for your own matching. |
+| What the pop-up shows | `renderPanel={({ close }) => …}` replaces `SearchPanel` inside the pop-up.                                 |
+| The whole UI          | `onOpen={() => openMySheet()}`: the button only reports the press (`active` highlights it).                |
+| Anywhere else         | `<SearchPanel layout={layout} onPick={…} />` on its own, e.g. in a side sheet.                             |
+
+`hiddenIds` flags hits a filter hides (search the unfiltered layout). Strings:
+`labels` over `DEFAULT_COMPOSITE_SEARCH_LABELS`. `CompositeSearch` also drops
+into any toolbar of your own; `CompositeExplorer`'s handle has `focus(id)` to fly
+into a hit. `LocateBeacon` is chrome (`data-sld-chrome`), styleable through
+`.sld-beacon`, `.sld-beacon-ring`, `.sld-beacon-frame`.
+
+### Layer filter (`CompositeFilter`, `FilterPanel`)
+
+A filter button with a count badge and a pop-up right above it: a checkbox per
+value of each facet, with how many children it would show, a per-facet
+"Clear" and "Clear all". It stays open while you tick. The selection is yours
+(controlled `value` + `onChange`), and so is hiding: pass the filtered layout to
+the canvas, and the view, hit-testing and `exportSvg` all follow.
+
+```tsx
+const FACETS: CompositeFacet[] = [
+  ...DEFAULT_COMPOSITE_FACETS, // voltage, substation
+  { key: 'community', label: 'Community', value: (c) => (c.instance.resolved?.meta.data as MyMeta)?.community }
+];
+const [filter, setFilter] = useState<FilterSelection>({});
+const visible = useMemo(() => visibleChildIds(layout.children, FACETS, filter), [layout, filter]);
+const shown = useMemo(() => filterLayout(layout, visible), [layout, visible]);
+
+<CompositeCanvas layout={shown} … />
+<CompositeToolbar filter={{ layout, facets: FACETS, value: filter, onChange: setFilter }} />
+```
+
+Hidden children stay where they are (no re-layout), and nothing is saved. Give
+the filter (and search) the **unfiltered** `layout`, so counts cover every child.
+
+| Step                  | How                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| What's filtered by    | `facets` (default `DEFAULT_COMPOSITE_FACETS`), `valueLabel={(key, v) => …}` for display names. |
+| What the pop-up shows | `renderPanel={({ close }) => …}` replaces `FilterPanel` inside the pop-up.                     |
+| The whole UI          | `onOpen={() => openMySheet()}`: the button only reports the press; the badge still counts.     |
+| Anywhere else         | `<FilterPanel layout={layout} value={filter} onChange={setFilter} />` on its own.              |
+
+Strings: `labels` over `DEFAULT_COMPOSITE_FILTER_LABELS`. Hooks: `.sld-filter`
+(panel), `.sld-filter-badge`.
+
+### Multi-select (`CompositeCanvas`)
+
+The app owns the selection; the canvas draws it and reports a marquee.
+
+| Prop          | Effect                                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectedIds` | Every child here gets a selection frame. `selectedId`, when set, stays the **primary**: the only frame with the rotation handle, and (box view) the only one with feeder handles, while nothing else is selected. |
+| `marquee`     | Opt-in rubber band: **Shift+drag on the empty background** (a plain drag still pans). The children it covers show hover frames while it's drawn. Esc cancels; a Shift+click without a drag does nothing.          |
+| `onMarquee`   | `({ rect, ids, event })` on release: the world rect, the children it covers in z-order (core `childrenInRect`), and the pointer event for its modifiers. Add or replace: the app decides.                         |
+
+```tsx
+const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+const toggle = (s: ReadonlySet<string>, id: string) =>
+  s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]);
+
+<CompositeCanvas
+  layout={layout}
+  selectedIds={ids}
+  marquee
+  onMarquee={({ ids: hit }) => setIds((s) => new Set([...s, ...hit]))}
+  onChildDown={({ id, event }) => setIds((s) => (event.shiftKey ? toggle(s, id) : new Set([id])))}
+  onClearSelection={() => setIds(new Set())}
+/>;
+```
+
+Moving, deleting and locking a group are app commands (core
+`removeChildrenCommand`, `SetChildrenLockedCommand`, a `BatchCommand` of
+`TransformChildCommand`s); `examples/react-box` wires them all. The band is a
+`rect.sld-marquee` (`fill-primary/10`, dashed `stroke-primary`), marked
+`data-sld-chrome` so the export never sees it. `SelectionFrame` takes
+`rotateHandle={false}` to draw a selected frame without the handle. React only
+for now; Svelte parity is tracked in #54.
 
 ### Line names (`CompositeCanvas`)
 

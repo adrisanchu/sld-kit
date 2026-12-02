@@ -63,6 +63,11 @@
     dispatch('focuschange', { id });
   }
 
+  /** Fly into a child, as a click on it would (e.g. a search pick). */
+  export function focus(id: string) {
+    focusChild(id);
+  }
+
   /** Fly back out to the whole-grid overview. Also bound to an external back control. */
   export function blur() {
     if (focusedId === null) return;

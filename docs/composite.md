@@ -402,10 +402,10 @@ asked to include locked children. A lock is about position only: the child's
 lines still route, and it can still be deleted or expanded in place. It belongs
 to the placement in this composite, not to the diagram.
 
-`SetChildrenLockedCommand(ids, locked)` takes a list of ids, ready for
-multi-select, and restores each child's previous state on undo. An app that
-locks a child shown displaced by the spread should first move its `x` / `y` to
-the shown spot (`spreadOffset`), so both views agree.
+`SetChildrenLockedCommand(ids, locked)` takes a list of ids (a whole
+multi-selection locks in one step) and restores each child's previous state on
+undo. An app that locks a child shown displaced by the spread should first move
+its `x` / `y` to the shown spot (`spreadOffset`), so both views agree.
 
 Because locks are exact, two children locked close together in box view can
 overlap in detail view, where drawings are several times bigger. Nothing moves
@@ -415,6 +415,112 @@ lists the colliding pairs. react-box tints their padlocks amber and suggests
 unlocking one or a Tidy that includes locked children. Unlocked drawings never
 stay on a locked one: the spread moves them to the nearest clear spot, even
 when they are squeezed between two fixed neighbours.
+
+### Multi-select
+
+The selection is view state, owned by the app; core only answers questions
+about it and builds the undoable steps.
+
+- `childrenInRect(layout, rect, { mode })`: the children a world rect covers,
+  by instance id, in z-order. The rect may have a negative width or height (a
+  drag up or left). `'intersect'` (default) counts a child when the rect
+  touches it, by its section boxes when it is split, so the gap between them
+  selects nothing. `'contain'` counts it only when its whole frame is inside.
+- `removeChildrenCommand(doc, ids, label?)`: deletes the children and every
+  line touching any of them (each line once), as one undo step. Undo brings the
+  children back on top of the z-order, in their original relative order, then
+  their lines.
+- A group move is a `BatchCommand` of `TransformChildCommand`s, one per moved
+  child. With `freeze`, only the moved children's lines re-route; pass the
+  moved ids as `layout(doc, { fixed })` so the detail spread doesn't push them.
+
+The React canvas draws the selection (`selectedIds`) and an opt-in Shift+drag
+marquee (`marquee` / `onMarquee`); see the React adapter README. react-box
+wires the rest: Shift / ⌘ click, ⌘A, Esc, group drag (locked members stay put),
+bulk delete and lock. Svelte parity is tracked in #54.
+
+### Search
+
+`searchChildren(layout, query, { fields, limit })` is the query behind "find a
+substation and fly to it" (#120). It works on a layout, so every hit carries
+where the child sits:
+
+- **Matching.** Case- and accent-insensitive substring, like SQL `LIKE '%q%'`
+  (`normalizeSearchText`: lower case, accents stripped). By default a child is
+  searched by its name, library id and instance id; `fields(child)` returns any
+  other texts (e.g. a property of the app's own `meta.data`).
+- **Ranking.** An exact match, then a match at the start of a field, then at the
+  start of a word, then anywhere; ties keep the field order, then z-order. An
+  empty query finds nothing.
+- **Hits.** `{ instanceId, label, sublabel?, bounds, matched }`: `label` is the
+  child's name, `sublabel` the field that matched when it isn't the name (e.g.
+  the id typed), `bounds` its world bounds. `matchRange(text, query)` maps the
+  match back onto the original text, for highlighting.
+
+The adapters wrap it in `CompositeSearch` (a toolbar button and pop-up) and
+`SearchPanel`, with the same override steps in both: `fields` / `search`, a
+custom panel, or the app's own UI. After a pick, `flyTo(hit.bounds, { padding })`
+lands on the child with some context around it, and `LocateBeacon` marks it.
+When a filter hides children, search the unfiltered layout and pass the hidden
+ids, so hidden matches are flagged rather than lost.
+
+### Layer filter
+
+Show only part of a big composite, e.g. every substation of one community, or
+only those still being built (#121). A facet can also be derived rather than
+stored, e.g. from the switches' states. It is **view state**: not saved in the
+document, not a command, nothing to undo.
+
+- **Facets.** `CompositeFacet = { key, label, value(child), compare? }`: one
+  property to filter by. `value` returns a string, several (a child in two
+  groups), or nothing (the `FACET_NONE` option). The accessor belongs to the
+  app, so it can read `meta.data`; core never does. `DEFAULT_COMPOSITE_FACETS`
+  uses the two `meta` fields core defines: voltage (`"400 kV"`) and substation.
+- **Selection.** `FilterSelection = Record<facetKey, string[]>`: values of one
+  facet combine with OR, facets with AND; a facet with nothing picked doesn't
+  filter. `isFilterActive` / `activeFilterCount` (e.g. for a badge).
+- **Options.** `facetOptions(children, facets, selection)` lists each facet's
+  values in natural order (`"132 kV"` before `"400 kV"`, none last), each with
+  how many children it would show given the *other* facets' picks, and whether
+  it's picked. A picked value stays listed even when nothing has it any more.
+- **Visibility.** `visibleChildIds(children, facets, selection)` is the set to
+  show, or `null` when nothing filters. `facetsHiding(child, facets, selection)`
+  names the facets that hide a child: clear them to show it again (e.g. when a
+  search lands on a hidden child).
+- **Hide in place.** `filterLayout(layout, visible)` keeps the visible children
+  exactly where they are, with their line routes: no re-layout. A hidden child
+  takes with it the lines anchored to it, its auto-links, hanging ties and snap
+  tips; `bounds` is recomputed, so a fit frames what's left. It returns the
+  same layout when nothing is hidden, and the same child and line objects
+  otherwise, so memoised views don't re-render. Hand the result to the canvas
+  as its `layout`, and the view, hit-testing and snapshot export all follow.
+- **Headless export.** `CompositeSvgExporter.export(doc, { visible })` applies
+  the same filter; without it the output is unchanged.
+
+Run search on the **unfiltered** layout, so it can still find hidden children
+and flag them.
+
+### Dropping without overlaps
+
+In box view a dropped box can land on another one: the layout never separates
+boxes between Tidies. `resolveDrop(items, movedIds, { gap, strategy })` is the
+query an app runs on drop (#74):
+
+- The moved frames (one box, or a whole selection) go as **one rigid block**;
+  every other frame holds still. Overlaps inside the block don't count.
+- `'nudge'` (default) returns the smallest offset that clears every other frame
+  by `gap`: a best-first search over the moves that clear each collision it
+  meets, so a block squeezed between several boxes finds the nearest spot clear
+  of all of them. Ties go to the smaller vertical move. Deterministic.
+- `'reject'` returns `null` when anything collides.
+- A clear drop returns `{ x: 0, y: 0 }`.
+
+It's a query, not a policy, and there's no canvas prop: the app owns the drag,
+so it adds the offset to the move command itself (one undo step). react-box
+asks on every drag frame, from the rects captured when the drag started: the
+clashing boxes get an amber outline, each dragged box shows where it will
+land, and the release lands there. Detail view needs none of this: the detail
+spread already keeps drawings apart.
 
 ### Frozen layout and Tidy
 

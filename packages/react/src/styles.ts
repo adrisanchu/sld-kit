@@ -18,6 +18,9 @@ import { useEffect } from 'react';
  *   outline scaling into the new one), `.sld-morph-in` (new content fades +
  *   settles in, a beat behind) and `.sld-line-in` (re-routed lines fade in).
  *
+ * - **Locate beacon** (`LocateBeacon`): `.sld-beacon-ring` pulses out twice
+ *   from the target, `.sld-beacon-frame` holds, then fades.
+ *
  * A `prefers-reduced-motion` rule disables every one of them.
  */
 const ANIM_ID = 'sld-kit-react-anim';
@@ -32,17 +35,23 @@ const ANIM_CSS = `
 }
 @keyframes sld-morph-content { from { opacity: 0; transform: scale(0.94) } to { opacity: 1; transform: scale(1) } }
 @keyframes sld-line-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sld-beacon-ring { from { transform: scale(1); opacity: 0.9 } to { transform: scale(var(--sld-beacon-grow, 1.35)); opacity: 0 } }
+@keyframes sld-beacon-frame { 0%, 70% { opacity: 1 } to { opacity: 0 } }
 .sld-child { transition: opacity 0.3s ease; }
 .sld-flow-dot { animation-name: sld-flow-dash; animation-timing-function: linear; animation-iteration-count: infinite; }
 .sld-flow-dot.sld-paused { animation-play-state: paused; }
 .sld-morph-ghost { transform-box: fill-box; transform-origin: center; animation: sld-morph-ghost 440ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .sld-morph-in { transform-box: fill-box; transform-origin: center; animation: sld-morph-content 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 140ms both; }
 .sld-line-in { animation: sld-line-in 260ms ease-out 180ms both; }
+.sld-beacon-ring { transform-box: fill-box; transform-origin: center; animation: sld-beacon-ring 700ms ease-out 2 both; }
+.sld-beacon-frame { animation: sld-beacon-frame 1600ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   [data-sld-anim] { animation: none !important; }
   .sld-child { transition: none; }
   .sld-flow-dot { animation: none; }
   .sld-morph-ghost { display: none; }
+  .sld-beacon-ring { display: none; }
+  .sld-beacon-frame { animation: none; }
 }
 `;
 

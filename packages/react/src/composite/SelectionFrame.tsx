@@ -12,6 +12,11 @@ export interface SelectionFrameProps {
    * presentation attribute, so any CSS rule overrides it). Exposed as `data-state`.
    */
   state?: 'selected' | 'hover';
+  /**
+   * Draw the rotation handle on a `selected` frame (default `true`). Off for
+   * the secondary frames of a multi-selection: only the primary rotates.
+   */
+  rotateHandle?: boolean;
   /** The selected child is also under the pointer: adds `data-hover="true"`. */
   hovered?: boolean;
   /** Section box under the pointer (box view, split child): `data-section`. */
@@ -61,6 +66,7 @@ export function SelectionFrame({
   child,
   interactive = true,
   state = 'selected',
+  rotateHandle = true,
   hovered = false,
   section,
   frameCorners,
@@ -138,7 +144,7 @@ export function SelectionFrame({
         ))}
 
       {/* Rotation handle (selected only) */}
-      {state === 'selected' && (
+      {state === 'selected' && rotateHandle && (
         <g className="sld-selection-rotate">
           <line
             x1={topMid.x}

@@ -14,6 +14,8 @@ import {
   Zap
 } from 'lucide-react';
 import { ExportFlyout } from '../ExportFlyout';
+import { CompositeSearch, type CompositeSearchProps } from './CompositeSearch';
+import { CompositeFilter, type CompositeFilterProps } from './CompositeFilter';
 import { DEFAULT_COMPOSITE_TOOLBAR_LABELS, type CompositeToolbarLabels, type ExportFlyoutLabels } from '../labels';
 import type { ColorMode, LabelMode } from '../SldToolbar';
 import { useSldAnimations, slideUpIn } from '../styles';
@@ -50,6 +52,18 @@ export interface CompositeToolbarProps {
   onSetLabelMode?: (mode: LabelMode) => void;
   /** Show / hide the asset legend. The toggle only renders when this is passed. */
   onToggleLegend?: () => void;
+  /**
+   * Opt-in search button (view cluster, so viewers get it too): the props of
+   * `CompositeSearch` — at least `layout` and `onPick`. Shows the default
+   * pop-up unless `renderPanel` / `onOpen` take over. Omit it for no button.
+   */
+  search?: CompositeSearchProps;
+  /**
+   * Opt-in filter button, next to search (view cluster): the props of
+   * `CompositeFilter` — at least the unfiltered `layout`, `value` and
+   * `onChange`. Badge counts the picks. Omit it for no button.
+   */
+  filter?: CompositeFilterProps;
 }
 
 const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
@@ -94,7 +108,9 @@ export function CompositeToolbar({
   onExportSvg,
   onSetColorMode,
   onSetLabelMode,
-  onToggleLegend
+  onToggleLegend,
+  search,
+  filter
 }: CompositeToolbarProps) {
   useSldAnimations();
   const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_TOOLBAR_LABELS, ...labels }), [labels]);
@@ -200,6 +216,9 @@ export function CompositeToolbar({
               <Sigma className="h-4 w-4" />
             </button>
           )}
+
+          {search && <CompositeSearch {...search} />}
+          {filter && <CompositeFilter {...filter} />}
         </div>
 
         {/* Edit cluster: mutation tools. */}

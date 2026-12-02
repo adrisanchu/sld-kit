@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, ListFilter } from 'lucide-react';
+import {
+  DEFAULT_COMPOSITE_FACETS,
+  FACET_NONE,
+  activeFilterCount,
+  clearFacets,
+  facetOptions,
+  isFilterActive,
+  toggleFacetValue,
+  visibleChildIds,
+  type CompositeFacet,
+  type CompositeLayout,
+  type FilterSelection
+} from '@sld-kit/core';
+import { DEFAULT_COMPOSITE_FILTER_LABELS, type CompositeFilterLabels } from '../labels';
+import { slideUpIn, useSldAnimations } from '../styles';
+
+export interface FilterPanelProps {
+  /** The composite's UNFILTERED layout: options and counts cover every child. */
+  layout: CompositeLayout;
+  /** What to filter by (default `DEFAULT_COMPOSITE_FACETS`: voltage, substation). */
+  facets?: readonly CompositeFacet[];
+  /** The current selection (controlled). */
+  value: FilterSelection;
+  /** Every change, as it happens: hide the children right away (core `filterLayout`). */
+  onChange?: (selection: FilterSelection) => void;
+  /** How to show a value (default: the value itself), e.g. `disconnected` → "Disconnected". */
+  valueLabel?: (facetKey: string, value: string) => string;
+  labels?: Partial<CompositeFilterLabels>;
+  /** Esc inside the panel. */
+  onClose?: () => void;
+  /**
+   * Draw it as a card of its own (default `true`): width, border, shadow. Off
+   * to embed it in a host that already frames it (a side sheet, a sidebar).
+   */
+  framed?: boolean;
+  className?: string;
+}
+
+/**
+ * The default filter panel: one section per facet, a checkbox per value with
+ * how many children it would show (given the other facets), a per-facet
+ * "Clear", and a "Showing N of M · Clear all" summary. Values of one facet
+ * combine with OR, facets with AND (core `facetOptions` / `visibleChildIds`).
+ * A facet with fewer than two values is left out unless something is picked in
+ * it. Headless: every change only calls `onChange`.
+ *
+ * Use it on its own to put the filters anywhere (a side sheet, a sidebar);
+ * `CompositeFilter` wraps it in a toolbar button and pop-up.
+ */
+export function FilterPanel({
+  layout,
+  facets = DEFAULT_COMPOSITE_FACETS,
+  value,
+  onChange,
+  valueLabel,
+  labels,
+  onClose,
+  framed = true,
+  className = ''
+}: FilterPanelProps) {
+  const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels }), [labels]);
+  const groups = useMemo(
+    () =>
+      facetOptions(layout.children, facets, value).filter(
+        (g) => g.options.length > 1 || g.options.some((o) => o.selected)
+      ),
+    [layout, facets, value]
+  );
+  const total = layout.children.length;
+  const shown = useMemo(
+    () => visibleChildIds(layout.children, facets, value)?.size ?? total,
+    [layout, facets, value, total]
+  );
+  const active = isFilterActive(value);
+
+  return (
+    <div
+      role="group"
+      aria-label={L.heading}
+      className={`sld-filter flex flex-col overflow-hidden text-foreground ${
+        framed
+          ? 'max-h-[min(28rem,calc(100vh-8rem))] w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur-sm'
+          : 'h-full w-full'
+      } ${className}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose?.();
+        }
+      }}
+    >
+      <div className="flex items-baseline justify-between gap-2 border-b border-border px-3 py-2">
+        <span className="text-sm font-medium">{L.heading}</span>
+        <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+          {L.showing(shown, total)}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-1">
+        {groups.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">{L.empty}</p>}
+        {groups.map((g) => (
+          <section key={g.key} className="py-1" aria-label={g.label}>
+            <div className="flex h-6 items-center justify-between px-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.label}</h3>
+              {g.options.some((o) => o.selected) && (
+                <button
+                  type="button"
+                  className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  onClick={() => onChange?.(clearFacets(value, [g.key]))}
+                >
+                  {L.clearFacet}
+                </button>
+              )}
+            </div>
+            <ul>
+              {g.options.map((o) => (
+                <li key={o.value}>
+                  <label
+                    className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent ${
+                      o.count === 0 && !o.selected ? 'text-muted-foreground' : ''
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={o.selected}
+                      onChange={() => onChange?.(toggleFacetValue(value, g.key, o.value))}
+                    />
+                    <span
+                      aria-hidden
+                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                    >
+                      {o.selected && <Check className="h-3 w-3" strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {o.value === FACET_NONE ? L.none : (valueLabel?.(g.key, o.value) ?? o.value)}
+                    </span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{o.count}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="flex justify-end border-t border-border px-2 py-1.5">
+        <button
+          type="button"
+          disabled={!active}
+          className="rounded-md px-2 py-1 text-xs transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+          onClick={() => onChange?.(clearFacets(value))}
+        >
+          {L.clearAll}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export interface CompositeFilterProps extends Omit<FilterPanelProps, 'onClose' | 'className' | 'framed'> {
+  /**
+   * Take over completely: the button only calls this (no pop-up), and the app
+   * opens its own UI (a side sheet, another page). The badge still counts `value`.
+   */
+  onOpen?: () => void;
+  /** Highlight the button, e.g. while the app's own filter UI is open. */
+  active?: boolean;
+  /** Replace what the pop-up shows (the default is `FilterPanel`). `close` closes the pop-up. */
+  renderPanel?: (ctx: { close: () => void }) => ReactNode;
+  /** Which side of the button the pop-up opens on (default `'top'`, for bottom toolbars). */
+  placement?: 'top' | 'bottom';
+  /** Classes for the button (default: the toolbars' round icon button). */
+  buttonClassName?: string;
+}
+
+const BTN = 'relative flex h-8 w-8 items-center justify-center rounded-full transition-colors';
+const BTN_ACTIVE = 'bg-primary text-primary-foreground';
+const BTN_IDLE = 'text-muted-foreground hover:bg-accent hover:text-foreground';
+
+/**
+ * A filter button with the default pop-up: `FilterPanel`, opened right above
+ * the button (or below, `placement="bottom"`), closed by Esc or a click
+ * outside; it stays open while you tick, so the canvas updates live. A badge
+ * counts the values picked. Drop it in any toolbar; `CompositeToolbar` takes
+ * it as `filter`.
+ *
+ * Overridable step by step: what's filtered by (`facets`, `valueLabel`), what
+ * the pop-up shows (`renderPanel`), or the whole UI (`onOpen`: the button only
+ * reports the press).
+ */
+export function CompositeFilter({
+  onOpen,
+  active = false,
+  renderPanel,
+  placement = 'top',
+  buttonClassName,
+  labels,
+  ...panel
+}: CompositeFilterProps) {
+  useSldAnimations();
+  const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels }), [labels]);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const close = () => setOpen(false);
+  const count = activeFilterCount(panel.value);
+  const lit = open || active;
+
+  // A press outside closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative inline-flex">
+      <button
+        type="button"
+        title={L.button}
+        aria-expanded={onOpen ? undefined : open}
+        className={buttonClassName ?? `${BTN} ${lit ? BTN_ACTIVE : BTN_IDLE}`}
+        onClick={() => (onOpen ? onOpen() : setOpen((o) => !o))}
+      >
+        <span className="sr-only">{count ? `${L.button} · ${L.active(count)}` : L.button}</span>
+        <ListFilter className="h-4 w-4" />
+        {count > 0 && (
+          <span
+            aria-hidden
+            className={`sld-filter-badge pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none tabular-nums ${
+              lit ? 'bg-background text-foreground ring-1 ring-border' : 'bg-primary text-primary-foreground'
+            }`}
+          >
+            {count}
+          </span>
+        )}
+      </button>
+      {open && !onOpen && (
+        // Outer box positions, inner box animates.
+        <div
+          className={`absolute left-1/2 z-20 -translate-x-1/2 ${placement === 'top' ? 'bottom-full mb-3' : 'top-full mt-3'}`}
+        >
+          <div data-sld-anim style={slideUpIn}>
+            {renderPanel ? renderPanel({ close }) : <FilterPanel {...panel} labels={labels} onClose={close} />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -236,6 +236,65 @@ export const DEFAULT_COMPOSITE_TOOLBAR_LABELS: Required<CompositeToolbarLabels> 
   legend: 'Asset legend'
 };
 
+/**
+ * Strings for `CompositeSearch` / `SearchPanel` (find a child, fly to it).
+ * Every key is overridable through the `labels` prop.
+ */
+export interface CompositeSearchLabels {
+  /** The search button's title (and accessible name). */
+  button: string;
+  /** The input's placeholder. */
+  placeholder: string;
+  /** Shown under the input before anything is typed. */
+  hint: string;
+  /** Shown when nothing matches. */
+  noResults: string;
+  /** Marker on a hit that a filter currently hides. */
+  hidden: string;
+  /** Announced to screen readers as the results change. */
+  results: (count: number) => string;
+}
+
+export const DEFAULT_COMPOSITE_SEARCH_LABELS: CompositeSearchLabels = {
+  button: 'Search (/)',
+  placeholder: 'Search by name or id…',
+  hint: 'Type to find a diagram, then pick it to fly there.',
+  noResults: 'No matches',
+  hidden: 'Hidden by a filter: picking it shows it again',
+  results: (n) => `${n} ${n === 1 ? 'result' : 'results'}`
+};
+
+/** Strings for `CompositeFilter` / `FilterPanel` (hide children by property). */
+export interface CompositeFilterLabels {
+  /** The filter button's title (and accessible name). */
+  button: string;
+  /** The panel's heading. */
+  heading: string;
+  /** How many children show, e.g. "Showing 42 of 99". */
+  showing: (shown: number, total: number) => string;
+  /** Clears every facet. */
+  clearAll: string;
+  /** Clears one facet. */
+  clearFacet: string;
+  /** The option for children with no value (`FACET_NONE`). */
+  none: string;
+  /** Shown when no facet has anything to choose between. */
+  empty: string;
+  /** The button badge's accessible text. */
+  active: (count: number) => string;
+}
+
+export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
+  button: 'Filter',
+  heading: 'Show only',
+  showing: (shown, total) => (shown === total ? `All ${total} shown` : `Showing ${shown} of ${total}`),
+  clearAll: 'Clear all',
+  clearFacet: 'Clear',
+  none: '(none)',
+  empty: 'Nothing to filter by yet.',
+  active: (n) => `${n} ${n === 1 ? 'filter' : 'filters'} on`
+};
+
 /** Strings for `AssetLegend` (the position-count card). */
 export interface AssetLegendLabels {
   heading: string;

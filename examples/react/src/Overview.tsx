@@ -1,8 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
-import { CompositeLayoutEngine, LayoutEngine, tallyComposite } from '@sld-kit/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CompositeLayoutEngine,
+  DEFAULT_COMPOSITE_FACETS,
+  LayoutEngine,
+  clearFacets,
+  facetsHiding,
+  filterLayout,
+  tallyComposite,
+  visibleChildIds,
+  type FilterSelection,
+  type SearchHit
+} from '@sld-kit/core';
 import {
   AssetLegend,
   CompositeExplorer,
+  CompositeFilter,
+  CompositeSearch,
   type CompositeExplorerHandle,
   type FlowResolver,
   type LineLabelResolver
@@ -31,6 +44,32 @@ export function Overview() {
   const [composite] = useState(buildExampleComposite);
   const engine = useMemo(() => new CompositeLayoutEngine(new LayoutEngine()), []);
   const layout = useMemo(() => engine.layout(composite), [engine, composite]);
+
+  // The adapter's filter as it ships: core's default facets (voltage, and
+  // substation, which drops out here since both levels share one), the default
+  // pop-up. Hidden diagrams keep their spots; search still finds them.
+  const [filter, setFilter] = useState<FilterSelection>({});
+  const visible = useMemo(() => visibleChildIds(layout.children, DEFAULT_COMPOSITE_FACETS, filter), [layout, filter]);
+  const shown = useMemo(() => filterLayout(layout, visible), [layout, visible]);
+  const hiddenIds = useMemo(
+    () => (visible ? new Set(layout.children.map((c) => c.instance.id).filter((id) => !visible.has(id))) : null),
+    [layout, visible]
+  );
+  // A pick flies into the diagram, once the explorer has it (a hidden one is
+  // shown first, by clearing the facets that hide it).
+  const [flyTo, setFlyTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flyTo || !shown.children.some((c) => c.instance.id === flyTo)) return;
+    explorerRef.current?.focus(flyTo);
+    setFlyTo(null);
+  }, [flyTo, shown]);
+  const pick = (hit: SearchHit) => {
+    const child = layout.children.find((c) => c.instance.id === hit.instanceId);
+    if (child && hiddenIds?.has(hit.instanceId)) {
+      setFilter((f) => clearFacets(f, facetsHiding(child, DEFAULT_COMPOSITE_FACETS, f)));
+    }
+    setFlyTo(hit.instanceId);
+  };
 
   const explorerRef = useRef<CompositeExplorerHandle>(null);
   const [paused, setPaused] = useState(false);
@@ -65,7 +104,7 @@ export function Overview() {
       </div>
       <CompositeExplorer
         ref={explorerRef}
-        layout={layout}
+        layout={shown}
         resolveFlow={resolveFlow}
         resolveLineLabel={resolveLineLabel}
         paused={paused}
@@ -96,6 +135,10 @@ export function Overview() {
         <ExplorerButton title="Asset legend" active={legendOpen} onClick={() => setLegendOpen((o) => !o)}>
           <Sigma className="h-4 w-4" />
         </ExplorerButton>
+        {/* The adapter's search as it ships: name / id matching, the default
+            pop-up, "/" to open. A pick flies into the diagram. */}
+        <CompositeSearch layout={layout} hiddenIds={hiddenIds} onPick={pick} />
+        <CompositeFilter layout={layout} value={filter} onChange={setFilter} />
       </div>
     </div>
   );
