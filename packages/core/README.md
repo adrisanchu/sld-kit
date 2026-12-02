@@ -630,6 +630,12 @@ imported at once. Full rules in
   deletes several children and every line touching them as one undo step. A
   group move is a `BatchCommand` of `TransformChildCommand`s; a bulk lock is
   one `SetChildrenLockedCommand`.
+- **Search.** `searchChildren(layout, query, { fields, limit })` finds
+  children by typing: case- and accent-insensitive substring (`LIKE '%q%'`)
+  over the name, library id and instance id by default, or any texts
+  `fields(child)` returns. Best first (exact, field start, word start,
+  anywhere); each hit carries its `bounds` for a `flyTo`. `matchRange(text,
+  query)` gives the span to highlight.
 - **Frozen layout.** With `{ freeze: true }`, layouts change only where the
   document did: a line keeps its route until one of its own ends moves, and
   in detail view only moved or new drawings are placed. A drag then touches
@@ -727,7 +733,8 @@ helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `placeLineName` / `lineNameLayout` / `fittedLineNameSize` /
 `readableLineNameSize`, the placement helpers `removeOverlaps` /
 `findOverlaps` / `resolveDrop` / `projectLocations` / `arrangeByAnchors`, the selection helpers
-`childrenInRect` / `removeChildrenCommand`, and `tidyCommand`).
+`childrenInRect` / `removeChildrenCommand`, the search helpers `searchChildren` /
+`matchRange` / `normalizeSearchText`, and `tidyCommand`).
 
 See [`docs/architecture.md`](../../docs/architecture.md) for the design.
 

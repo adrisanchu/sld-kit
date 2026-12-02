@@ -243,6 +243,14 @@ export { tallyComposite, type CompositeTally } from './composite/tally';
 export { tidyCommand, TIDY_BOX_GAP, type TidyOptions } from './composite/tidy';
 export { childrenInRect, removeChildrenCommand, type ChildrenInRectOptions } from './composite/select';
 export {
+  searchChildren,
+  matchRange,
+  normalizeSearchText,
+  defaultSearchFields,
+  type SearchHit,
+  type SearchChildrenOptions
+} from './composite/search';
+export {
   removeOverlaps,
   findOverlaps,
   resolveDrop,
