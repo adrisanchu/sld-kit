@@ -464,6 +464,41 @@ lands on the child with some context around it, and `LocateBeacon` marks it.
 When a filter hides children, search the unfiltered layout and pass the hidden
 ids, so hidden matches are flagged rather than lost.
 
+### Layer filter
+
+Show only part of a big composite, e.g. every substation of one community, or
+only the disconnected ones (#121). It is **view state**: not saved in the
+document, not a command, nothing to undo.
+
+- **Facets.** `CompositeFacet = { key, label, value(child), compare? }`: one
+  property to filter by. `value` returns a string, several (a child in two
+  groups), or nothing (the `FACET_NONE` option). The accessor belongs to the
+  app, so it can read `meta.data`; core never does. `DEFAULT_COMPOSITE_FACETS`
+  uses the two `meta` fields core defines: voltage (`"400 kV"`) and substation.
+- **Selection.** `FilterSelection = Record<facetKey, string[]>`: values of one
+  facet combine with OR, facets with AND; a facet with nothing picked doesn't
+  filter. `isFilterActive` / `activeFilterCount` (e.g. for a badge).
+- **Options.** `facetOptions(children, facets, selection)` lists each facet's
+  values in natural order (`"132 kV"` before `"400 kV"`, none last), each with
+  how many children it would show given the *other* facets' picks, and whether
+  it's picked. A picked value stays listed even when nothing has it any more.
+- **Visibility.** `visibleChildIds(children, facets, selection)` is the set to
+  show, or `null` when nothing filters. `facetsHiding(child, facets, selection)`
+  names the facets that hide a child: clear them to show it again (e.g. when a
+  search lands on a hidden child).
+- **Hide in place.** `filterLayout(layout, visible)` keeps the visible children
+  exactly where they are, with their line routes: no re-layout. A hidden child
+  takes with it the lines anchored to it, its auto-links, hanging ties and snap
+  tips; `bounds` is recomputed, so a fit frames what's left. It returns the
+  same layout when nothing is hidden, and the same child and line objects
+  otherwise, so memoised views don't re-render. Hand the result to the canvas
+  as its `layout`, and the view, hit-testing and snapshot export all follow.
+- **Headless export.** `CompositeSvgExporter.export(doc, { visible })` applies
+  the same filter; without it the output is unchanged.
+
+Run search on the **unfiltered** layout, so it can still find hidden children
+and flag them.
+
 ### Dropping without overlaps
 
 In box view a dropped box can land on another one: the layout never separates

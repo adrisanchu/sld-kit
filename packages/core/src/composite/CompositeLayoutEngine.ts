@@ -1347,7 +1347,7 @@ export class CompositeLayoutEngine {
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
     const links = this.detectLinks(children, claimed, defaultRouting);
     this.resolveTextCollisions(lines, links, [], children);
-    const bounds = this.unionBounds(children, links, lines, []);
+    const bounds = unionLayoutBounds(children, links, lines, []);
     return this.share(doc, {
       children,
       links,
@@ -1665,7 +1665,7 @@ export class CompositeLayoutEngine {
       links,
       lines,
       hangers,
-      bounds: this.unionBounds(children, links, lines, hangers),
+      bounds: unionLayoutBounds(children, links, lines, hangers),
       snapTips: resolver.tips()
     };
   }
@@ -2294,47 +2294,53 @@ export class CompositeLayoutEngine {
       };
     });
   }
+}
 
-  private unionBounds(
-    children: ChildLayout[],
-    links: CompositeLink[],
-    lines: CompositeLineLayout[],
-    hangers: HangingTieLayout[]
-  ): Rect {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    const extend = (p: Point) => {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    };
-    for (const child of children) {
-      const b = child.worldBounds;
+/**
+ * Union of every child's worldBounds, every link point, every line point (with
+ * its label and name boxes) and every hanging tie (with its label): a layout's
+ * `bounds`. Internal (not exported from the package): shared by the engine and
+ * `filterLayout`, so a filtered layout frames exactly what it still draws.
+ */
+export function unionLayoutBounds(
+  children: readonly ChildLayout[],
+  links: readonly CompositeLink[],
+  lines: readonly CompositeLineLayout[],
+  hangers: readonly HangingTieLayout[]
+): Rect {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const extend = (p: Point) => {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  };
+  for (const child of children) {
+    const b = child.worldBounds;
+    extend({ x: b.x, y: b.y });
+    extend({ x: b.x + b.width, y: b.y + b.height });
+  }
+  for (const link of links) for (const p of link.points) extend(p);
+  for (const line of lines) {
+    for (const p of line.points) extend(p);
+    for (const b of [line.label?.box, line.nameLabel?.box]) {
+      if (!b) continue;
       extend({ x: b.x, y: b.y });
       extend({ x: b.x + b.width, y: b.y + b.height });
     }
-    for (const link of links) for (const p of link.points) extend(p);
-    for (const line of lines) {
-      for (const p of line.points) extend(p);
-      for (const b of [line.label?.box, line.nameLabel?.box]) {
-        if (!b) continue;
-        extend({ x: b.x, y: b.y });
-        extend({ x: b.x + b.width, y: b.y + b.height });
-      }
-    }
-    for (const h of hangers) {
-      for (const p of h.points) extend(p);
-      if (h.label) {
-        const b = hangingLabelBox(h.label);
-        extend({ x: b.x, y: b.y });
-        extend({ x: b.x + b.width, y: b.y + b.height });
-      }
-    }
-
-    if (!Number.isFinite(minX)) return { x: 0, y: 0, width: 0, height: 0 };
-    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   }
+  for (const h of hangers) {
+    for (const p of h.points) extend(p);
+    if (h.label) {
+      const b = hangingLabelBox(h.label);
+      extend({ x: b.x, y: b.y });
+      extend({ x: b.x + b.width, y: b.y + b.height });
+    }
+  }
+
+  if (!Number.isFinite(minX)) return { x: 0, y: 0, width: 0, height: 0 };
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }

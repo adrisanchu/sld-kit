@@ -251,6 +251,20 @@ export {
   type SearchChildrenOptions
 } from './composite/search';
 export {
+  filterLayout,
+  facetOptions,
+  visibleChildIds,
+  facetsHiding,
+  isFilterActive,
+  activeFilterCount,
+  DEFAULT_COMPOSITE_FACETS,
+  FACET_NONE,
+  type CompositeFacet,
+  type FilterSelection,
+  type FacetOption,
+  type FacetOptions
+} from './composite/filter';
+export {
   removeOverlaps,
   findOverlaps,
   resolveDrop,

@@ -636,6 +636,16 @@ imported at once. Full rules in
   `fields(child)` returns. Best first (exact, field start, word start,
   anywhere); each hit carries its `bounds` for a `flyTo`. `matchRange(text,
   query)` gives the span to highlight.
+- **Layer filter.** Show only the children whose properties match. A facet
+  `{ key, label, value(child) }` is one property (the accessor is yours, so it
+  can read `meta.data`); `DEFAULT_COMPOSITE_FACETS` covers voltage and
+  substation. A `FilterSelection` holds the picked values per facet: OR within
+  a facet, AND across facets. `facetOptions(children, facets, selection)` lists
+  each facet's values with contextual counts, `visibleChildIds` says what shows
+  (`null`: everything), `facetsHiding(child, …)` says which facets hide one, and
+  `filterLayout(layout, visible)` hides the rest **in place**: nothing moves,
+  the lines touching a hidden child go with it, `bounds` frames what's left.
+  `CompositeSvgExporter` takes the same set as `visible`.
 - **Frozen layout.** With `{ freeze: true }`, layouts change only where the
   document did: a line keeps its route until one of its own ends moves, and
   in detail view only moved or new drawings are placed. A drag then touches
@@ -734,7 +744,9 @@ helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `readableLineNameSize`, the placement helpers `removeOverlaps` /
 `findOverlaps` / `resolveDrop` / `projectLocations` / `arrangeByAnchors`, the selection helpers
 `childrenInRect` / `removeChildrenCommand`, the search helpers `searchChildren` /
-`matchRange` / `normalizeSearchText`, and `tidyCommand`).
+`matchRange` / `normalizeSearchText`, the layer-filter helpers `filterLayout` /
+`facetOptions` / `visibleChildIds` / `facetsHiding` (+ `DEFAULT_COMPOSITE_FACETS`),
+and `tidyCommand`).
 
 See [`docs/architecture.md`](../../docs/architecture.md) for the design.
 
