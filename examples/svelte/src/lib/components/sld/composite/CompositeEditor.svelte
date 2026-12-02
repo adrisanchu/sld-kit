@@ -27,11 +27,21 @@
     type CompositeLineLayout,
     type LineVertexJson,
     type LineNamePlacement,
-    type LabelAnchor
+    type LabelAnchor,
+    type Rect,
+    type SearchHit
   } from '@sld-kit/core';
   import { sldLibrary } from '$lib/stores/sldLibrary';
   import { sldEditorSettings } from '$lib/stores/sldEditorSettings';
-  import { AssetLegend, CompositeCanvas, CompositeToolbar, createDocStore, downloadText, slugify } from '@sld-kit/svelte';
+  import {
+    AssetLegend,
+    CompositeCanvas,
+    CompositeToolbar,
+    LocateBeacon,
+    createDocStore,
+    downloadText,
+    slugify
+  } from '@sld-kit/svelte';
   import ImportDiagramDialog from './ImportDiagramDialog.svelte';
   import DiagramLabelDialog from './DiagramLabelDialog.svelte';
   import LineNameDialog from './LineNameDialog.svelte';
@@ -101,6 +111,21 @@
 
   let canvas: CompositeCanvas;
   let selectedId: string | null = null;
+
+  // ── Search: the adapter's default pop-up in the toolbar ─────────────────────
+  // A pick selects the diagram, flies there with its neighbours in view, and
+  // once the camera lands, a beacon pulses around it.
+  let beacon: { key: number; bounds: Rect } | null = null;
+  let beaconTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(beaconTimer));
+  function pickSearchHit(hit: SearchHit) {
+    selectedId = hit.instanceId;
+    selectedLineId = null;
+    selectedLinkId = null;
+    canvas?.flyTo(hit.bounds, { durationMs: 450, padding: 0.6 });
+    clearTimeout(beaconTimer);
+    beaconTimer = setTimeout(() => (beacon = { key: Date.now(), bounds: hit.bounds }), 380);
+  }
   let selectedLineId: string | null = null;
   let selectedLinkId: string | null = null;
   let importOpen = false;
@@ -682,7 +707,13 @@
     on:linevertexdelete={handleLineVertexDelete}
     on:canvaspoint={handleCanvasPoint}
     on:drawcommit={handleDrawCommit}
-  />
+  >
+    {#if beacon}
+      {#key beacon.key}
+        <LocateBeacon bounds={beacon.bounds} on:done={() => (beacon = null)} />
+      {/key}
+    {/if}
+  </CompositeCanvas>
 
   {#if canEdit && selectedLinkId}
     <!-- Contextual action: turn the selected auto-link into an editable manual line. -->
@@ -732,6 +763,8 @@
     legendOpen={$sldEditorSettings.showLegend}
     labels={SLD_COMPOSITE_TOOLBAR_LABELS}
     exportLabels={SLD_EXPORT_LABELS}
+    search={{ layout }}
+    on:searchpick={(e) => pickSearchHit(e.detail)}
     on:import={() => (importOpen = true)}
     on:drawline={toggleDraw}
     on:delete={deleteSelection}
