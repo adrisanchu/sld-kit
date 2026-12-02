@@ -110,6 +110,22 @@ export function activeFilterCount(selection: FilterSelection): number {
 }
 
 /**
+ * The selection with `value` picked or unpicked in facet `key` (a checkbox
+ * click). An emptied facet is dropped, so it stops filtering.
+ */
+export function toggleFacetValue(selection: FilterSelection, key: string, value: string): FilterSelection {
+  const picked = selection[key] ?? [];
+  const next = picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value];
+  return { ...clearFacets(selection, [key]), ...(next.length ? { [key]: next } : {}) };
+}
+
+/** The selection without the picks of these facets (default: all of them). */
+export function clearFacets(selection: FilterSelection, keys?: readonly string[]): FilterSelection {
+  if (!keys) return {};
+  return Object.fromEntries(Object.entries(selection).filter(([k]) => !keys.includes(k)));
+}
+
+/**
  * Every facet's options, for a filter UI: each value any child has, with how
  * many children it would show given the other facets' picks ("contextual"
  * counts, so a UI can say what a click will do), and whether it's picked. A

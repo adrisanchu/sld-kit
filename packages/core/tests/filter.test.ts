@@ -11,6 +11,8 @@ import {
   Serializer,
   activeFilterCount,
   buildDocument,
+  clearFacets,
+  toggleFacetValue,
   facetOptions,
   facetsHiding,
   filterLayout,
@@ -223,5 +225,21 @@ describe('CompositeSvgExporter visible', () => {
     expect(svg).not.toContain('<style');
     expect(svg).not.toMatch(/\sclass=/);
     expect(svg).not.toContain('var(--');
+  });
+});
+
+describe('toggleFacetValue / clearFacets', () => {
+  it('picks, unpicks and drops an emptied facet', () => {
+    const one = toggleFacetValue({}, 'community', 'North');
+    expect(one).toEqual({ community: ['North'] });
+    expect(toggleFacetValue(one, 'community', 'South')).toEqual({ community: ['North', 'South'] });
+    expect(toggleFacetValue(one, 'community', 'North')).toEqual({});
+  });
+
+  it('clears some facets, or all', () => {
+    const sel = { community: ['North'], status: ['connected'] };
+    expect(clearFacets(sel, ['status'])).toEqual({ community: ['North'] });
+    expect(clearFacets(sel)).toEqual({});
+    expect(sel).toEqual({ community: ['North'], status: ['connected'] }); // untouched
   });
 });

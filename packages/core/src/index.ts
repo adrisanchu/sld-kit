@@ -257,6 +257,8 @@ export {
   facetsHiding,
   isFilterActive,
   activeFilterCount,
+  toggleFacetValue,
+  clearFacets,
   DEFAULT_COMPOSITE_FACETS,
   FACET_NONE,
   type CompositeFacet,
