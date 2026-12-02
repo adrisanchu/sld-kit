@@ -21,6 +21,7 @@
  * `scripts/gen-sample-batch.mjs` and `ssr-smoke.mjs`).
  */
 import { Serializer, buildDocument, type BaySpec, type ExternalDirection, type GeoLocation } from '@sld-kit/core';
+import type { Commissioning, SiteTags } from '../tags';
 
 /** One file of the batch, as a folder pick would hand it over. */
 export interface SampleFile {
@@ -54,6 +55,26 @@ function rng(seed: number): () => number {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Fictional tags for site `num` (its document's `meta.data`, see `tags.ts`):
+ * a community per quadrant around the dense cluster's centre (none without a
+ * location); most sites in service, a few being built or only planned. Whether
+ * a site is connected isn't a tag: it follows from its switches.
+ */
+function siteTags(num: number, location: GeoLocation | null): SiteTags {
+  const community = location
+    ? location.lat >= 0.5
+      ? location.lng >= 0.6
+        ? 'Eastmarch'
+        : 'Highmoor'
+      : location.lng >= 0.6
+        ? 'Southreach'
+        : 'Westholm'
+    : undefined;
+  const commissioning: Commissioning = num % 9 === 0 ? 'Planned' : num % 7 === 0 ? 'Under construction' : 'In service';
+  return { ...(community ? { community } : {}), commissioning };
+}
 
 /** Compass side of `to` seen from `from` (north up), by the dominant axis. */
 function sideTowards(from: GeoLocation, to: GeoLocation): ExternalDirection {
@@ -168,7 +189,8 @@ export function sampleBatch(seed = 7): SampleFile[] {
           name,
           substation: site,
           voltageKv: kv,
-          ...(s.location ? { location: s.location } : {})
+          ...(s.location ? { location: s.location } : {}),
+          data: siteTags(s.num, s.location)
         },
         busbars: [{ id: 'bb', label: 'BB', row: 0, data: { busId: busId++ } }],
         bays

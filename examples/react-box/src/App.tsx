@@ -29,6 +29,10 @@ import {
   findOverlaps,
   removeChildrenCommand,
   resolveDrop,
+  filterLayout,
+  visibleChildIds,
+  facetsHiding,
+  clearFacets,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -45,7 +49,8 @@ import {
   type OverlapItem,
   type Point,
   type Rect,
-  type SearchHit
+  type SearchHit,
+  type FilterSelection
 } from '@sld-kit/core';
 import {
   ChildDiagramView,
@@ -62,6 +67,7 @@ import {
 import {
   ArrowLeft,
   Boxes,
+  X,
   Layers,
   Lock,
   LockOpen,
@@ -90,6 +96,8 @@ import { ImportDialog } from './editor/ImportDialog';
 import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
+import { FilterPopover } from './editor/FilterPopover';
+import { FACETS } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
 import { appendCommand, appendOrigin, boxSizes } from './importBatch';
@@ -247,10 +255,27 @@ export default function App() {
   const [tidyTick, setTidyTick] = useState(0);
 
   // `version` is the load-bearing dep: `composite` mutates in place.
-  const layout = useMemo(
+  const fullLayout = useMemo(
     () => engine.layout(composite, { expanded, fixed: dragFixed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, composite, version, expandedKey, dragFixed, tidyTick]
+  );
+
+  // ── Layer filter: view state, never saved ─────────────────────────────────
+  // The canvas (and ⌘A, the marquee, Fit, the export) gets `layout`: only the
+  // substations the filter shows, hidden ones keeping their spots (no
+  // re-layout). Search, drops and imports keep the full layout: search still
+  // finds hidden substations, a drop never lands on one, an import goes right
+  // of everything.
+  const [filter, setFilter] = useState<FilterSelection>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, FACETS, filter), [fullLayout, filter]);
+  const layout = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  const filtering = visibleIds !== null;
+  const hiddenIds = useMemo(
+    () =>
+      visibleIds ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds.has(id))) : null,
+    [fullLayout, visibleIds]
   );
 
   const canvasRef = useRef<CompositeCanvasHandle>(null);
@@ -263,10 +288,10 @@ export default function App() {
   const selectedChildId = selection.primary;
   const selectedCount = selection.ids.size;
   const setSelectedChildId = useCallback((id: string | null) => setSelection(selectOnly(id)), []);
-  // Drop what no longer exists (an undone add, a deleted box).
+  // Drop what no longer exists (an undone add, a deleted box) or is hidden by the filter.
   useEffect(() => {
-    setSelection((s) => keepOnly(s, (id) => !!composite.getChild(id)));
-  }, [composite, version]);
+    setSelection((s) => keepOnly(s, (id) => !!composite.getChild(id) && (!visibleIds || visibleIds.has(id))));
+  }, [composite, version, visibleIds]);
   const [draft, setDraft] = useState<DraftVertex[]>([]);
   const [picker, setPicker] = useState<Picker | null>(null);
   // Transient draw feedback (e.g. "that feeder already has a line").
@@ -357,6 +382,18 @@ export default function App() {
   const autoFacing = !!composite.meta.autoFacing;
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
+
+  // The filter hid what you were working on: let go of it (a line's editor, an
+  // opened substation, a bay picker).
+  useEffect(() => {
+    if (!visibleIds) return;
+    if (selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) {
+      setSelectedLineId(null);
+      setLineEditAt(null);
+    }
+    if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
+    if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
+  }, [visibleIds, layout, selectedLineId, focusedId, picker]);
 
   const childColorClass = useCallback((c: ChildLayout) => voltageClass(c.instance.resolved?.meta.voltageKv), []);
 
@@ -662,15 +699,16 @@ export default function App() {
         lockedOthers: [...next.ids].filter((mid) => composite.getChild(mid)?.locked),
         moved: false,
         collapseTo,
-        // Box view (nothing expanded): keep drops off the other boxes.
+        // Box view (nothing expanded): keep drops off the other boxes, hidden
+        // ones included (they're still there, and come back with the filter).
         items:
-          boxMode && !layout.children.some((c) => c.expanded)
-            ? layout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
+          boxMode && !fullLayout.children.some((c) => c.expanded)
+            ? fullLayout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
             : null,
         offset: { x: 0, y: 0 }
       };
     },
-    [tool, composite, layout, selection, boxMode]
+    [tool, composite, layout, fullLayout, selection, boxMode]
   );
 
   // Global drag handlers: move transiently, commit one undoable step on release.
@@ -1028,6 +1066,14 @@ export default function App() {
    * and once the camera lands, pulse a beacon around it.
    */
   const pickSearchHit = (hit: SearchHit) => {
+    // Hidden by the filter: clear the facets that hide it first, and say so.
+    const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
+    if (child && hiddenIds?.has(hit.instanceId)) {
+      const keys = facetsHiding(child, FACETS, filter);
+      setFilter((f) => clearFacets(f, keys));
+      const names = FACETS.filter((f) => keys.includes(f.key)).map((f) => f.label.toLowerCase());
+      setNotice(`Showing ${hit.label}: ${names.join(' and ')} filter cleared`);
+    }
     if (tool === 'move') {
       setSelectedLineId(null);
       setLineEditAt(null);
@@ -1037,7 +1083,7 @@ export default function App() {
     // shown: a box is small, so a lot of context keeps its neighbours in view
     // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
     // place) is several times bigger and only needs a thin margin (~3/4).
-    const drawing = !boxMode || !!layout.children.find((c) => c.instance.id === hit.instanceId)?.expanded;
+    const drawing = !boxMode || !!child?.expanded;
     canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: drawing ? 0.15 : 1 });
     clearTimeout(beaconTimer.current ?? undefined);
     beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
@@ -1053,7 +1099,7 @@ export default function App() {
   const importSizes = useCallback((docs: SldDocument[]) => boxSizes(engine, docs), [engine]);
   const appendBatch = (docs: SldDocument[], positions: Map<string, Point>) => {
     // Right of what's already there, as ONE undoable step (boxes + their lines).
-    const origin = appendOrigin(layout.children.length ? layout.bounds : null);
+    const origin = appendOrigin(fullLayout.children.length ? fullLayout.bounds : null);
     run(appendCommand(composite, docs, positions, origin, PLACE_SNAP));
     setImporting(false);
     setFitPending(true);
@@ -1101,7 +1147,7 @@ export default function App() {
         <div className="mr-auto">
           <h1 className="text-sm font-semibold">{composite.meta.name}</h1>
           <p className="text-xs text-muted-foreground">
-            @sld-kit/react — grid-level box view · {layout.children.length} buses, {layout.lines.length} lines
+            @sld-kit/react — grid-level box view · {fullLayout.children.length} buses, {fullLayout.lines.length} lines
           </p>
         </div>
         <button
@@ -1305,7 +1351,15 @@ export default function App() {
           >
             <Spline className="h-4 w-4" />
           </ToolButton>
-          <ToolButton title="Tidy the layout (re-route all lines, separate boxes)" onClick={tidy}>
+          <ToolButton
+            title={
+              filtering
+                ? 'Clear the filter to tidy (it would move substations you can’t see)'
+                : 'Tidy the layout (re-route all lines, separate boxes)'
+            }
+            disabled={filtering}
+            onClick={tidy}
+          >
             <WandSparkles className="h-4 w-4" />
           </ToolButton>
           <ToolButton
@@ -1340,7 +1394,21 @@ export default function App() {
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
             <Maximize className="h-4 w-4" />
           </ToolButton>
-          <SearchPopover layout={layout} open={searchOpen} onOpenChange={setSearchOpen} onPick={pickSearchHit} />
+          <SearchPopover
+            layout={fullLayout}
+            hiddenIds={hiddenIds}
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            onPick={pickSearchHit}
+          />
+          <FilterPopover
+            layout={fullLayout}
+            value={filter}
+            onChange={setFilter}
+            shown={layout.children.length}
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+          />
 
           <Divider />
           <button
@@ -1359,6 +1427,21 @@ export default function App() {
           </button>
         </div>
 
+        {filtering && (
+          // Top-left: the tool hints own the top centre. Click to show everything again.
+          <button
+            type="button"
+            title="Clear the filter"
+            onClick={() => setFilter({})}
+            className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+          >
+            <span className="font-medium">Filtered</span>
+            <span className="tabular-nums">
+              {layout.children.length} of {fullLayout.children.length}
+            </span>
+            <X className="h-3 w-3" />
+          </button>
+        )}
         {placing && (
           <p className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
             Click to place {placing.meta.name} · Esc to cancel

@@ -30,6 +30,7 @@ import {
   type PositionType,
   type SldDocument
 } from '@sld-kit/core';
+import type { SiteTags } from './tags';
 
 /**
  * One bay and the feeder leaving it. They are two elements in the model, each
@@ -65,6 +66,8 @@ interface Sub {
   x: number;
   y: number;
   feeders: Feeder[];
+  /** Fictional tags for the layer filter (`meta.data`). */
+  tags: SiteTags;
 }
 
 /** Stable position id for the bay feeding `feederId` (feeder ids are unique in the fixture). */
@@ -80,7 +83,7 @@ export const COUPLER_ID = 'coupler';
  * (row 0), bar-2 bays below BB2 (row 4), so each bay wires to exactly one bar.
  */
 function buildSub(sub: Sub): SldDocument {
-  const meta = { id: sub.id, name: sub.name, substation: sub.name, voltageKv: sub.kv };
+  const meta = { id: sub.id, name: sub.name, substation: sub.name, voltageKv: sub.kv, data: sub.tags };
   const bay = (f: Feeder, col: number, row: number): BaySpec => ({
     col,
     positions: [
@@ -127,6 +130,7 @@ function buildSub(sub: Sub): SldDocument {
 const SUBS: Sub[] = [
   {
     id: 'lib-alpha', name: 'ALPHA', buses: [29925], kv: 400, x: 0, y: 0,
+    tags: { community: 'Highmoor', commissioning: 'In service' },
     feeders: [
       { id: 'alpha-bravo', label: 'L1', direction: 'right' },
       { id: 'alpha-charlie', label: 'T1', direction: 'down' }
@@ -134,6 +138,7 @@ const SUBS: Sub[] = [
   },
   {
     id: 'lib-bravo', name: 'BRAVO', buses: [29915], kv: 400, x: 560, y: 0,
+    tags: { community: 'Eastmarch', commissioning: 'In service' },
     feeders: [{ id: 'bravo-alpha', label: 'L1', direction: 'left' }]
   },
   {
@@ -141,6 +146,7 @@ const SUBS: Sub[] = [
     // D3 right below T1. Their long names crowd the box's bottom edge, so the
     // box view staggers the two hanging ties.
     id: 'lib-charlie', name: 'CHARLIE', buses: [39770, 39771], kv: 220, x: 0, y: 430,
+    tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'charlie-alpha', label: 'T1', direction: 'up', bar: 1 },
       { id: 'charlie-delta', label: 'L2', direction: 'right', bar: 2 },
@@ -150,6 +156,7 @@ const SUBS: Sub[] = [
   },
   {
     id: 'lib-delta', name: 'DELTA', buses: [39910], kv: 220, x: 800, y: 430,
+    tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'delta-charlie', label: 'L2', direction: 'left' },
       { id: 'delta-echo', label: 'C1', direction: 'right' }
@@ -157,6 +164,7 @@ const SUBS: Sub[] = [
   },
   {
     id: 'lib-echo', name: 'ECHO', buses: [39775], kv: 220, x: 1360, y: 430,
+    tags: { community: 'Southreach', commissioning: 'Under construction' },
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
       { id: 'echo-foxtrot', label: 'L3', direction: 'down' }
@@ -164,6 +172,7 @@ const SUBS: Sub[] = [
   },
   {
     id: 'lib-foxtrot', name: 'FOXTROT', buses: [39831], kv: 220, x: 1360, y: 860,
+    tags: { community: 'Southreach', commissioning: 'Planned' },
     feeders: [
       { id: 'foxtrot-echo', label: 'L3', direction: 'up' },
       { id: 'foxtrot-dem', label: 'D1', name: 'Consumer 1 (500 MW)', direction: 'down', type: 'demand' }
