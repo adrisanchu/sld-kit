@@ -34,6 +34,14 @@ import {
   type ExternalDirection
 } from '@sld-kit/core';
 
+/**
+ * Fictional document-level tags (`meta.data`) the composite editor's layer
+ * filter reads (see `FILTER_FACETS` in `CompositeEditor.svelte`).
+ */
+export interface DemoTags {
+  community: string;
+}
+
 /** Stable ids for the seeded demos in the localStorage library. */
 export const SOUTH_400_ID = 'south-400';
 export const SOUTH_220_ID = 'south-220';
@@ -69,7 +77,13 @@ function commissioned(category: string) {
  */
 export function buildSouth400(): SldDocument {
   const doc = new SldDocument(
-    { id: SOUTH_400_ID, name: 'South 400 kV', substation: 'South', voltageKv: 400 },
+    {
+      id: SOUTH_400_ID,
+      name: 'South 400 kV',
+      substation: 'South',
+      voltageKv: 400,
+      data: { community: 'Riverside' } satisfies DemoTags
+    },
     { rows: 5, cols: 4 }
   );
 
@@ -126,7 +140,13 @@ export function buildSouth400(): SldDocument {
 /** South 220 kV (explicit): double busbar, bays fanning upward + one transformer bay down. */
 export function buildSouth220(): SldDocument {
   const doc = new SldDocument(
-    { id: SOUTH_220_ID, name: 'South 220 kV', substation: 'South', voltageKv: 220 },
+    {
+      id: SOUTH_220_ID,
+      name: 'South 220 kV',
+      substation: 'South',
+      voltageKv: 220,
+      data: { community: 'Riverside' } satisfies DemoTags
+    },
     { rows: 4, cols: 8 }
   );
 
@@ -188,7 +208,13 @@ export function buildSouth220(): SldDocument {
  */
 export function buildWest400(): SldDocument {
   return buildDocument({
-    meta: { id: WEST_400_ID, name: 'West 400 kV', substation: 'West', voltageKv: 400 },
+    meta: {
+      id: WEST_400_ID,
+      name: 'West 400 kV',
+      substation: 'West',
+      voltageKv: 400,
+      data: { community: 'Hillcrest' } satisfies DemoTags
+    },
     busbars: [
       { label: 'BB1', row: 0 },
       { label: 'BB2', row: 4 }

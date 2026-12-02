@@ -3,7 +3,7 @@ import { unionLayoutBounds } from './CompositeLayoutEngine';
 
 /**
  * Layer filters for a composite: show only the children whose properties match
- * (e.g. every substation of one community, or only the disconnected ones).
+ * (e.g. every substation of one community, or only those still being built).
  *
  * - A **facet** is one property to filter by. Its `value` accessor is the
  *   app's: core never reads `meta.data` itself, the accessor does.

@@ -103,8 +103,7 @@
   const tagsOf = (c: ChildLayout) => c.instance.resolved?.meta.data as Partial<DemoTags> | undefined;
   const FILTER_FACETS: CompositeFacet[] = [
     ...DEFAULT_COMPOSITE_FACETS, // voltage, substation
-    { key: 'community', label: 'Community', value: (c) => tagsOf(c)?.community },
-    { key: 'status', label: 'Status', value: (c) => tagsOf(c)?.status }
+    { key: 'community', label: 'Community', value: (c) => tagsOf(c)?.community }
   ];
   let filter: FilterSelection = {};
   let filterOpen = false;
