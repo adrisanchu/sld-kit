@@ -43,11 +43,14 @@ import {
   type CompositeLineLayout,
   type ExternalDirection,
   type OverlapItem,
-  type Point
+  type Point,
+  type Rect,
+  type SearchHit
 } from '@sld-kit/core';
 import {
   ChildDiagramView,
   CompositeCanvas,
+  LocateBeacon,
   downloadText,
   resolveViewStyle,
   slugify,
@@ -86,6 +89,7 @@ import { SubstationDialog, type SubstationEditTarget } from './editor/Substation
 import { ImportDialog } from './editor/ImportDialog';
 import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
+import { SearchPopover } from './editor/SearchPopover';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
 import { appendCommand, appendOrigin, boxSizes } from './importBatch';
@@ -279,6 +283,11 @@ export default function App() {
     const t = setTimeout(() => setNotice(null), 2500);
     return () => clearTimeout(t);
   }, [notice]);
+  // Search (⌘K): the popover, and the beacon marking where a pick flew to.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [beacon, setBeacon] = useState<{ key: number; bounds: Rect } | null>(null);
+  const beaconTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(beaconTimer.current ?? undefined), []);
   // Last pointer-down position (viewport px), to anchor popovers.
   const lastPointer = useRef({ x: 0, y: 0 });
   const mainRef = useRef<HTMLElement>(null);
@@ -960,6 +969,12 @@ export default function App() {
         }
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedLineId || selectedCount)) deleteSelected();
+      // ⌘K / Ctrl+K: search substations.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
       // ⌘A / Ctrl+A (Move): select every substation on the canvas.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'a' && tool === 'move') {
         e.preventDefault();
@@ -1007,6 +1022,21 @@ export default function App() {
     lineEditAt,
     tool
   ]);
+
+  /**
+   * A search pick: fly there with its neighbours in view, select it (Move),
+   * and once the camera lands, pulse a beacon around it.
+   */
+  const pickSearchHit = (hit: SearchHit) => {
+    if (tool === 'move') {
+      setSelectedLineId(null);
+      setLineEditAt(null);
+      setSelection(selectOnly(hit.instanceId));
+    }
+    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: 3 });
+    clearTimeout(beaconTimer.current ?? undefined);
+    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
+  };
 
   const exportSvg = async () => {
     // A snapshot of what the canvas shows (box or detail view, colours, fonts),
@@ -1152,6 +1182,7 @@ export default function App() {
               blur();
             }}
           >
+            {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
             {tool === 'move' && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
@@ -1304,6 +1335,7 @@ export default function App() {
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
             <Maximize className="h-4 w-4" />
           </ToolButton>
+          <SearchPopover layout={layout} open={searchOpen} onOpenChange={setSearchOpen} onPick={pickSearchHit} />
 
           <Divider />
           <button

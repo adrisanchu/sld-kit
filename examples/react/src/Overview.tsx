@@ -3,6 +3,7 @@ import { CompositeLayoutEngine, LayoutEngine, tallyComposite } from '@sld-kit/co
 import {
   AssetLegend,
   CompositeExplorer,
+  CompositeSearch,
   type CompositeExplorerHandle,
   type FlowResolver,
   type LineLabelResolver
@@ -96,6 +97,9 @@ export function Overview() {
         <ExplorerButton title="Asset legend" active={legendOpen} onClick={() => setLegendOpen((o) => !o)}>
           <Sigma className="h-4 w-4" />
         </ExplorerButton>
+        {/* The adapter's search as it ships: name / id matching, the default
+            pop-up, "/" to open. A pick flies into the diagram. */}
+        <CompositeSearch layout={layout} onPick={(hit) => explorerRef.current?.focus(hit.instanceId)} />
       </div>
     </div>
   );
