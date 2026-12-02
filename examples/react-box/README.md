@@ -146,6 +146,28 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
   (`tidyCommand`): every line re-routes and, in box view, overlapping boxes
   are pushed apart, as one undo step. With locked substations it asks first
   whether to include them.
+- **Multi-select** (Move) — Shift / ⌘ click adds or removes a substation,
+  **Shift+drag** on the empty canvas draws a marquee (a plain drag still pans),
+  ⌘A selects every visible one, Esc clears. Dragging any selected box moves
+  the group (locked ones stay put), as one undo step; Delete and the padlock act
+  on the whole selection (core `childrenInRect`, `removeChildrenCommand`).
+- **Drops without overlaps** (box view) — dropping onto other boxes outlines
+  the clash in amber and shows where the drop will land; on release it lands
+  nudged clear, inside the same undo step (core `resolveDrop`).
+- **Search** — ⌘K or the magnifier: a shadcn `Popover` + `Command` list that
+  searches **name or substation** (core `searchChildren` with custom `fields`),
+  grouped by voltage. A pick selects the substation, flies there and pulses a
+  `LocateBeacon`. Substations hidden by the filter are flagged; picking one
+  clears the filters that hide it first.
+- **Layer filter** — the funnel next to search: a shadcn `Popover` with
+  `Checkbox` rows and `Badge` counts over core's `facetOptions`. Facets:
+  voltage, this example's own fictional tags in `meta.data` (community,
+  commissioning — see `src/tags.ts`), and **Feeders** (all connected / some
+  disconnected), derived from the switches rather than stored: open a bay in
+  Operate and the substation moves between the two. Hidden substations keep their
+  spots (core `filterLayout`), and the lines touching them go too; a
+  "Filtered · N of M" pill clears it. Tidy is off while filtering (it would move
+  substations you can't see).
 
 ## Floating-connector routing (in core)
 
