@@ -284,6 +284,32 @@ dispatches `searchopen` / `open`, for your own UI), or `SearchPanel` on its own
 (e.g. in a side sheet). `hiddenIds` flags hits a filter hides. `CompositeExplorer`
 has `focus(id)` to fly into a hit.
 
+## Layer filter (`CompositeFilter`, `FilterPanel`)
+
+A filter button with a count badge and a pop-up right above it: a checkbox per
+value of each facet, with how many children it would show, a per-facet "Clear"
+and "Clear all". It stays open while you tick. The selection is yours
+(`value` + `filterchange`), and so is hiding: hand the canvas the filtered
+layout, and the view, hit-testing and `exportSvg` all follow.
+
+```svelte
+<script lang="ts">
+  const FACETS = [...DEFAULT_COMPOSITE_FACETS, { key: 'community', label: 'Community', value: (c) => c.instance.resolved?.meta.data?.community }];
+  let filter: FilterSelection = {};
+  $: shown = filterLayout(layout, visibleChildIds(layout.children, FACETS, filter));
+</script>
+
+<CompositeCanvas layout={shown} />
+<CompositeToolbar filter={{ layout, facets: FACETS, value: filter }} on:filterchange={(e) => (filter = e.detail)} />
+```
+
+Hidden children stay where they are (no re-layout), and nothing is saved. Give
+the filter (and search) the **unfiltered** `layout`. Override as much as you
+need: `facets` / `valueLabel`, the `filter-panel` slot on the toolbar or the
+`panel` slot on `CompositeFilter` (given `close`), `external: true` (the button
+only dispatches `filteropen` / `open`), or `FilterPanel` on its own (e.g. in a
+`Sheet`).
+
 ## Localization (labels)
 
 Every chrome component takes a partial `labels` prop merged over English
@@ -308,7 +334,7 @@ Components: `SldCanvas`, `PositionView`, `BusBarView`, `ConnectionView`,
 `GhostPreview`, `GridOverlay`, `LaneOverlay`, `SldToolbar`,
 `PositionTypeFlyout`, `MatrixCreatorFlyout`, `ExportFlyout`,
 `ExternalAssetPopover`, `LaneActionChip`, `AssetLegend`, `CompositeCanvas`,
-`CompositeToolbar`, `CompositeSearch`, `SearchPanel`, `LocateBeacon`,
+`CompositeToolbar`, `CompositeSearch`, `SearchPanel`, `LocateBeacon`, `CompositeFilter`, `FilterPanel`,
 `ChildDiagramView`, `SelectionFrame`.
 
 Utilities: `createPanZoom`, `createDocStore`, `downloadText`, `slugify`,

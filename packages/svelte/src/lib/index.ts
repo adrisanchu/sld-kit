@@ -35,6 +35,8 @@ export { default as CompositeToolbar } from './composite/CompositeToolbar.svelte
 export { default as CompositeSearch } from './composite/CompositeSearch.svelte';
 export { default as SearchPanel } from './composite/SearchPanel.svelte';
 export { default as LocateBeacon } from './composite/LocateBeacon.svelte';
+export { default as CompositeFilter } from './composite/CompositeFilter.svelte';
+export { default as FilterPanel } from './composite/FilterPanel.svelte';
 export { default as ChildDiagramView } from './composite/ChildDiagramView.svelte';
 export { default as SelectionFrame } from './composite/SelectionFrame.svelte';
 export type { ChildHover, FrameCorners } from './composite/frameGeometry';
@@ -73,6 +75,7 @@ export {
   DEFAULT_LANE_ACTION_CHIP_LABELS,
   DEFAULT_COMPOSITE_TOOLBAR_LABELS,
   DEFAULT_COMPOSITE_SEARCH_LABELS,
+  DEFAULT_COMPOSITE_FILTER_LABELS,
   DEFAULT_CHILD_NOT_FOUND,
   DEFAULT_ASSET_LEGEND_LABELS,
   DEFAULT_ASSET_LEGEND_TYPE_LABELS,
@@ -86,5 +89,6 @@ export {
   type LaneActionChipLabels,
   type CompositeToolbarLabels,
   type CompositeSearchLabels,
+  type CompositeFilterLabels,
   type AssetLegendLabels
 } from './labels';

@@ -264,6 +264,37 @@ export const DEFAULT_COMPOSITE_SEARCH_LABELS: CompositeSearchLabels = {
   results: (n) => `${n} ${n === 1 ? 'result' : 'results'}`
 };
 
+/** Strings for `CompositeFilter` / `FilterPanel` (hide children by property). */
+export interface CompositeFilterLabels {
+  /** The filter button's title (and accessible name). */
+  button: string;
+  /** The panel's heading. */
+  heading: string;
+  /** How many children show, e.g. "Showing 42 of 99". */
+  showing: (shown: number, total: number) => string;
+  /** Clears every facet. */
+  clearAll: string;
+  /** Clears one facet. */
+  clearFacet: string;
+  /** The option for children with no value (`FACET_NONE`). */
+  none: string;
+  /** Shown when no facet has anything to choose between. */
+  empty: string;
+  /** The button badge's accessible text. */
+  active: (count: number) => string;
+}
+
+export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
+  button: 'Filter',
+  heading: 'Show only',
+  showing: (shown, total) => (shown === total ? `All ${total} shown` : `Showing ${shown} of ${total}`),
+  clearAll: 'Clear all',
+  clearFacet: 'Clear',
+  none: '(none)',
+  empty: 'Nothing to filter by yet.',
+  active: (n) => `${n} ${n === 1 ? 'filter' : 'filters'} on`
+};
+
 /** Strings for `AssetLegend` (the position-count card). */
 export interface AssetLegendLabels {
   heading: string;

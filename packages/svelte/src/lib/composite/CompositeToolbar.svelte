@@ -15,8 +15,9 @@
   import Sigma from 'lucide-svelte/icons/sigma';
   import ExportFlyout from '../ExportFlyout.svelte';
   import CompositeSearch from './CompositeSearch.svelte';
+  import CompositeFilter from './CompositeFilter.svelte';
   import type { ComponentProps } from 'svelte';
-  import type { SearchHit } from '@sld-kit/core';
+  import type { FilterSelection, SearchHit } from '@sld-kit/core';
   import { DEFAULT_COMPOSITE_TOOLBAR_LABELS, type CompositeToolbarLabels, type ExportFlyoutLabels } from '../labels';
 
   /**
@@ -53,6 +54,15 @@
    * the pop-up's content.
    */
   export let search: ComponentProps<CompositeSearch> | null = null;
+  /**
+   * Opt-in filter button, next to search (view cluster): the props of
+   * `CompositeFilter` — at least the unfiltered `layout` and the current
+   * `value`. `null` (the default) hides it. Changes come back as
+   * `filterchange`; with `external: true` the button only dispatches
+   * `filteropen`. The `filter-panel` slot (given `close`) replaces the pop-up's
+   * content.
+   */
+  export let filter: ComponentProps<CompositeFilter> | null = null;
 
   $: L = { ...DEFAULT_COMPOSITE_TOOLBAR_LABELS, ...labels };
   $: nameTitle = lineSelected && !childSelected ? L.editLineName : L.editLabel;
@@ -76,6 +86,10 @@
     searchpick: SearchHit;
     /** The search button was pressed with `search.external` (the app opens its own UI). */
     searchopen: void;
+    /** The filter selection changed (only with `filter` set): apply it right away. */
+    filterchange: FilterSelection;
+    /** The filter button was pressed with `filter.external` (the app opens its own UI). */
+    filteropen: void;
   }>();
 
   // Label visibility cycles all → topology → none → all.
@@ -212,6 +226,24 @@
             {...search}
             on:pick={(e) => dispatch('searchpick', e.detail)}
             on:open={() => dispatch('searchopen')}
+          />
+        {/if}
+      {/if}
+
+      {#if filter}
+        {#if $$slots['filter-panel']}
+          <CompositeFilter
+            {...filter}
+            on:change={(e) => dispatch('filterchange', e.detail)}
+            on:open={() => dispatch('filteropen')}
+          >
+            <svelte:fragment slot="panel" let:close><slot name="filter-panel" {close} /></svelte:fragment>
+          </CompositeFilter>
+        {:else}
+          <CompositeFilter
+            {...filter}
+            on:change={(e) => dispatch('filterchange', e.detail)}
+            on:open={() => dispatch('filteropen')}
           />
         {/if}
       {/if}
