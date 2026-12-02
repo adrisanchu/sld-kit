@@ -467,7 +467,8 @@ ids, so hidden matches are flagged rather than lost.
 ### Layer filter
 
 Show only part of a big composite, e.g. every substation of one community, or
-only the disconnected ones (#121). It is **view state**: not saved in the
+only those still being built (#121). A facet can also be derived rather than
+stored, e.g. from the switches' states. It is **view state**: not saved in the
 document, not a command, nothing to undo.
 
 - **Facets.** `CompositeFacet = { key, label, value(child), compare? }`: one
