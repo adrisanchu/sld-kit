@@ -36,6 +36,11 @@
   /** How to show a value (default: the value itself), e.g. `disconnected` → "Disconnected". */
   export let valueLabel: ((facetKey: string, value: string) => string) | undefined = undefined;
   export let labels: Partial<CompositeFilterLabels> = {};
+  /**
+   * Draw it as a card of its own (default `true`): width, border, shadow. Off
+   * to embed it in a host that already frames it (a side sheet, a sidebar).
+   */
+  export let framed = true;
   let className = '';
   export { className as class };
 
@@ -61,7 +66,9 @@
 <div
   role="group"
   aria-label={L.heading}
-  class="sld-filter flex max-h-[min(28rem,calc(100vh-8rem))] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-background/95 text-foreground shadow-lg backdrop-blur-sm {className}"
+  class="sld-filter flex flex-col overflow-hidden text-foreground {framed
+    ? 'max-h-[min(28rem,calc(100vh-8rem))] w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur-sm'
+    : 'h-full w-full'} {className}"
   on:keydown={onKeydown}
 >
   <div class="flex items-baseline justify-between gap-2 border-b border-border px-3 py-2">

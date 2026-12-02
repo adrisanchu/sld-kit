@@ -30,6 +30,11 @@ export interface FilterPanelProps {
   labels?: Partial<CompositeFilterLabels>;
   /** Esc inside the panel. */
   onClose?: () => void;
+  /**
+   * Draw it as a card of its own (default `true`): width, border, shadow. Off
+   * to embed it in a host that already frames it (a side sheet, a sidebar).
+   */
+  framed?: boolean;
   className?: string;
 }
 
@@ -52,6 +57,7 @@ export function FilterPanel({
   valueLabel,
   labels,
   onClose,
+  framed = true,
   className = ''
 }: FilterPanelProps) {
   const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels }), [labels]);
@@ -73,7 +79,11 @@ export function FilterPanel({
     <div
       role="group"
       aria-label={L.heading}
-      className={`sld-filter flex max-h-[min(28rem,calc(100vh-8rem))] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-background/95 text-foreground shadow-lg backdrop-blur-sm ${className}`}
+      className={`sld-filter flex flex-col overflow-hidden text-foreground ${
+        framed
+          ? 'max-h-[min(28rem,calc(100vh-8rem))] w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur-sm'
+          : 'h-full w-full'
+      } ${className}`}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -148,7 +158,7 @@ export function FilterPanel({
   );
 }
 
-export interface CompositeFilterProps extends Omit<FilterPanelProps, 'onClose' | 'className'> {
+export interface CompositeFilterProps extends Omit<FilterPanelProps, 'onClose' | 'className' | 'framed'> {
   /**
    * Take over completely: the button only calls this (no pop-up), and the app
    * opens its own UI (a side sheet, another page). The badge still counts `value`.

@@ -29,7 +29,14 @@
     type LineNamePlacement,
     type LabelAnchor,
     type Rect,
-    type SearchHit
+    type SearchHit,
+    type CompositeFacet,
+    type FilterSelection,
+    DEFAULT_COMPOSITE_FACETS,
+    clearFacets,
+    facetsHiding,
+    filterLayout,
+    visibleChildIds
   } from '@sld-kit/core';
   import { sldLibrary } from '$lib/stores/sldLibrary';
   import { sldEditorSettings } from '$lib/stores/sldEditorSettings';
@@ -37,6 +44,7 @@
     AssetLegend,
     CompositeCanvas,
     CompositeToolbar,
+    FilterPanel,
     LocateBeacon,
     createDocStore,
     downloadText,
@@ -45,6 +53,8 @@
   import ImportDiagramDialog from './ImportDiagramDialog.svelte';
   import DiagramLabelDialog from './DiagramLabelDialog.svelte';
   import LineNameDialog from './LineNameDialog.svelte';
+  import * as Sheet from '$lib/components/ui/sheet';
+  import type { DemoTags } from '$lib/sld/demoFixture';
   import {
     POSITION_TYPE_TOKENS,
     SLD_COMPOSITE_TOOLBAR_LABELS,
@@ -83,7 +93,29 @@
   $: engine = new CompositeLayoutEngine(
     new LayoutEngine($sldEditorSettings.labelMode === 'all' ? undefined : COMPACT_LAYOUT)
   );
-  $: layout = engine.layout($docStore);
+  $: fullLayout = engine.layout($docStore);
+
+  // ── Layer filter: view state, never saved ─────────────────────────────────
+  // The canvas gets `layout`: only the diagrams the filter shows, hidden ones
+  // keeping their spots. Search and the filter itself see `fullLayout`, so
+  // they still cover every diagram. The filter opens in a side sheet (the
+  // toolbar button only reports the press: its `external` mode).
+  const tagsOf = (c: ChildLayout) => c.instance.resolved?.meta.data as Partial<DemoTags> | undefined;
+  const FILTER_FACETS: CompositeFacet[] = [
+    ...DEFAULT_COMPOSITE_FACETS, // voltage, substation
+    { key: 'community', label: 'Community', value: (c) => tagsOf(c)?.community },
+    { key: 'status', label: 'Status', value: (c) => tagsOf(c)?.status }
+  ];
+  let filter: FilterSelection = {};
+  let filterOpen = false;
+  $: visibleIds = visibleChildIds(fullLayout.children, FILTER_FACETS, filter);
+  $: layout = filterLayout(fullLayout, visibleIds);
+  $: hiddenIds = visibleIds
+    ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds?.has(id)))
+    : null;
+  // The filter hid the selection: let go of it.
+  $: if (visibleIds && selectedId && !visibleIds.has(selectedId)) selectedId = null;
+  $: if (visibleIds && selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) selectedLineId = null;
   // Asset legend: position counts over every resolved child, re-derived on each
   // mutation (import, delete, undo/redo) because it reads the store.
   $: tally = tallyComposite($docStore, { category: commissioningCategory });
@@ -119,6 +151,9 @@
   let beaconTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(beaconTimer));
   function pickSearchHit(hit: SearchHit) {
+    // Hidden by the filter: clear the facets that hide it first.
+    const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
+    if (child && hiddenIds?.has(hit.instanceId)) filter = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
@@ -765,7 +800,9 @@
     legendOpen={$sldEditorSettings.showLegend}
     labels={SLD_COMPOSITE_TOOLBAR_LABELS}
     exportLabels={SLD_EXPORT_LABELS}
-    search={{ layout }}
+    search={{ layout: fullLayout, hiddenIds }}
+    filter={{ layout: fullLayout, facets: FILTER_FACETS, value: filter, external: true, active: filterOpen }}
+    on:filteropen={() => (filterOpen = !filterOpen)}
     on:searchpick={(e) => pickSearchHit(e.detail)}
     on:import={() => (importOpen = true)}
     on:drawline={toggleDraw}
@@ -783,6 +820,25 @@
 </div>
 
 <ImportDiagramDialog bind:open={importOpen} on:import={handleImport} />
+
+<!-- The layer filter, as a side sheet: the adapter's FilterPanel, unframed. -->
+<Sheet.Root bind:open={filterOpen}>
+  <Sheet.Content side="right" class="flex w-80 flex-col gap-0 p-0 sm:max-w-sm">
+    <Sheet.Header class="space-y-1 border-b border-border p-4 pr-10">
+      <Sheet.Title>Layers</Sheet.Title>
+      <Sheet.Description>Show only the diagrams that match. Nothing moves, and nothing is saved.</Sheet.Description>
+    </Sheet.Header>
+    <div class="min-h-0 flex-1">
+      <FilterPanel
+        layout={fullLayout}
+        facets={FILTER_FACETS}
+        value={filter}
+        framed={false}
+        on:change={(e) => (filter = e.detail)}
+      />
+    </div>
+  </Sheet.Content>
+</Sheet.Root>
 
 {#if labelChild}
   <DiagramLabelDialog
