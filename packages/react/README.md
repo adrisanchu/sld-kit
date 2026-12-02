@@ -283,6 +283,40 @@ into any toolbar of your own; `CompositeExplorer`'s handle has `focus(id)` to fl
 into a hit. `LocateBeacon` is chrome (`data-sld-chrome`), styleable through
 `.sld-beacon`, `.sld-beacon-ring`, `.sld-beacon-frame`.
 
+### Layer filter (`CompositeFilter`, `FilterPanel`)
+
+A filter button with a count badge and a pop-up right above it: a checkbox per
+value of each facet, with how many children it would show, a per-facet
+"Clear" and "Clear all". It stays open while you tick. The selection is yours
+(controlled `value` + `onChange`), and so is hiding: pass the filtered layout to
+the canvas, and the view, hit-testing and `exportSvg` all follow.
+
+```tsx
+const FACETS: CompositeFacet[] = [
+  ...DEFAULT_COMPOSITE_FACETS, // voltage, substation
+  { key: 'community', label: 'Community', value: (c) => (c.instance.resolved?.meta.data as MyMeta)?.community }
+];
+const [filter, setFilter] = useState<FilterSelection>({});
+const visible = useMemo(() => visibleChildIds(layout.children, FACETS, filter), [layout, filter]);
+const shown = useMemo(() => filterLayout(layout, visible), [layout, visible]);
+
+<CompositeCanvas layout={shown} … />
+<CompositeToolbar filter={{ layout, facets: FACETS, value: filter, onChange: setFilter }} />
+```
+
+Hidden children stay where they are (no re-layout), and nothing is saved. Give
+the filter (and search) the **unfiltered** `layout`, so counts cover every child.
+
+| Step                  | How                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| What's filtered by    | `facets` (default `DEFAULT_COMPOSITE_FACETS`), `valueLabel={(key, v) => …}` for display names. |
+| What the pop-up shows | `renderPanel={({ close }) => …}` replaces `FilterPanel` inside the pop-up.                     |
+| The whole UI          | `onOpen={() => openMySheet()}`: the button only reports the press; the badge still counts.     |
+| Anywhere else         | `<FilterPanel layout={layout} value={filter} onChange={setFilter} />` on its own.              |
+
+Strings: `labels` over `DEFAULT_COMPOSITE_FILTER_LABELS`. Hooks: `.sld-filter`
+(panel), `.sld-filter-badge`.
+
 ### Multi-select (`CompositeCanvas`)
 
 The app owns the selection; the canvas draws it and reports a marquee.

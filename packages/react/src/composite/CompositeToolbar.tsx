@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExportFlyout } from '../ExportFlyout';
 import { CompositeSearch, type CompositeSearchProps } from './CompositeSearch';
+import { CompositeFilter, type CompositeFilterProps } from './CompositeFilter';
 import { DEFAULT_COMPOSITE_TOOLBAR_LABELS, type CompositeToolbarLabels, type ExportFlyoutLabels } from '../labels';
 import type { ColorMode, LabelMode } from '../SldToolbar';
 import { useSldAnimations, slideUpIn } from '../styles';
@@ -57,6 +58,12 @@ export interface CompositeToolbarProps {
    * pop-up unless `renderPanel` / `onOpen` take over. Omit it for no button.
    */
   search?: CompositeSearchProps;
+  /**
+   * Opt-in filter button, next to search (view cluster): the props of
+   * `CompositeFilter` — at least the unfiltered `layout`, `value` and
+   * `onChange`. Badge counts the picks. Omit it for no button.
+   */
+  filter?: CompositeFilterProps;
 }
 
 const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
@@ -102,7 +109,8 @@ export function CompositeToolbar({
   onSetColorMode,
   onSetLabelMode,
   onToggleLegend,
-  search
+  search,
+  filter
 }: CompositeToolbarProps) {
   useSldAnimations();
   const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_TOOLBAR_LABELS, ...labels }), [labels]);
@@ -210,6 +218,7 @@ export function CompositeToolbar({
           )}
 
           {search && <CompositeSearch {...search} />}
+          {filter && <CompositeFilter {...filter} />}
         </div>
 
         {/* Edit cluster: mutation tools. */}
