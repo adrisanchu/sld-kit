@@ -243,6 +243,46 @@ CSS variables: `--sld-selection-stroke` (colour, default the `text-primary`
 `bodyRadius`, `cornerRadius` (dots), `cornerArm` (selected brackets),
 `hoverCornerArm`, `rotateHandleOffset`, `rotateHandleRadius`.
 
+### Search (`CompositeSearch`, `SearchPanel`, `LocateBeacon`)
+
+A search button with a pop-up right above it: type to find a child (core
+`searchChildren`: name or id by default), ↑ / ↓ / Enter to pick, Esc or a click
+outside to close, `/` to open. Picking only calls `onPick`: what happens next is
+the app's call.
+
+```tsx
+const [beacon, setBeacon] = useState<{ key: number; bounds: Rect } | null>(null);
+
+<CompositeCanvas ref={canvasRef} layout={layout}>
+  {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
+</CompositeCanvas>
+
+<CompositeToolbar
+  search={{
+    layout,
+    onPick: (hit) => {
+      canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: 1 });
+      setBeacon({ key: Date.now(), bounds: hit.bounds });
+    }
+  }}
+/>
+```
+
+Override as much as you need:
+
+| Step                  | How                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| What matches          | `fields={(c) => [c.name, myData(c)?.community]}`, or `search={(q, layout) => hits}` for your own matching. |
+| What the pop-up shows | `renderPanel={({ close }) => …}` replaces `SearchPanel` inside the pop-up.                                 |
+| The whole UI          | `onOpen={() => openMySheet()}`: the button only reports the press (`active` highlights it).                |
+| Anywhere else         | `<SearchPanel layout={layout} onPick={…} />` on its own, e.g. in a side sheet.                             |
+
+`hiddenIds` flags hits a filter hides (search the unfiltered layout). Strings:
+`labels` over `DEFAULT_COMPOSITE_SEARCH_LABELS`. `CompositeSearch` also drops
+into any toolbar of your own; `CompositeExplorer`'s handle has `focus(id)` to fly
+into a hit. `LocateBeacon` is chrome (`data-sld-chrome`), styleable through
+`.sld-beacon`, `.sld-beacon-ring`, `.sld-beacon-frame`.
+
 ### Multi-select (`CompositeCanvas`)
 
 The app owns the selection; the canvas draws it and reports a marquee.

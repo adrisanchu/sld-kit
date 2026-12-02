@@ -238,8 +238,11 @@ export interface CompositeCanvasHandle {
   zoomToFit(): void;
   zoomIn(): void;
   zoomOut(): void;
-  /** Smoothly frame an arbitrary world rect (e.g. a child's `worldBounds`). */
-  flyTo(bounds: ContentBounds, opts?: { durationMs?: number }): void;
+  /**
+   * Smoothly frame an arbitrary world rect (e.g. a child's `worldBounds`).
+   * `padding` adds context around it: a fraction of its larger side.
+   */
+  flyTo(bounds: ContentBounds, opts?: { durationMs?: number; padding?: number }): void;
   /** Smoothly return to the whole-composite fit. */
   flyToFit(opts?: { durationMs?: number }): void;
   /**
