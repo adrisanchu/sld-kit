@@ -252,6 +252,38 @@ Custom properties cross Svelte's style scoping, so a plain global stylesheet
 can set them. Remember `--sld-pos` is an HSL triplet here, so tint with
 `hsl(var(--sld-pos))`.
 
+## Search (`CompositeSearch`, `SearchPanel`, `LocateBeacon`)
+
+A search button with a pop-up right above it: type to find a child (core
+`searchChildren`: name or id by default), ↑ / ↓ / Enter to pick, Esc or a click
+outside to close, `/` to open. Picking only dispatches `pick` (`searchpick` on
+the toolbar): what happens next is the app's call.
+
+```svelte
+<CompositeCanvas bind:this={canvas} {layout}>
+  {#if beacon}
+    {#key beacon.key}
+      <LocateBeacon bounds={beacon.bounds} on:done={() => (beacon = null)} />
+    {/key}
+  {/if}
+</CompositeCanvas>
+
+<CompositeToolbar
+  search={{ layout }}
+  on:searchpick={(e) => {
+    canvas.flyTo(e.detail.bounds, { durationMs: 450, padding: 1 });
+    beacon = { key: Date.now(), bounds: e.detail.bounds };
+  }}
+/>
+```
+
+Override as much as you need: `fields` / `search` (what matches), the
+`search-panel` slot on the toolbar or the `panel` slot on `CompositeSearch`
+(what the pop-up shows; given `close`), `external: true` (the button only
+dispatches `searchopen` / `open`, for your own UI), or `SearchPanel` on its own
+(e.g. in a side sheet). `hiddenIds` flags hits a filter hides. `CompositeExplorer`
+has `focus(id)` to fly into a hit.
+
 ## Localization (labels)
 
 Every chrome component takes a partial `labels` prop merged over English
@@ -276,7 +308,8 @@ Components: `SldCanvas`, `PositionView`, `BusBarView`, `ConnectionView`,
 `GhostPreview`, `GridOverlay`, `LaneOverlay`, `SldToolbar`,
 `PositionTypeFlyout`, `MatrixCreatorFlyout`, `ExportFlyout`,
 `ExternalAssetPopover`, `LaneActionChip`, `AssetLegend`, `CompositeCanvas`,
-`CompositeToolbar`, `ChildDiagramView`, `SelectionFrame`.
+`CompositeToolbar`, `CompositeSearch`, `SearchPanel`, `LocateBeacon`,
+`ChildDiagramView`, `SelectionFrame`.
 
 Utilities: `createPanZoom`, `createDocStore`, `downloadText`, `slugify`,
 `snapshotSvg` (+ `CHROME_ATTR`; see [Exporting what you see](#exporting-what-you-see-exportsvg)).

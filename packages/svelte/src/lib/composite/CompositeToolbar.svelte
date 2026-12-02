@@ -14,6 +14,9 @@
   import Tag from 'lucide-svelte/icons/tag';
   import Sigma from 'lucide-svelte/icons/sigma';
   import ExportFlyout from '../ExportFlyout.svelte';
+  import CompositeSearch from './CompositeSearch.svelte';
+  import type { ComponentProps } from 'svelte';
+  import type { SearchHit } from '@sld-kit/core';
   import { DEFAULT_COMPOSITE_TOOLBAR_LABELS, type CompositeToolbarLabels, type ExportFlyoutLabels } from '../labels';
 
   /**
@@ -42,6 +45,14 @@
   export let legendOpen: boolean | null = null;
   export let labels: Partial<CompositeToolbarLabels> = {};
   export let exportLabels: Partial<ExportFlyoutLabels> = {};
+  /**
+   * Opt-in search button (view cluster, so viewers get it too): the props of
+   * `CompositeSearch` — at least `layout`. `null` (the default) hides it.
+   * Picks come back as `searchpick`; with `external: true` the button only
+   * dispatches `searchopen`. The `search-panel` slot (given `close`) replaces
+   * the pop-up's content.
+   */
+  export let search: ComponentProps<CompositeSearch> | null = null;
 
   $: L = { ...DEFAULT_COMPOSITE_TOOLBAR_LABELS, ...labels };
   $: nameTitle = lineSelected && !childSelected ? L.editLineName : L.editLabel;
@@ -61,6 +72,10 @@
     setlabelmode: 'all' | 'topology' | 'none';
     /** Show / hide the asset legend (only dispatched when `legendOpen` is set). */
     togglelegend: void;
+    /** A search hit was picked (only with `search` set). */
+    searchpick: SearchHit;
+    /** The search button was pressed with `search.external` (the app opens its own UI). */
+    searchopen: void;
   }>();
 
   // Label visibility cycles all → topology → none → all.
@@ -181,6 +196,24 @@
           <span class="sr-only">{L.legend}</span>
           <Sigma class="h-4 w-4" />
         </button>
+      {/if}
+
+      {#if search}
+        {#if $$slots['search-panel']}
+          <CompositeSearch
+            {...search}
+            on:pick={(e) => dispatch('searchpick', e.detail)}
+            on:open={() => dispatch('searchopen')}
+          >
+            <svelte:fragment slot="panel" let:close><slot name="search-panel" {close} /></svelte:fragment>
+          </CompositeSearch>
+        {:else}
+          <CompositeSearch
+            {...search}
+            on:pick={(e) => dispatch('searchpick', e.detail)}
+            on:open={() => dispatch('searchopen')}
+          />
+        {/if}
       {/if}
     </div>
 
