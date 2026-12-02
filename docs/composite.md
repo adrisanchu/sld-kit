@@ -439,6 +439,31 @@ marquee (`marquee` / `onMarquee`); see the React adapter README. react-box
 wires the rest: Shift / ⌘ click, ⌘A, Esc, group drag (locked members stay put),
 bulk delete and lock. Svelte parity is tracked in #54.
 
+### Search
+
+`searchChildren(layout, query, { fields, limit })` is the query behind "find a
+substation and fly to it" (#120). It works on a layout, so every hit carries
+where the child sits:
+
+- **Matching.** Case- and accent-insensitive substring, like SQL `LIKE '%q%'`
+  (`normalizeSearchText`: lower case, accents stripped). By default a child is
+  searched by its name, library id and instance id; `fields(child)` returns any
+  other texts (e.g. a property of the app's own `meta.data`).
+- **Ranking.** An exact match, then a match at the start of a field, then at the
+  start of a word, then anywhere; ties keep the field order, then z-order. An
+  empty query finds nothing.
+- **Hits.** `{ instanceId, label, sublabel?, bounds, matched }`: `label` is the
+  child's name, `sublabel` the field that matched when it isn't the name (e.g.
+  the id typed), `bounds` its world bounds. `matchRange(text, query)` maps the
+  match back onto the original text, for highlighting.
+
+The adapters wrap it in `CompositeSearch` (a toolbar button and pop-up) and
+`SearchPanel`, with the same override steps in both: `fields` / `search`, a
+custom panel, or the app's own UI. After a pick, `flyTo(hit.bounds, { padding })`
+lands on the child with some context around it, and `LocateBeacon` marks it.
+When a filter hides children, search the unfiltered layout and pass the hidden
+ids, so hidden matches are flagged rather than lost.
+
 ### Dropping without overlaps
 
 In box view a dropped box can land on another one: the layout never separates
