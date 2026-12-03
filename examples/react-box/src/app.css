@@ -80,20 +80,22 @@
 
 /*
   Voltage buckets for the box view: the class sets the shared `--sld-pos` slot
-  that the box fill / line stroke read (`var(--sld-pos)`). Palette echoes the
-  reference drawing — the highest level green, 220 kV magenta, lower blue.
+  that the box fill / line stroke read (`var(--sld-pos)`). Same palette as the
+  other examples: 400 kV red, 220 kV green, 132 kV blue, 66 kV magenta.
 */
 :root {
-  --sld-volt-400: hsl(142 64% 38%);
-  --sld-volt-220: hsl(300 74% 52%);
+  --sld-volt-400: hsl(0 84% 60%);
+  --sld-volt-220: hsl(142 71% 45%);
   --sld-volt-132: hsl(217 85% 55%);
+  --sld-volt-66: hsl(300 74% 52%);
   --sld-volt-unknown: hsl(215 20% 55%);
 }
 
 .dark {
-  --sld-volt-400: hsl(142 60% 52%);
-  --sld-volt-220: hsl(300 72% 66%);
+  --sld-volt-400: hsl(0 84% 68%);
+  --sld-volt-220: hsl(142 69% 55%);
   --sld-volt-132: hsl(217 85% 66%);
+  --sld-volt-66: hsl(300 72% 66%);
   --sld-volt-unknown: hsl(215 16% 60%);
 }
 
@@ -105,6 +107,9 @@
 }
 .sld-volt-132 {
   --sld-pos: var(--sld-volt-132);
+}
+.sld-volt-66 {
+  --sld-pos: var(--sld-volt-66);
 }
 .sld-volt-unknown {
   --sld-pos: var(--sld-volt-unknown);

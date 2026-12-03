@@ -56,10 +56,16 @@ function lightScheme(): (() => void) | undefined {
   return () => root.classList.add('dark');
 }
 
-/** Voltage bucket → the `sld-volt-*` class the app's CSS maps to `--sld-pos`. */
+/**
+ * Voltage bucket → the `sld-volt-*` class the app's CSS maps to `--sld-pos`.
+ * Each band snaps to its nearest standard level (400/220/132/66 kV).
+ */
 function voltageClass(kv: number | undefined): string {
-  if (kv != null && kv >= 400) return 'sld-volt-hv';
-  if (kv != null && kv >= 200) return 'sld-volt-mv';
+  if (kv == null) return 'sld-volt-unknown';
+  if (kv >= 300) return 'sld-volt-400';
+  if (kv >= 200) return 'sld-volt-220';
+  if (kv >= 100) return 'sld-volt-132';
+  if (kv >= 50) return 'sld-volt-66';
   return 'sld-volt-unknown';
 }
 
