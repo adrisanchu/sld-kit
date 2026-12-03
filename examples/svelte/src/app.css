@@ -48,8 +48,10 @@
     --sld-pos-coupler: 25 5% 45%; /* stone — bus coupler */
 
     /* SLD voltage-level colours (by-voltage color mode) */
-    --sld-volt-hv: 0 84% 60%; /* ≥ 400 kV — tailwind red-500 */
-    --sld-volt-mv: 142 71% 45%; /* 200–< 400 kV — tailwind green-600 */
+    --sld-volt-400: 0 84% 60%; /* 400 kV — tailwind red-500 */
+    --sld-volt-220: 142 71% 45%; /* 220 kV — tailwind green-500 */
+    --sld-volt-132: 217 85% 55%; /* 132 kV — blue */
+    --sld-volt-66: 300 74% 52%; /* 66 kV — magenta */
     --sld-volt-unknown: 215 20% 55%; /* unresolved kV — gray */
   }
 
@@ -96,8 +98,10 @@
     --sld-pos-coupler: 24 6% 64%;
 
     /* SLD voltage-level colours — brightened for dark backgrounds */
-    --sld-volt-hv: 0 84% 68%;
-    --sld-volt-mv: 142 69% 55%;
+    --sld-volt-400: 0 84% 68%;
+    --sld-volt-220: 142 69% 55%;
+    --sld-volt-132: 217 85% 66%;
+    --sld-volt-66: 300 72% 66%;
     --sld-volt-unknown: 215 16% 60%;
   }
 }
@@ -143,11 +147,17 @@
   these as `colorClass`; each maps its voltage token onto the same `--sld-pos`
   slot, so boxes, bus bars and connections all colour uniformly.
 */
-.sld-volt-hv {
-  --sld-pos: var(--sld-volt-hv);
+.sld-volt-400 {
+  --sld-pos: var(--sld-volt-400);
 }
-.sld-volt-mv {
-  --sld-pos: var(--sld-volt-mv);
+.sld-volt-220 {
+  --sld-pos: var(--sld-volt-220);
+}
+.sld-volt-132 {
+  --sld-pos: var(--sld-volt-132);
+}
+.sld-volt-66 {
+  --sld-pos: var(--sld-volt-66);
 }
 .sld-volt-unknown {
   --sld-pos: var(--sld-volt-unknown);

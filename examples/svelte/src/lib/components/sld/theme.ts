@@ -22,13 +22,16 @@ import { SLD_LAYOUT, type SldLayoutConfig, type ElementFormat } from '@sld-kit/c
 
 /**
  * Maps a document's voltage (kV) to a CSS class from `app.css` used in the
- * "by-voltage" color mode. Thresholds are intentionally simple for now:
- * ≥ 400 kV reads red, 200–< 400 kV green, everything else gray.
+ * "by-voltage" color mode. Each band snaps to its nearest standard level:
+ * ≥ 300 kV → 400 (red), 200–< 300 → 220 (green), 100–< 200 → 132 (blue),
+ * 50–< 100 → 66 (magenta), everything else gray. Same palette in every example.
  */
 export function voltageToken(kv?: number): string {
   if (kv == null) return 'sld-volt-unknown';
-  if (kv >= 400) return 'sld-volt-hv';
-  if (kv >= 200) return 'sld-volt-mv';
+  if (kv >= 300) return 'sld-volt-400';
+  if (kv >= 200) return 'sld-volt-220';
+  if (kv >= 100) return 'sld-volt-132';
+  if (kv >= 50) return 'sld-volt-66';
   return 'sld-volt-unknown';
 }
 

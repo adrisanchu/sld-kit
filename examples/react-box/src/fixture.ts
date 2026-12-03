@@ -308,18 +308,25 @@ export function buildBoxComposite(): CompositeDocument {
   return composite;
 }
 
+/** Voltage bucket: each band snaps to its nearest standard level (kV). */
+function voltageBucket(kv: number | undefined): 400 | 220 | 132 | 66 | null {
+  if (kv == null) return null;
+  if (kv >= 300) return 400;
+  if (kv >= 200) return 220;
+  if (kv >= 100) return 132;
+  if (kv >= 50) return 66;
+  return null;
+}
+
 /** Voltage bucket → the `sld-volt-*` class the app CSS maps to `--sld-pos`. */
 export function voltageClass(kv: number | undefined): string {
-  if (kv != null && kv >= 400) return 'sld-volt-400';
-  if (kv != null && kv >= 220) return 'sld-volt-220';
-  if (kv != null && kv >= 100) return 'sld-volt-132';
-  return 'sld-volt-unknown';
+  const bucket = voltageBucket(kv);
+  return bucket == null ? 'sld-volt-unknown' : `sld-volt-${bucket}`;
 }
 
 /** Voltage bucket → a light fill colour (the import dialog's map preview). */
+const VOLTAGE_FILLS = { 400: '#fee2e2', 220: '#dcfce7', 132: '#dbeafe', 66: '#fae8ff' } as const;
 export function voltageFill(kv: number | undefined): string {
-  if (kv != null && kv >= 400) return '#dcfce7';
-  if (kv != null && kv >= 220) return '#fae8ff';
-  if (kv != null && kv >= 100) return '#dbeafe';
-  return '#f1f5f9';
+  const bucket = voltageBucket(kv);
+  return bucket == null ? '#f1f5f9' : VOLTAGE_FILLS[bucket];
 }
