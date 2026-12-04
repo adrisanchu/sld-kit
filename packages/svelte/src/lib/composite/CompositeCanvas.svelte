@@ -41,6 +41,11 @@
   /** Currently selected manual line (shows its draggable bend handles). */
   export let selectedLineId: string | null = null;
   /**
+   * Currently selected auto-link, by connection id (see `linkdown`): drawn
+   * solid and heavier, like a selected line. Screen only, never exported.
+   */
+  export let selectedLinkId: string | null = null;
+  /**
    * Draw a frame around the child under the pointer: the same `SelectionFrame`
    * with `data-state="hover"` (no rotation handle). Over the selected child it
    * never stacks a second frame; the selected one gets `data-hover="true"`.
@@ -242,6 +247,7 @@
   // The export draws texts at their layout size (0 = no zoom growth).
   $: pxPerUnit = exporting ? 0 : pxPerUnitOf($viewBox, lineNameScreenSize !== null || textScreenSize !== null);
   $: shownLineId = exporting ? null : selectedLineId;
+  $: shownLinkId = exporting ? null : selectedLinkId;
   /** A line's callout leaders: its rating's, then its name's, at their current sizes. */
   function leadersOf(
     label: { leader?: TextLeader } | null | undefined,
@@ -424,14 +430,17 @@
        tagging it in either diagram is enough (see `linkFormat`). -->
   {#each layout.links as link (link.connectionId)}
     {@const lf = linkFormat(link, layout.children, formatResolver)}
-    <!-- A `curved` link rounds its bends: a path, with dots on its ends only. -->
+    {@const selected = link.connectionId === shownLinkId}
+    <!-- A `curved` link rounds its bends: a path, with dots on its ends only.
+         Selected: solid primary at the selected-line width. -->
     <path
       d={connectionPath(link.points, undefined, SLD_LAYOUT.hopRadius, link.cornerRadius)}
       fill="none"
-      class="stroke-primary/70"
-      style:stroke={lf?.stroke}
-      stroke-width={lf?.strokeWidth ?? cs.linkStrokeWidth}
+      class={selected ? 'stroke-primary' : 'stroke-primary/70'}
+      style:stroke={selected ? undefined : lf?.stroke}
+      stroke-width={selected ? cs.lineSelectedStrokeWidth : (lf?.strokeWidth ?? cs.linkStrokeWidth)}
       stroke-dasharray={lf?.dashArray ?? cs.linkDashArray}
+      data-state={selected ? 'selected' : undefined}
     />
     {#each linkNodeDots(link) as p}
       <circle cx={p.x} cy={p.y} r={SLD_LAYOUT.nodeDotRadius} class="fill-primary/70" />

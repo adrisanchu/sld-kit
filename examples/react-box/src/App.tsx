@@ -8,6 +8,8 @@ import {
   CompositeSerializer,
   LayoutEngine,
   BatchCommand,
+  AddLineCommand,
+  CompositeLine,
   RemoveLineCommand,
   Serializer,
   SnapshotCommand,
@@ -88,6 +90,7 @@ import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
 import { LinePopover } from './editor/LinePopover';
+import { LinkPopover } from './editor/LinkPopover';
 import { TargetPin } from './editor/TargetPin';
 import type { AnchorFn } from './editor/Floating';
 import type { LineRatingData } from './fixture';
@@ -282,6 +285,10 @@ export default function App() {
 
   const [lineKind, setLineKind] = useState<CompositeLineKind>('line');
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  // A selected auto-link (Move): its shared connection id and where it was
+  // clicked (world), which tethers its popover. Auto-links aren't stored, so
+  // the only thing to do with one is promote it to a line.
+  const [selectedLink, setSelectedLink] = useState<{ id: string; at: Point } | null>(null);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
   const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
@@ -394,6 +401,10 @@ export default function App() {
     if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
     if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
   }, [visibleIds, layout, selectedLineId, focusedId, picker]);
+  // The selected auto-link went away (promoted, filtered out, a feeder renamed, undo…).
+  useEffect(() => {
+    if (selectedLink && !layout.links.some((l) => l.connectionId === selectedLink.id)) setSelectedLink(null);
+  }, [layout, selectedLink]);
 
   const childColorClass = useCallback((c: ChildLayout) => voltageClass(c.instance.resolved?.meta.voltageKv), []);
 
@@ -460,6 +471,7 @@ export default function App() {
     if (t !== 'operate') setFocusedId(null); // leaving operate closes the open substation
     if (t !== 'move') {
       setSelectedLineId(null);
+      setSelectedLink(null);
       setSelection(NO_SELECTION);
     }
   }, []);
@@ -643,6 +655,7 @@ export default function App() {
     ({ id, event }: { id: string; event: React.PointerEvent }) => {
       if (tool !== 'move') return;
       setSelectedLineId(null);
+      setSelectedLink(null);
       // Shift / ⌘ / Ctrl click adds or removes a box. A plain press on a box
       // that's already part of a multi-selection keeps the group (to drag it);
       // released without moving, it selects just that box.
@@ -787,8 +800,48 @@ export default function App() {
 
   const clearSelection = () => {
     setSelectedLineId(null);
+    setSelectedLink(null);
     setSelectedChildId(null);
     setLineEditAt(null);
+  };
+
+  // ── Auto-links → lines ─────────────────────────────────────────────────────
+  // Two feeders sharing a connection id are joined by a dashed auto-link that
+  // isn't stored. Promoting one adds a real line anchored at both feeders
+  // (core `CompositeLine.fromLink`), which suppresses the auto-link. Its id is
+  // the connection id unless a line already has that id.
+  const promoteLinks = (ids: readonly string[]): CompositeLine[] => {
+    const taken = new Set<string>();
+    return ids.flatMap((id) => {
+      const link = layout.links.find((l) => l.connectionId === id);
+      if (!link) return [];
+      const lineId = composite.getLine(link.connectionId) || taken.has(link.connectionId) ? newId() : link.connectionId;
+      taken.add(lineId);
+      return [CompositeLine.fromLink(link, { id: lineId })];
+    });
+  };
+  /** Promote the selected auto-link, then open the new line's editor where the link was clicked. */
+  const promoteSelectedLink = () => {
+    if (!selectedLink) return;
+    const [line] = promoteLinks([selectedLink.id]);
+    if (!line) return;
+    run(new AddLineCommand(line));
+    setSelectedLink(null);
+    setSelectedLineId(line.id);
+    setLineEditAt(selectedLink.at);
+  };
+  /** Every auto-link on the canvas becomes a line: one undoable step. */
+  const promoteAllLinks = () => {
+    const lines = promoteLinks(layout.links.map((l) => l.connectionId));
+    setSelectedLink(null);
+    if (!lines.length) return;
+    run(
+      new BatchCommand(
+        `Convert ${lines.length} auto-links`,
+        lines.map((l) => new AddLineCommand(l))
+      )
+    );
+    setNotice(`${lines.length} auto-links converted to lines · undo to go back`);
   };
 
   const editedLine = selectedLineId ? composite.getLine(selectedLineId) : undefined;
@@ -992,10 +1045,11 @@ export default function App() {
       // being drawn, the bay picker, a substation being placed, a line's editor);
       // with nothing in progress, it leaves Draw for the default Move tool.
       if (e.key === 'Escape') {
-        const inProgress = draft.length > 0 || !!picker || !!placing || !!lineEditAt;
+        const inProgress = draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink;
         setDraft([]);
         setPicker(null);
         setLineEditAt(null);
+        setSelectedLink(null);
         setPlacing(null);
         setGhostAt(null);
         blur();
@@ -1018,6 +1072,7 @@ export default function App() {
         e.preventDefault();
         const ids = layout.children.map((c) => c.instance.id);
         setSelectedLineId(null);
+        setSelectedLink(null);
         setLineEditAt(null);
         setSelection(ids.length ? { primary: ids[ids.length - 1], ids: new Set(ids) } : NO_SELECTION);
         return;
@@ -1058,6 +1113,7 @@ export default function App() {
     picker,
     placing,
     lineEditAt,
+    selectedLink,
     tool
   ]);
 
@@ -1076,6 +1132,7 @@ export default function App() {
     }
     if (tool === 'move') {
       setSelectedLineId(null);
+      setSelectedLink(null);
       setLineEditAt(null);
       setSelection(selectOnly(hit.instanceId));
     }
@@ -1110,6 +1167,7 @@ export default function App() {
     setFocusedId(null);
     setSelectedChildId(null);
     setSelectedLineId(null);
+    setSelectedLink(null);
     setLineEditAt(null);
     setDraft([]);
     setPicker(null);
@@ -1201,6 +1259,7 @@ export default function App() {
             marquee={tool === 'move' && !placing}
             onMarquee={({ ids }) => {
               setSelectedLineId(null);
+              setSelectedLink(null);
               setLineEditAt(null);
               setSelection((s) => addAll(s, ids));
             }}
@@ -1217,8 +1276,19 @@ export default function App() {
             onChildDown={handleChildDown}
             onCanvasPoint={onCanvasPoint}
             onDrawCommit={commitDraw}
+            selectedLinkId={tool === 'move' ? (selectedLink?.id ?? null) : null}
+            onLinkDown={({ connectionId }) => {
+              if (tool !== 'move') return;
+              const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
+              if (!at) return;
+              setSelectedLineId(null);
+              setLineEditAt(null);
+              setSelectedChildId(null);
+              setSelectedLink({ id: connectionId, at });
+            }}
             onLineDown={({ id }) => {
               if (tool !== 'move') return;
+              setSelectedLink(null);
               setSelectedLineId(id);
               setSelectedChildId(null);
               setLineEditAt(canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y) ?? null);
@@ -1235,6 +1305,7 @@ export default function App() {
           >
             {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
+            {tool === 'move' && selectedLink && <TargetPin at={selectedLink.at} />}
             {tool === 'move' && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
             )}
@@ -1491,6 +1562,18 @@ export default function App() {
             kinds={LINE_KINDS}
             onApply={applyLineEdit}
             onClose={() => setLineEditAt(null)}
+          />
+        )}
+        {tool === 'move' && selectedLink && (
+          <LinkPopover
+            key={selectedLink.id}
+            anchor={worldAnchor(selectedLink.at)}
+            onDetach={() => setSelectedLink(null)}
+            connectionId={selectedLink.id}
+            linkCount={layout.links.length}
+            onPromote={promoteSelectedLink}
+            onPromoteAll={promoteAllLinks}
+            onClose={() => setSelectedLink(null)}
           />
         )}
         {tidyAsk && <TidyPrompt lockedCount={lockedCount} onTidy={runTidy} onCancel={() => setTidyAsk(false)} />}

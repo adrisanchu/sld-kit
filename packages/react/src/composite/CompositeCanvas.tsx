@@ -93,6 +93,11 @@ export interface CompositeCanvasProps {
   /** Currently selected manual line (shows its draggable bend handles). */
   selectedLineId?: string | null;
   /**
+   * Currently selected auto-link, by connection id (see `onLinkDown`): drawn
+   * solid and heavier, like a selected line. Screen only, never exported.
+   */
+  selectedLinkId?: string | null;
+  /**
    * Draw a frame around the child under the pointer: the same `SelectionFrame`
    * with `data-state="hover"` (no rotation handle). Over the selected child it
    * never stacks a second frame; the selected one gets `data-hover="true"`.
@@ -284,6 +289,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     selectedIds = null,
     marquee = false,
     selectedLineId = null,
+    selectedLinkId = null,
     hoverFrame = false,
     hoveredChild,
     selectionCorners = 'dots',
@@ -706,6 +712,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       }))
     : null;
   const shownLineId = live ? selectedLineId : null;
+  const shownLinkId = live ? selectedLinkId : null;
   const fmt = formatResolver ?? undefined;
 
   return (
@@ -729,15 +736,21 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       {layout.links.map((link) => {
         const lf = linkFormat(link, layout.children, fmt);
         const pts = link.points.map((p) => `${p.x},${p.y}`).join(' ');
+        const selected = link.connectionId === shownLinkId;
         return (
-          <g key={link.connectionId}>
-            {/* A `curved` link rounds its bends: a path, with dots on its ends only. */}
+          <g key={link.connectionId} data-state={selected ? 'selected' : undefined}>
+            {/* A `curved` link rounds its bends: a path, with dots on its ends only.
+                Selected: solid primary at the selected-line width. */}
             <path
               d={connectionPath(link.points, undefined, SLD_LAYOUT.hopRadius, link.cornerRadius)}
               fill="none"
-              className="stroke-primary/70"
-              style={lf?.stroke ? { stroke: lf.stroke } : undefined}
-              strokeWidth={lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.linkStrokeWidth)}
+              className={selected ? 'stroke-primary' : 'stroke-primary/70'}
+              style={!selected && lf?.stroke ? { stroke: lf.stroke } : undefined}
+              strokeWidth={
+                selected
+                  ? cs.lineSelectedStrokeWidth
+                  : (lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.linkStrokeWidth))
+              }
               strokeDasharray={lf?.dashArray ?? cs.linkDashArray}
             />
             {linkNodeDots(link).map((p, i) => (
