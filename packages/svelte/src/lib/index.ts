@@ -50,7 +50,7 @@ export { type FlowStyle, type FlowResolver, type LineLabel, type LineLabelResolv
 // ── Utilities ─────────────────────────────────────────────────────────────
 export { createPanZoom, type PanZoom, type ViewBox, type ContentBounds } from './panzoom';
 export { createDocStore, type Subscribable } from './docStore';
-export { downloadText, slugify } from './download';
+export { downloadText, downloadBlob, slugify } from './download';
 export {
   snapshotSvg,
   CHROME_ATTR,

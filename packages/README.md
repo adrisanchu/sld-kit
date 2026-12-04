@@ -183,7 +183,7 @@ Try it: [live demo](https://adrisanchu.github.io/sld-kit/box/) (React, from
 | `style` (`SldViewStyle`)    | Numeric presentation config — stroke widths, opacities, selection halo (`selection`) and composite frame (`composite.selection`), handle radii — deep-merged over `DEFAULT_VIEW_STYLE`. |    ✅    |  ✅   |
 | `format` (`FormatResolver`) | The per-element styling seam; pass the same function to the exporter's `theme.resolveElementFormat` so screen and export agree.                                                         |    ✅    |  ✅   |
 | `labels`                    | Every English default string plus the `positionTokens` class map.                                                                                                                       |    ✅    |  ✅   |
-| `download`                  | `downloadText` + `slugify` for client-side export.                                                                                                                                      |    ✅    |  ✅   |
+| `download`                  | `downloadText`, `downloadBlob` + `slugify` for client-side export.                                                                                                                      |    ✅    |  ✅   |
 | `snapshot`                  | `snapshotSvg` (live `<svg>` → Office-safe SVG string) and `CHROME_ATTR`. A byte-identical copy in each adapter, checked by a React test, until #96.                                     |    ✅    |  ✅   |
 | `flow` types / `worldLines` | `FlowStyle` / `FlowResolver` / `LineLabel` types, and flattening a `CompositeLayout` into world-space polylines.                                                                        |    ✅    |  ✅   |
 

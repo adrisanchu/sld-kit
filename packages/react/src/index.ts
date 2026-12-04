@@ -75,7 +75,7 @@ export { writable, type ReadableStore, type WritableStore } from './store';
 export { useStore } from './useStore';
 export { useSldDocument, type Subscribable } from './useSldDocument';
 export { useCommandStack, type CommandStackLike, type UndoRedoState } from './useCommandStack';
-export { downloadText, slugify } from './download';
+export { downloadText, downloadBlob, slugify } from './download';
 export {
   snapshotSvg,
   CHROME_ATTR,
