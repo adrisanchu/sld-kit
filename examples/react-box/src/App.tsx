@@ -5,7 +5,6 @@ import {
   CompositeDocument,
   CompositeLayoutEngine,
   DiagramInstance,
-  CompositeSerializer,
   LayoutEngine,
   BatchCommand,
   AddLineCommand,
@@ -38,6 +37,8 @@ import {
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
+  bundleComposite,
+  zipFiles,
   type BoxSection,
   type ChildLayout,
   type Command,
@@ -58,6 +59,7 @@ import {
   ChildDiagramView,
   CompositeCanvas,
   LocateBeacon,
+  downloadBlob,
   downloadText,
   resolveViewStyle,
   slugify,
@@ -1006,8 +1008,9 @@ export default function App() {
   /** Drop the ghost: ONE undoable step adds the substation where it stands. */
   const place = () => {
     if (!placing || !ghostPos) return;
-    // A fresh library id: this substation exists only in this composition.
-    const inst = new DiagramInstance(newId(), newId(), ghostPos.x, ghostPos.y, 0);
+    // The library id is the drawing's own id (fresh: it exists only in this
+    // composition), so an export writes it under the id the composite uses.
+    const inst = new DiagramInstance(newId(), placing.meta.id, ghostPos.x, ghostPos.y, 0);
     inst.resolved = placing;
     inst.resolveAttempted = true;
     run(new AddChildCommand(inst));
@@ -1182,12 +1185,22 @@ export default function App() {
     canvasRef.current?.flyToFit({ durationMs: 450 });
   }, [fitPending, layout]);
 
-  const exportJson = () =>
-    downloadText(
-      `${slugify(composite.meta.name)}.json`,
-      JSON.stringify(CompositeSerializer.toJSON(composite), null, 2),
-      'application/json'
+  /**
+   * The whole composite as one .zip: the composite plus every substation's
+   * drawing (core `bundleComposite`), so Import (the .zip, or the unzipped
+   * folder) brings back the same grid.
+   */
+  const exportBundle = async () => {
+    const bundle = bundleComposite(composite);
+    const bytes = await zipFiles(bundle.files);
+    downloadBlob(`${bundle.folder}.zip`, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }));
+    const missing = bundle.unresolved.length;
+    setNotice(
+      missing
+        ? `Exported · ${missing} unresolved substation${missing === 1 ? '' : 's'} not included`
+        : `Exported ${bundle.files.length - 1} substations and the grid`
     );
+  };
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
@@ -1493,8 +1506,13 @@ export default function App() {
           <button type="button" onClick={exportSvg} className="rounded px-2 py-1 text-xs hover:bg-accent">
             SVG
           </button>
-          <button type="button" onClick={exportJson} className="rounded px-2 py-1 text-xs hover:bg-accent">
-            JSON
+          <button
+            type="button"
+            onClick={exportBundle}
+            title="Download the grid and every substation's drawing as a .zip (Import reads it back)"
+            className="rounded px-2 py-1 text-xs hover:bg-accent"
+          >
+            Export
           </button>
         </div>
 
