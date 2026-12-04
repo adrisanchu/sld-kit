@@ -60,6 +60,8 @@ export {
   type PlannedDocument,
   type SaveOutcome
 } from './batchImport';
+export { zipFiles, unzipFiles, type ZipEntry, type ZipOptions } from './zip';
+export { bundleComposite, type CompositeBundle } from './bundle';
 
 export { type Point, type Rect, rectCenter, rectContains, arrowheadPath } from './layout/geometry';
 export { connectionPath } from './layout/paths';
