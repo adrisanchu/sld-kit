@@ -116,7 +116,8 @@
 }
 
 /*
-  Position-type tokens for the substation editor's "by type" colour mode
+  Position-type tokens for the "by type" colour mode (substation editor, and
+  the canvas's drawings when the toolbar's colour toggle is off)
   (complete colours, as @sld-kit/react expects — same palette as examples/react).
 */
 :root {
@@ -127,6 +128,8 @@
   --sld-pos-reserve: hsl(215 20% 65%);
   --sld-pos-storage: hsl(173 80% 40%);
   --sld-pos-demand: hsl(0 84% 60%);
+  --sld-pos-reactor: hsl(330 81% 60%);
+  --sld-pos-machine: hsl(25 95% 53%);
   --sld-pos-coupler: hsl(25 5% 45%);
 }
 
@@ -138,6 +141,8 @@
   --sld-pos-reserve: hsl(215 16% 57%);
   --sld-pos-storage: hsl(173 66% 55%);
   --sld-pos-demand: hsl(0 90% 68%);
+  --sld-pos-reactor: hsl(329 86% 70%);
+  --sld-pos-machine: hsl(27 96% 61%);
   --sld-pos-coupler: hsl(24 6% 64%);
 }
 
@@ -161,6 +166,12 @@
 }
 .sld-pos-demand {
   --sld-pos: var(--sld-pos-demand);
+}
+.sld-pos-reactor {
+  --sld-pos: var(--sld-pos-reactor);
+}
+.sld-pos-machine {
+  --sld-pos: var(--sld-pos-machine);
 }
 .sld-pos-coupler {
   --sld-pos: var(--sld-pos-coupler);

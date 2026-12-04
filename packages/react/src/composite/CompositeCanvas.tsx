@@ -157,6 +157,13 @@ export interface CompositeCanvasProps {
    * `childColorClass`.
    */
   childConnectionColorClass?: (child: ChildLayout) => string | null;
+  /**
+   * Per-child override for the *positions* of a drawn child (detail view, an
+   * expanded box) only, so e.g. boxes stay voltage-coded while positions show
+   * their type: `null` falls back to `tokens[pos.type]`. `undefined` keeps
+   * positions on `childColorClass`. Box fills are never affected.
+   */
+  childPositionColorClass?: (child: ChildLayout) => string | null;
   /** Per-line color class override (e.g. a voltage bucket, when both ends match). */
   lineColorClass?: (line: CompositeLineLayout) => string | null;
   /** Per-element overlay returning an `ElementFormat`, forwarded to every child. */
@@ -165,6 +172,7 @@ export interface CompositeCanvasProps {
   style?: SldViewStyle;
   showPositionLabels?: boolean;
   showBusBarLabels?: boolean;
+  /** Feeder labels in drawings, and the labels of box view's hanging ties (loads, generators…). */
   showConnectionLabels?: boolean;
   /** The always-on child diagram name (issue #17); on by default. */
   showChildNames?: boolean;
@@ -305,6 +313,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     tokens = DEFAULT_POSITION_TOKENS,
     childColorClass = () => null,
     childConnectionColorClass,
+    childPositionColorClass,
     lineColorClass = () => null,
     formatResolver = null,
     style = DEFAULT_VIEW_STYLE,
@@ -846,6 +855,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           tokens={tokens}
           colorClass={childColorClass(child)}
           connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
+          positionColorClass={childPositionColorClass ? childPositionColorClass(child) : undefined}
           formatResolver={formatResolver}
           style={style}
           showPositionLabels={showPositionLabels}
@@ -949,9 +959,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         ) : null;
       })}
 
-      {/* Hanging-tie labels above the children (as in the export). */}
+      {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
       {layout.hangers.map((h, i) => {
-        const label = hangerLabels[i];
+        const label = showConnectionLabels ? hangerLabels[i] : null;
         return label ? (
           <text
             key={`hang-label:${h.instanceId}:${h.connectionId}`}

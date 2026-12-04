@@ -37,6 +37,7 @@ import {
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
+  tallyPositions,
   bundleComposite,
   zipFiles,
   type BoxSection,
@@ -56,6 +57,7 @@ import {
   type FilterSelection
 } from '@sld-kit/core';
 import {
+  AssetLegend,
   ChildDiagramView,
   CompositeCanvas,
   LocateBeacon,
@@ -66,7 +68,9 @@ import {
   useCommandStack,
   useSldDocument,
   type ChildDecorView,
-  type CompositeCanvasHandle
+  type ColorMode,
+  type CompositeCanvasHandle,
+  type LabelMode
 } from '@sld-kit/react';
 import {
   ArrowLeft,
@@ -81,12 +85,15 @@ import {
   Plus,
   Pointer,
   Redo2,
+  Sigma,
   Spline,
   SquarePen,
+  Tag,
   Trash2,
   Undo2,
   WandSparkles,
-  Waypoints
+  Waypoints,
+  Zap
 } from 'lucide-react';
 import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
@@ -191,6 +198,15 @@ const snap = (v: number) => Math.round(v / PLACE_SNAP) * PLACE_SNAP;
 const TEXT_SCREEN_SIZE = { minPx: 11 };
 
 const NO_IDS: readonly string[] = [];
+
+/** Colour by position type: drawn positions take their type token (boxes and bars stay voltage-coded). */
+const BY_TYPE = () => null;
+const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
+const LABEL_MODE_TITLE: Record<LabelMode, string> = {
+  all: 'Labels: all (click to hide position names)',
+  topology: 'Labels: bars and feeders only (click to hide all)',
+  none: 'Labels: hidden (click to show all)'
+};
 
 /**
  * Box view: the clearance a dropped box keeps from the others (#74). Two router
@@ -346,6 +362,11 @@ export default function App() {
   // would read it as a line point).
   const swallowClick = useRef(false);
   const [dark, setDark] = useState(false);
+  // View settings, not saved in the document (like the Svelte editor's): what
+  // positions are coloured by, which labels show, and the position tally.
+  const [colorMode, setColorMode] = useState<ColorMode>('by-voltage');
+  const [labelMode, setLabelMode] = useState<LabelMode>('all');
+  const [legendOpen, setLegendOpen] = useState(false);
   // The bulk-import dialog; `fitPending` frames the canvas once an import lands.
   const [importing, setImporting] = useState(false);
   const [fitPending, setFitPending] = useState(false);
@@ -409,6 +430,16 @@ export default function App() {
   }, [layout, selectedLink]);
 
   const childColorClass = useCallback((c: ChildLayout) => voltageClass(c.instance.resolved?.meta.voltageKv), []);
+
+  // Positions by type across the substations on the canvas (what the filter
+  // shows), boxed or drawn: core `tallyPositions` over their drawings.
+  const tally = useMemo(
+    () =>
+      legendOpen
+        ? tallyPositions(layout.children.flatMap((c) => (c.instance.resolved ? [c.instance.resolved] : [])))
+        : null,
+    [legendOpen, layout]
+  );
 
   // De-energised feeder connections (their bay is open, or cut off from every
   // bar), by object identity — element ids can repeat across children.
@@ -1283,6 +1314,10 @@ export default function App() {
             style={VIEW_STYLE}
             selectedLineId={selectedLineId}
             childColorClass={childColorClass}
+            childPositionColorClass={colorMode === 'by-type' ? BY_TYPE : undefined}
+            showPositionLabels={labelMode === 'all'}
+            showBusBarLabels={labelMode !== 'none'}
+            showConnectionLabels={labelMode !== 'none'}
             lineColorClass={lineColorClass}
             formatResolver={formatResolver}
             childDecor={childDecor}
@@ -1422,6 +1457,24 @@ export default function App() {
             {boxMode ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
           </ToolButton>
           <ToolButton
+            title={
+              colorMode === 'by-voltage'
+                ? 'Colour: by voltage (click to colour positions by type)'
+                : 'Colour: positions by type (click for voltage)'
+            }
+            active={colorMode === 'by-voltage'}
+            onClick={() => setColorMode((m) => (m === 'by-voltage' ? 'by-type' : 'by-voltage'))}
+          >
+            <Zap className="h-4 w-4" />
+          </ToolButton>
+          <ToolButton title={LABEL_MODE_TITLE[labelMode]} onClick={() => setLabelMode((m) => NEXT_LABEL_MODE[m])}>
+            {/* Same marks as the adapters' toolbars: a dot = topology, a slash = none. */}
+            <Tag className="h-4 w-4">
+              {labelMode === 'topology' && <circle cx="18.5" cy="18.5" r="4.5" fill="currentColor" stroke="none" />}
+              {labelMode === 'none' && <path d="m2 22 20 -20" strokeWidth="2.5" />}
+            </Tag>
+          </ToolButton>
+          <ToolButton
             title={autoFacing ? 'Auto-facing: on (feeders face their peer)' : 'Auto-facing: off (strict/authored)'}
             active={autoFacing}
             onClick={toggleAutoFacing}
@@ -1477,6 +1530,13 @@ export default function App() {
           </ToolButton>
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
             <Maximize className="h-4 w-4" />
+          </ToolButton>
+          <ToolButton
+            title="Positions by type (what's on the canvas)"
+            active={legendOpen}
+            onClick={() => setLegendOpen((o) => !o)}
+          >
+            <Sigma className="h-4 w-4" />
           </ToolButton>
           <SearchPopover
             layout={fullLayout}
@@ -1611,6 +1671,12 @@ export default function App() {
             onSave={onEditorSave}
             onCancel={() => setEditor(null)}
           />
+        )}
+        {tally && (
+          // Top-right: the filter pill owns the top-left corner.
+          <div className="absolute right-4 top-4 z-10 flex max-h-[calc(100%-7rem)] max-w-[calc(100%-2rem)]">
+            <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
+          </div>
         )}
         {tool === 'operate' && (
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">

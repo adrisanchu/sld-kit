@@ -36,6 +36,12 @@ export interface ChildDiagramViewProps {
    * another layer (e.g. a flow overlay). `undefined` = fall back to `colorClass`.
    */
   connectionColorClass?: string | null | undefined;
+  /**
+   * Overrides `colorClass` for positions only (`null` = the per-type `tokens`),
+   * e.g. voltage-coded boxes and bars with positions coloured by type.
+   * `undefined` = fall back to `colorClass`.
+   */
+  positionColorClass?: string | null | undefined;
   /** Per-element overlay (stroke width + fill opacity), forwarded to each view. */
   formatResolver?: FormatResolver | null;
   /** Numeric presentation config, forwarded to each element view. */
@@ -96,6 +102,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   tokens = DEFAULT_POSITION_TOKENS,
   colorClass = null,
   connectionColorClass = undefined,
+  positionColorClass = undefined,
   formatResolver = null,
   style = DEFAULT_VIEW_STYLE,
   showPositionLabels = true,
@@ -142,6 +149,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   };
   // Connections fall back to the child's colorClass unless explicitly overridden.
   const connColor = connectionColorClass === undefined ? colorClass : connectionColorClass;
+  const posColor = positionColorClass === undefined ? colorClass : positionColorClass;
 
   // Join each element list against the layout geometry, narrowing by `geo.kind`
   // (same pattern as SldCanvas). A child's document is immutable once resolved,
@@ -329,7 +337,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               interactive={explore && focused}
               labelAngleDeg={labelAngleDeg}
               tokens={tokens}
-              colorClass={colorClass}
+              colorClass={posColor}
               formatResolver={formatResolver}
               style={style}
               showLabel={showPositionLabels}
