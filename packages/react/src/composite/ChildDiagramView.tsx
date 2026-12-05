@@ -228,7 +228,9 @@ export const ChildDiagramView = memo(function ChildDiagramView({
           onAnimationEnd={() => setMorph(null)}
         />
       )}
-      <g key={morph ? `content:${morph.key}` : 'content'} className={morph ? 'sld-morph-in' : undefined} data-sld-anim>
+      {/* Keyed by what it shows, so a box ↔ detail flip mounts it once; the
+          morph only adds (then drops) the fade-in class, without a remount. */}
+      <g key={`content:${display}`} className={morph ? 'sld-morph-in' : undefined} data-sld-anim>
       {boxDisplay ? (
         // Grid-level box(es): a saturated, colour-filled rounded rect with the
         // name and bus id centred in the voltage colour — big and bold so the

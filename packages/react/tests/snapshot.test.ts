@@ -107,6 +107,18 @@ describe('snapshotSvg', () => {
     expect(svg.match(/<g/g)).toHaveLength(1);
   });
 
+  it('leaves a canvas pan group out: its children are the top-level nodes', () => {
+    const svg = snapshotSvg(
+      mount(
+        `<g data-sld-view transform="translate(-40 10)"><rect width="10" height="10" style="fill: #000" /><g data-sld-chrome><rect width="5" height="5" style="fill: #f00" /></g></g>`
+      ),
+      BOUNDS
+    );
+    expect(svg).toContain('<rect width="10" height="10" fill="#000000"/>');
+    expect(svg).not.toContain('translate(-40');
+    expect(svg).not.toContain('#ff0000');
+  });
+
   it('writes text with its font, anchor and escaped content', () => {
     const svg = snapshotSvg(
       mount(

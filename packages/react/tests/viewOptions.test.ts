@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { createElement } from 'react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   element,
   external
 } from '@sld-kit/core';
-import { CompositeCanvas } from '../src/composite/CompositeCanvas';
+import { CompositeCanvas, type CompositeCanvasHandle } from '../src/composite/CompositeCanvas';
 
 // React's act() environment flag, so state updates flush without warnings.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,5 +64,40 @@ describe('CompositeCanvas view options', () => {
     expect(render(true, {}).textContent).toContain('LOAD');
     host?.remove();
     expect(render(true, { showConnectionLabels: false }).textContent).not.toContain('LOAD');
+  });
+});
+
+describe('CompositeCanvas pan / zoom', () => {
+  let host: HTMLDivElement | null = null;
+  afterEach(() => {
+    host?.remove();
+    host = null;
+    vi.restoreAllMocks();
+  });
+
+  it('a pan only translates the content group; a zoom writes the viewBox', () => {
+    const box = { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON() {} };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box as DOMRect);
+    const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: true });
+    doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'S', x: 0, y: 0 }));
+    doc.resolveChildren(new MapResolver(new Map([['S', Serializer.toJSON(substation())]])));
+    const layout = new CompositeLayoutEngine().layout(doc);
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const handle = createRef<CompositeCanvasHandle>();
+    act(() => createRoot(host!).render(createElement(CompositeCanvas, { ref: handle, layout, boxMode: true })));
+    const svg = host.querySelector('svg')!;
+    const view = svg.querySelector('[data-sld-view]')!;
+    const before = svg.getAttribute('viewBox');
+
+    act(() => {
+      svg.dispatchEvent(new WheelEvent('wheel', { deltaX: 100, deltaY: 0, bubbles: true, cancelable: true }));
+    });
+    expect(svg.getAttribute('viewBox')).toBe(before);
+    expect(view.getAttribute('transform')).toMatch(/^translate\(-\d/);
+
+    act(() => handle.current!.zoomOut());
+    expect(svg.getAttribute('viewBox')).not.toBe(before);
+    expect(view.hasAttribute('transform')).toBe(false);
   });
 });

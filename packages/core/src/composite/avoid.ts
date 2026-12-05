@@ -170,6 +170,9 @@ class Heap {
   }
 }
 
+/** One heap for every search (they never overlap): its arrays keep the size the largest search needed. */
+const sharedHeap = new Heap();
+
 /** Per-state search arrays; a state's `dist` / `prev` count only where `stamp` equals `gen`. */
 interface SearchBuffers {
   dist: Float64Array;
@@ -349,7 +352,8 @@ function gridSearch(
           : vBlocked[idx(i, j - 1)];
   const { dist, prev, stamp, gen } = searchBuffers(nx * ny * 4);
   const distOf = (s: number) => (stamp[s] === gen ? dist[s] : Infinity);
-  const heap = new Heap();
+  const heap = sharedHeap;
+  heap.size = 0;
   let seq = 0;
   // A*: the heap is ordered by cost + the Manhattan distance left, a lower
   // bound on what any route still has to travel (bends only add to it), so
