@@ -184,6 +184,15 @@ anchored to that feeder attaches: in box mode a perimeter point on the feeder's
 effective side (`pin ?? auto-facing ?? authored`), in detail mode the SLD arrow
 tip, so snap rings never drift from the lines they create.
 
+**Promoting an auto-link.** Two feeders that share a connection id are joined by
+an auto-link that isn't stored anywhere, so it can't carry a kind, ratings or a
+name. An editor selects one from `onLinkDown` / `linkdown` (both canvases draw
+it solid and heavier with `selectedLinkId`) and promotes it with
+`CompositeLine.fromLink(link, { id })` + `AddLineCommand`: one undo step, after
+which it is a line like any other. Use the connection id as the line id unless
+a line already has it. react-box offers _Make it a line_, plus _Convert all N
+auto-links_ as one `BatchCommand` for large imports.
+
 ## Line names
 
 A tie-line is an entity in its own right: the connection id two children share
@@ -634,3 +643,27 @@ can't interpret. An app should surface that message rather than a generic
 "not found"; the Svelte example offers to rebuild a seeded demo.
 Dangling `libraryId`s (and dangling line anchors) are legal — they render as
 placeholders / are dropped rather than failing the parse.
+
+### A composite with its diagrams (.zip)
+
+A composite file only refers to its diagrams by `libraryId`, so on its own it
+round-trips only where those diagrams are kept (e.g. the Svelte example's
+library). To move a whole grid, `bundleComposite(doc)` writes the composite plus
+every resolved child's diagram, and `zipFiles` packs them into one archive:
+
+```
+<name>/<name>.composite.json
+<name>/diagrams/<diagram name>.json   (one per distinct libraryId)
+```
+
+Each diagram file's `meta.id` is the `libraryId` the composite uses, which is
+how a batch import (`ImportPlan`) relinks the children; file names don't
+matter. `unzipFiles` reads the archive back into `{ path, text }` files for the
+same import. Placement, locks, port pins, lines (kind, vertices, ratings,
+names), every drawing (switch states included) and its `meta` (location,
+`data` tags) come back; ids are fresh, as with any import. Auto-routed bends
+are recomputed from scratch, so after a session of drags a few may differ from
+what was on screen (Tidy gives the same result). Unresolved children are listed
+in `bundle.unresolved` and not written. The zip is dependency-free:
+`CompressionStream('deflate-raw')` where available (every current browser,
+Node ≥ 20), stored otherwise; checksums are verified on read.

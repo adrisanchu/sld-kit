@@ -96,6 +96,12 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
   - **Editing** an existing box reuses the dialog; Save is one composite step —
     a `SnapshotCommand` on the child plus the removal of lines on deleted
     feeders (the footer warns first).
+  - **Rows and columns** in the substation editor (Select tool): click a row
+    handle or a column band, and a `LaneActionChip` says what's in it. Delete
+    (the chip, the toolbar, or Delete / Backspace) removes an empty lane as one
+    undoable `RemoveLaneCommand`; a bus-bar row, an occupied lane or the last
+    one stays, and the chip says why (core `laneRemovalBlocker`). The chip
+    follows pan / zoom through the canvas's `onViewBoxChange`.
   - **Double-click an element** in the substation editor (Select tool) to open
     `ElementEditDialog`: a bay's id, name and type; a bar's id, name and bus id;
     a feeder's asset, direction, connection point and lane. Edits are undoable
@@ -105,6 +111,12 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
   - **Line popover** (`LinePopover`) edits kind (`UpdateLineKindCommand`) and
     ratings in `data` (`SetLineDataCommand`) as one step; labels re-place
     through the same `ratingLabels` resolver.
+  - **Auto-links → lines** (Move) — two feeders sharing a connection id are
+    joined by a dashed auto-link. Click it (the canvas highlights it through
+    `selectedLinkId`) and **Make it a line** adds a real line anchored at both
+    feeders (`CompositeLine.fromLink` + `AddLineCommand`), then opens the line
+    popover for its kind, ratings and name. **Convert all N auto-links** does
+    every one on the canvas as one undo step.
 - **Target-lock affordances** — hover and selection are the adapter's own
   chrome, styled in [`src/app.css`](src/app.css) with CSS only: `CompositeCanvas`
   `hoverFrame` + `selectionCorners="brackets"` (one frame per box, `data-state`
@@ -112,10 +124,23 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
   the dialog's `SldCanvas` `hoverHalo` + `haloCorners` (bays lock on, bars glow).
   The only app-side piece is `TargetPin`, which tethers a popover to its canvas
   point.
+- **View toggles** — next to box / detail: **colour** (by voltage, or a
+  drawing's positions by type through `childPositionColorClass`; boxes, bars
+  and lines stay voltage-coded) and **labels** (all → bars and feeders → none,
+  including the load / generator labels hanging off boxes). After Fit, **Σ**
+  opens the adapter's `AssetLegend` over core `tallyPositions`: positions by
+  type across what the filter shows. View state only (not saved, not undoable);
+  the SVG export follows it.
 - **Office-safe export** — `CompositeSvgExporter` with `boxMode`, `boxFill` and
   `boxSubLabel` produces a PowerPoint-pasteable SVG.
+- **Export / re-import** — **Export** downloads the grid as one `.zip`: the
+  composite plus every substation's drawing (core `bundleComposite` +
+  `zipFiles`). **Import** reads that `.zip` (or the unzipped folder) back
+  through the same `ImportPlan` and opens it: placement, locks, lines, drawings,
+  switch states and tags come back; auto-routed bends are recomputed.
 - **Bulk import** — **Import** (toolbar) opens `ImportDialog`: choose files, a
-  folder, drop `.json` files, or **Try a sample batch**. Core's `ImportPlan`
+  folder, a `.zip` (opened in place, `unzipFiles`), drop files, or **Try a
+  sample batch**. Core's `ImportPlan`
   checks every file and the dialog reports each one. Diagrams are appended as
   one undo step, to the right of what's there:
   - **Geographic** placement from each diagram's `meta.location`
