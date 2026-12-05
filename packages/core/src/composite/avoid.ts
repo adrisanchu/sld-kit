@@ -95,48 +95,111 @@ function candidateCoords(base: number[]): number[] {
   return out;
 }
 
-/** Minimal binary heap ordered by `(cost, seq)` — `seq` makes ties deterministic. */
+/**
+ * Minimal binary heap of search states ordered by `(cost, seq)` (`seq` makes
+ * ties deterministic), kept in typed arrays: a large search pushes millions of
+ * entries, and one object per entry made it mostly garbage collection.
+ */
 class Heap {
-  private items: { cost: number; seq: number; state: number }[] = [];
-  get size(): number {
-    return this.items.length;
-  }
+  private costs = new Float64Array(256);
+  private seqs = new Float64Array(256);
+  private states = new Int32Array(256);
+  size = 0;
+  /** The cost of the entry the last {@link pop} returned. */
+  poppedCost = 0;
+
   push(cost: number, seq: number, state: number): void {
-    const items = this.items;
-    items.push({ cost, seq, state });
-    let i = items.length - 1;
+    if (this.size === this.costs.length) this.grow();
+    const { costs, seqs, states } = this;
+    // Sift the hole up from the end, then drop the entry in.
+    let i = this.size++;
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (!this.less(i, parent)) break;
-      [items[i], items[parent]] = [items[parent], items[i]];
+      if (costs[parent] < cost || (costs[parent] === cost && seqs[parent] < seq)) break;
+      costs[i] = costs[parent];
+      seqs[i] = seqs[parent];
+      states[i] = states[parent];
       i = parent;
     }
+    costs[i] = cost;
+    seqs[i] = seq;
+    states[i] = state;
   }
-  pop(): { cost: number; seq: number; state: number } {
-    const items = this.items;
-    const top = items[0];
-    const last = items.pop();
-    if (last && items.length > 0) {
-      items[0] = last;
+
+  /** Remove the first entry; returns its state (its cost is in {@link poppedCost}). */
+  pop(): number {
+    const { costs, seqs, states } = this;
+    const top = states[0];
+    this.poppedCost = costs[0];
+    const n = --this.size;
+    if (n > 0) {
+      // Sift the last entry down from the root.
+      const cost = costs[n];
+      const seq = seqs[n];
+      const state = states[n];
       let i = 0;
       for (;;) {
         const l = 2 * i + 1;
+        if (l >= n) break;
         const r = l + 1;
-        let m = i;
-        if (l < items.length && this.less(l, m)) m = l;
-        if (r < items.length && this.less(r, m)) m = r;
-        if (m === i) break;
-        [items[i], items[m]] = [items[m], items[i]];
+        const m = r < n && (costs[r] < costs[l] || (costs[r] === costs[l] && seqs[r] < seqs[l])) ? r : l;
+        if (cost < costs[m] || (cost === costs[m] && seq < seqs[m])) break;
+        costs[i] = costs[m];
+        seqs[i] = seqs[m];
+        states[i] = states[m];
         i = m;
       }
+      costs[i] = cost;
+      seqs[i] = seq;
+      states[i] = state;
     }
     return top;
   }
-  private less(a: number, b: number): boolean {
-    const x = this.items[a];
-    const y = this.items[b];
-    return x.cost < y.cost || (x.cost === y.cost && x.seq < y.seq);
+
+  private grow(): void {
+    const n = this.costs.length * 2;
+    const costs = new Float64Array(n);
+    const seqs = new Float64Array(n);
+    const states = new Int32Array(n);
+    costs.set(this.costs);
+    seqs.set(this.seqs);
+    states.set(this.states);
+    this.costs = costs;
+    this.seqs = seqs;
+    this.states = states;
   }
+}
+
+/** Per-state search arrays; a state's `dist` / `prev` count only where `stamp` equals `gen`. */
+interface SearchBuffers {
+  dist: Float64Array;
+  prev: Int32Array;
+  stamp: Uint32Array;
+  gen: number;
+}
+
+/**
+ * Searches up to this many states reuse one set of buffers (about 16 MB), so
+ * routing a large composite doesn't allocate and fill fresh arrays for every
+ * line. A larger search gets its own, released when it ends.
+ */
+const POOL_MAX_STATES = 1 << 20;
+let pool: SearchBuffers | null = null;
+
+function searchBuffers(states: number): SearchBuffers {
+  if (states > POOL_MAX_STATES) {
+    return { dist: new Float64Array(states), prev: new Int32Array(states), stamp: new Uint32Array(states), gen: 1 };
+  }
+  if (!pool || pool.dist.length < states) {
+    const size = Math.min(POOL_MAX_STATES, Math.max(states, 2 * (pool?.dist.length ?? 4096)));
+    pool = { dist: new Float64Array(size), prev: new Int32Array(size), stamp: new Uint32Array(size), gen: 0 };
+  }
+  // A new generation invalidates every state at once (no fill per search).
+  if (++pool.gen === 0xffffffff) {
+    pool.stamp.fill(0);
+    pool.gen = 1;
+  }
+  return pool;
 }
 
 /**
@@ -284,9 +347,8 @@ function gridSearch(
         : h === 1
           ? vBlocked[idx(i, j)]
           : vBlocked[idx(i, j - 1)];
-  const nStates = nx * ny * 4;
-  const dist = new Float64Array(nStates).fill(Infinity);
-  const prev = new Int32Array(nStates).fill(-1);
+  const { dist, prev, stamp, gen } = searchBuffers(nx * ny * 4);
+  const distOf = (s: number) => (stamp[s] === gen ? dist[s] : Infinity);
   const heap = new Heap();
   let seq = 0;
   // A*: the heap is ordered by cost + the Manhattan distance left, a lower
@@ -294,13 +356,16 @@ function gridSearch(
   // the first routes reaching the end are still the cheapest.
   const toEnd = (i: number, j: number) => Math.abs(xs[i] - end.x) + Math.abs(ys[j] - end.y);
   const startState = startNode * 4 + startHeading;
+  stamp[startState] = gen;
   dist[startState] = 0;
+  prev[startState] = -1;
   heap.push(toEnd(si, sj), seq++, startState);
 
   let best = -1;
   let bestCost = Infinity;
   while (heap.size > 0) {
-    const { cost: f, state } = heap.pop();
+    const state = heap.pop();
+    const f = heap.poppedCost;
     if (f >= bestCost) break; // nothing left in the heap can beat the best route
     const node = state >> 2;
     const cost = dist[state];
@@ -326,7 +391,8 @@ function gridSearch(
       if (blocked[nn] || edgeBlocked(i, j, nh)) continue;
       const nc = cost + Math.abs(xs[ni] - xs[i]) + Math.abs(ys[nj] - ys[j]) + (nh === h ? 0 : bendPenalty);
       const ns = nn * 4 + nh;
-      if (nc < dist[ns]) {
+      if (nc < distOf(ns)) {
+        stamp[ns] = gen;
         dist[ns] = nc;
         prev[ns] = state;
         heap.push(nc + toEnd(ni, nj), seq++, ns);

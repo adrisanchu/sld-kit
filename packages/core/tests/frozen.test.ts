@@ -201,6 +201,38 @@ describe('structural sharing: unchanged children keep their layout object', () =
   });
 });
 
+describe('structural sharing: unchanged lines keep their layout object', () => {
+  const lineObj = (layout: CompositeLayout, id: string) => layout.lines.find((l) => l.line.id === id)!;
+
+  it.each([true, false])('box view %s: moving D re-routes only its own line', (boxMode) => {
+    const doc = blockedDoc(boxMode);
+    const engine = frozenEngine();
+    const first = engine.layout(doc);
+    doc.setChildTransform('d', 900, 600, 0);
+    const next = engine.layout(doc);
+    expect(lineObj(next, 'ab')).toBe(lineObj(first, 'ab'));
+    expect(lineObj(next, 'cd')).not.toBe(lineObj(first, 'cd'));
+  });
+
+  it('nothing changed: every line is the same object', () => {
+    const doc = blockedDoc();
+    const engine = new CompositeLayoutEngine();
+    const first = engine.layout(doc);
+    expect(engine.layout(doc).lines.every((l, i) => l === first.lines[i])).toBe(true);
+  });
+
+  it('an edit to the line itself gives it a new layout (views re-render it)', () => {
+    const doc = blockedDoc();
+    const engine = frozenEngine();
+    const before = lineObj(engine.layout(doc), 'ab');
+    doc.setLineKind('ab', 'cable');
+    const kind = lineObj(engine.layout(doc), 'ab');
+    expect(kind).not.toBe(before);
+    doc.setLineData('ab', { rating: 1 });
+    expect(lineObj(engine.layout(doc), 'ab')).not.toBe(kind);
+  });
+});
+
 describe('tidyCommand', () => {
   /** Box view, C dropped on top of B. */
   const piled = () => {

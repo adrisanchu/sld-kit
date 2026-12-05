@@ -40,4 +40,11 @@ describe('orthogonalPath at scale', () => {
     // It goes through the gap.
     expect(path!.some((p) => p.y >= 2800 && p.y <= 3200)).toBe(true);
   });
+
+  it('gives the same route whatever was searched before (the search buffers are reused)', () => {
+    const blocker: Rect = { x: 450, y: -100, width: 100, height: 200 };
+    const first = route([blocker]);
+    route([...farAway, { x: 480, y: -4000, width: 40, height: 9000 }]); // a big search in between
+    expect(route([blocker])).toEqual(first);
+  });
 });

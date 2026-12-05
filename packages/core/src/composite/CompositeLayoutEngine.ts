@@ -196,6 +196,38 @@ function childKey(c: ChildLayout): string {
   ]);
 }
 
+/** Everything a `CompositeLineLayout` shows, besides its `CompositeLine` (compared by identity). */
+function lineKey(ln: CompositeLineLayout): string {
+  const { line, ...drawn } = ln;
+  // The line mutates in place (commands): its own fields go in by value.
+  return JSON.stringify([drawn, line.kind, line.routing, line.name, line.namePlacement, line.data]);
+}
+
+type Shared<T> = Map<string, { key: string; item: T }>;
+
+/** Last pass's layouts of one composite, by id (see `CompositeLayoutEngine.share`). */
+interface SharedLayouts {
+  children: Shared<ChildLayout>;
+  lines: Shared<CompositeLineLayout>;
+  links: Shared<CompositeLink>;
+  hangers: Shared<HangingTieLayout>;
+}
+
+/** Last pass's object for `id` when it came out the same (`key`, plus `same`), else `item`; recorded in `next`. */
+function keep<T>(
+  previous: Shared<T> | undefined,
+  next: Shared<T>,
+  id: string,
+  key: string,
+  item: T,
+  same: (old: T) => boolean
+): T {
+  const hit = previous?.get(id);
+  const kept = hit && hit.key === key && same(hit.item) ? hit.item : item;
+  next.set(id, { key, item: kept });
+  return kept;
+}
+
 /** Where `makeChildLayout` puts a child's frame relative to its instance position. */
 interface ChildPlacement {
   /** Centre the frame on a box of this size at the instance position (instead of at its top-left). */
@@ -334,10 +366,22 @@ export interface CompositeLink {
 type Ref = { instanceId: string; connectionId: string };
 
 /** Resolve child `Connection`s (with their owning document) from `(instanceId, connectionId)` references. */
+/** Each children list's children by instance id, built once per list (views format every line every render). */
+const childrenById = new WeakMap<readonly ChildLayout[], Map<string, ChildLayout>>();
+
+function childById(children: readonly ChildLayout[], instanceId: string): ChildLayout | undefined {
+  let byId = childrenById.get(children);
+  if (!byId) {
+    byId = new Map(children.map((c) => [c.instance.id, c]));
+    childrenById.set(children, byId);
+  }
+  return byId.get(instanceId);
+}
+
 function connectionRefs(refs: Ref[], children: ChildLayout[]): { conn: Connection; doc: SldDocument }[] {
   const out: { conn: Connection; doc: SldDocument }[] = [];
   for (const { instanceId, connectionId } of refs) {
-    const doc = children.find((c) => c.instance.id === instanceId)?.instance.resolved;
+    const doc = childById(children, instanceId)?.instance.resolved;
     // A link / anchor id is an external id: a feeder's own id or a three-winding branch id.
     const el = doc ? connectionForExternalId(doc, connectionId) : undefined;
     if (doc && el) out.push({ conn: el, doc });
@@ -1220,8 +1264,8 @@ export class CompositeLayoutEngine {
   private docLayouts = new WeakMap<SldDocument, { changes: number; layouts: Map<LayoutEngine, DiagramLayout> }>();
   /** How many changes each child document has notified since this engine first drew it. */
   private changeCounts = new WeakMap<SldDocument, { n: number }>();
-  /** Last pass's child layouts per composite, by instance id (see `share`). */
-  private lastChildren = new WeakMap<CompositeDocument, Map<string, { key: string; child: ChildLayout }>>();
+  /** Last pass's layouts per composite (see `share`). */
+  private lastShared = new WeakMap<CompositeDocument, SharedLayouts>();
 
   constructor(
     private childEngine: LayoutEngine = new LayoutEngine(),
@@ -1585,25 +1629,39 @@ export class CompositeLayoutEngine {
   }
 
   /**
-   * Structural sharing: hand back last pass's `ChildLayout` object for every
-   * child that came out the same (same instance and drawing, same placement),
-   * so a view can skip re-rendering what didn't change (React.memo, Vue
-   * shallowRef, Svelte `immutable`). Values are identical either way; only
-   * object identity is kept. Kept per composite.
+   * Structural sharing: hand back last pass's object for every child, line,
+   * auto-link and hanging tie that came out the same (a child: same instance
+   * and drawing, same placement; a line: same `CompositeLine`, same route,
+   * glyphs and texts), so a view can skip re-rendering what didn't change
+   * (React.memo, Vue shallowRef, Svelte `immutable`). Values are identical
+   * either way; only object identity is kept. Kept per composite. Every pass
+   * (collision placement included) builds new objects before this runs, so a
+   * kept object is never changed afterwards.
    */
   private share(doc: CompositeDocument, layout: CompositeLayout): CompositeLayout {
-    const previous = this.lastChildren.get(doc) ?? new Map<string, { key: string; child: ChildLayout }>();
-    const next = new Map<string, { key: string; child: ChildLayout }>();
-    const children = layout.children.map((child) => {
-      const key = childKey(child);
-      const hit = previous.get(child.instance.id);
-      const same = hit && hit.key === key && hit.child.instance === child.instance && hit.child.layout === child.layout;
-      const kept = same ? hit.child : child;
-      next.set(child.instance.id, { key, child: kept });
-      return kept;
-    });
-    this.lastChildren.set(doc, next);
-    return { ...layout, children };
+    const previous = this.lastShared.get(doc);
+    const next: SharedLayouts = { children: new Map(), lines: new Map(), links: new Map(), hangers: new Map() };
+    const children = layout.children.map((child) =>
+      keep(
+        previous?.children,
+        next.children,
+        child.instance.id,
+        childKey(child),
+        child,
+        (old) => old.instance === child.instance && old.layout === child.layout
+      )
+    );
+    const lines = layout.lines.map((ln) =>
+      keep(previous?.lines, next.lines, ln.line.id, lineKey(ln), ln, (old) => old.line === ln.line)
+    );
+    const links = layout.links.map((link) =>
+      keep(previous?.links, next.links, link.connectionId, JSON.stringify(link), link, () => true)
+    );
+    const hangers = layout.hangers.map((h) =>
+      keep(previous?.hangers, next.hangers, `${h.instanceId}/${h.connectionId}`, JSON.stringify(h), h, () => true)
+    );
+    this.lastShared.set(doc, next);
+    return { ...layout, children, lines, links, hangers };
   }
 
   /**
