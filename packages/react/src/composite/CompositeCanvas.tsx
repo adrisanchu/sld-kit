@@ -47,6 +47,7 @@ import {
   LineNameItem,
   LinkItem
 } from './layerItems';
+import { cullBounds, cullRegion, cullSet, regionServes, type CullSet } from './cull';
 import { orthogonalizePolyline } from './routing';
 import { captureCanvas, type ExportSvgOptions } from '../snapshot';
 
@@ -60,6 +61,12 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 const MORPH_MAX_CHILDREN = 150;
 
 const viewBoxAttr = (vb: ViewBox) => `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
+
+/** Default culling buffer: half a view on every side of it (see `cull`). */
+const CULL_MARGIN = 0.5;
+const CULL_NOTHING: CullSet = { children: [], lines: [], links: [], hangers: [] };
+const allIndices = (n: number) => Array.from({ length: n }, (_, i) => i);
+const inRect = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 
 /** How long the view must stay still before the scale (and the zoom-aware texts) follow it. */
 const SCALE_SETTLE_MS = 120;
@@ -246,6 +253,15 @@ export interface CompositeCanvasProps {
    */
   onMarquee?: (detail: { rect: Rect; ids: string[]; event: React.PointerEvent }) => void;
   /**
+   * Viewport culling (default on): draw only the children, lines, links and
+   * hanging ties that meet the view plus a buffer around it (`margin`, a
+   * fraction of the view's size on each side; default 0.5), like map tiles.
+   * The drawn set changes only when the view leaves that region or zooms far
+   * in, so a pan inside it costs no render. The SVG export and server
+   * rendering always draw everything. `false` draws everything always.
+   */
+  cull?: boolean | { margin?: number };
+  /**
    * Called with the new viewBox after every pan, zoom, fly frame or resize —
    * for app chrome positioned over the canvas in screen px (a chip, a
    * popover) that must follow the view. Outside React's render; keep it cheap.
@@ -359,6 +375,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onMarquee,
     onLinkDown,
     onViewBoxChange,
+    cull = true,
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -409,6 +426,42 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     viewRef.current?.removeAttribute('transform');
   }, []);
   const exportingRef = useRef(false);
+
+  // Frame the content before the first view is drawn (and culled).
+  useIsoLayoutEffect(() => {
+    pz.zoomToFit();
+  }, [pz]);
+
+  // Viewport culling (see `cull`): the region drawn, in world units. `undefined`
+  // until the first view is known (in a browser, nothing is drawn until then,
+  // rather than everything once); `null` draws everything (culling off, or
+  // server rendering, which has no view).
+  const cullMargin = cull === false ? null : typeof cull === 'object' ? (cull.margin ?? CULL_MARGIN) : CULL_MARGIN;
+  const cullMarginRef = useRef(cullMargin);
+  cullMarginRef.current = cullMargin;
+  const [region, setRegion] = useState<Rect | null | undefined>(() =>
+    cullMargin !== null && typeof window !== 'undefined' ? undefined : null
+  );
+  const regionRef = useRef(region);
+  const recull = useCallback((vb: ViewBox) => {
+    const margin = cullMarginRef.current;
+    let next: Rect | null;
+    if (margin === null) next = null;
+    else {
+      const r = regionRef.current;
+      if (r && regionServes(r, vb, margin)) return;
+      next = cullRegion(vb, margin);
+    }
+    if (next === regionRef.current) return;
+    regionRef.current = next;
+    setRegion(next);
+  }, []);
+  // Turning culling on or off, or a new margin, redraws for the current view.
+  useIsoLayoutEffect(() => {
+    regionRef.current = undefined;
+    recull(pz.viewBox.get());
+  }, [cullMargin, recull, pz]);
+
   useIsoLayoutEffect(() => {
     const svg = svgRef.current;
     // The element's size, tracked by a ResizeObserver: reading it after each
@@ -431,11 +484,13 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         // Same scale: a pan. Content at world p shows where p + (base − vb) would.
         viewRef.current?.setAttribute('transform', `translate(${base.x - vb.x} ${base.y - vb.y})`);
       } else commitView(vb);
+      recull(vb);
       rescale(vb);
       // Pan/zoom notifications for app chrome positioned over the canvas.
       onViewBoxChangeRef.current?.(vb);
     };
     commitView(pz.viewBox.get());
+    recull(pz.viewBox.get());
     rescale(pz.viewBox.get(), true);
     const resize =
       svg && typeof ResizeObserver !== 'undefined'
@@ -452,7 +507,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       clearTimeout(settle);
     };
     // `needsScale` turning on needs a first reading.
-  }, [pz, needsScale, commitView]);
+  }, [pz, needsScale, commitView, recull]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
@@ -567,10 +622,6 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     }),
     [pz]
   );
-
-  useEffect(() => {
-    pz.zoomToFit();
-  }, [pz]);
 
   // Keep the viewBox aspect in step with the element, so clicks map exactly
   // after a resize (see `syncAspect`).
@@ -820,12 +871,25 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const endsOf = (ids: string[]) => ids.flatMap((id) => childById.get(id) ?? []);
   const lineEnds = (ln: CompositeLineLayout) =>
     endsOf(ln.line.vertices.flatMap((v) => (v.kind === 'anchor' ? [v.instanceId] : [])));
-  const lineClasses = layout.lines.map((ln) => lineColorClass(ln));
+
+  // What's drawn (see `cull`): every item when exporting or not culling.
+  const bounds = useMemo(() => cullBounds(layout), [layout]);
+  const shown = useMemo(
+    () => (!live || region === null ? null : region === undefined ? CULL_NOTHING : cullSet(bounds, region)),
+    [bounds, region, live]
+  );
+  const lineIdx = shown ? shown.lines : allIndices(layout.lines.length);
+  const linkIdx = shown ? shown.links : allIndices(layout.links.length);
+  const hangerIdx = shown ? shown.hangers : allIndices(layout.hangers.length);
+  const drawnIds = shown ? new Set(shown.children.map((i) => layout.children[i].instance.id)) : null;
+  const drawnChildren = drawnIds ? orderedChildren.filter((c) => drawnIds.has(c.instance.id)) : orderedChildren;
+  const lineClasses: (string | null)[] = [];
+  for (const i of lineIdx) lineClasses[i] = lineColorClass(layout.lines[i]);
 
   // App decorations, asked once per render (they follow the zoom). Screen only:
   // kept as they are while exporting, and left out of the export as chrome.
   const decor = childDecor
-    ? orderedChildren.map((child) => ({
+    ? drawnChildren.map((child) => ({
         id: child.instance.id,
         ...(childDecor(child, { pxPerUnit: viewPxPerUnit }) ?? {})
       }))
@@ -854,24 +918,27 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         {/* Inter-diagram auto-links (dashed), underneath the children. A commissioning
           overlay on the shared child connection restyles the tie-line; tagging it
           in either diagram is enough (see `linkFormat`). */}
-        {layout.links.map((link) => (
-          <LinkItem
-            key={link.connectionId}
-            link={link}
-            ends={endsOf([link.a.instanceId, link.b.instanceId])}
-            formatResolver={fmt}
-            selected={link.connectionId === shownLinkId}
-            boxMode={boxMode}
-            style={style}
-            hitClass={interactive && !drawMode ? 'pointer-events-auto cursor-pointer' : undefined}
-            onDown={linkDown}
-          />
-        ))}
+        {linkIdx
+          .map((k) => layout.links[k])
+          .map((link) => (
+            <LinkItem
+              key={link.connectionId}
+              link={link}
+              ends={endsOf([link.a.instanceId, link.b.instanceId])}
+              formatResolver={fmt}
+              selected={link.connectionId === shownLinkId}
+              boxMode={boxMode}
+              style={style}
+              hitClass={interactive && !drawMode ? 'pointer-events-auto cursor-pointer' : undefined}
+              onDown={linkDown}
+            />
+          ))}
 
         {/* Manual lines, underneath the children — matches the SVG export. The kind
           drives the stroke (cable → dashed) and any glyph (transformer circles,
           demand triangle); a `curved` line's rounded bends via `connectionPath`. */}
-        {layout.lines.map((ln, i) => {
+        {lineIdx.map((i) => {
+          const ln = layout.lines[i];
           // A line touching an expanded child re-routes (box perimeter ↔ drawing
           // tip); keying on that remounts it with a short fade so the jump reads
           // as part of the morph.
@@ -894,15 +961,17 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         {/* Box view: every tie to an asset that ends at a child (generator, load,
           reactor, machine…) leaves its box — lead + asset glyph — unless a line or
           an auto-link takes it. Derived by the core layout, like the export. */}
-        {layout.hangers.map((h) => (
-          <HangerItem
-            key={`hang:${h.instanceId}:${h.connectionId}`}
-            hanger={h}
-            ends={endsOf([h.instanceId])}
-            formatResolver={fmt}
-            style={style}
-          />
-        ))}
+        {hangerIdx
+          .map((k) => layout.hangers[k])
+          .map((h) => (
+            <HangerItem
+              key={`hang:${h.instanceId}:${h.connectionId}`}
+              hanger={h}
+              ends={endsOf([h.instanceId])}
+              formatResolver={fmt}
+              style={style}
+            />
+          ))}
 
         {/* Children in z-order — an expanded child last, so its drawing sits above
           the neighbouring boxes it may overlap. */}
@@ -914,7 +983,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           ) : null
         )}
 
-        {orderedChildren.map((child) => (
+        {drawnChildren.map((child) => (
           <ChildDiagramView
             key={child.instance.id}
             child={child}
@@ -947,9 +1016,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
         {/* Callout leaders under the line texts (as in the export): a thin stroke
           from a text the layout set away from its line, ending in a dot on it. */}
-        {layout.lines.map((ln, i) => (
+        {lineIdx.map((i) => (
           <LeadersItem
-            key={`leader:${ln.line.id}`}
+            key={`leader:${layout.lines[i].line.id}`}
             label={lineLabels[i]}
             name={lineNames[i]}
             colorClass={lineClasses[i]}
@@ -958,21 +1027,24 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
         {/* Line labels above the children (as in the export), tinted like their
           line. Placement is computed by the core layout — rows + backing box. */}
-        {layout.lines.map((ln, i) => {
+        {lineIdx.map((i) => {
           const label = lineLabels[i];
-          return label ? <LineLabelItem key={`label:${ln.line.id}`} label={label} colorClass={lineClasses[i]} /> : null;
+          return label ? (
+            <LineLabelItem key={`label:${layout.lines[i].line.id}`} label={label} colorClass={lineClasses[i]} />
+          ) : null;
         })}
 
         {/* Line names above the children (as in the export): always on, always
           readable — the core layout resolves position, anchor and rotation
           (re-placed per zoom when `lineNameScreenSize` is set). */}
-        {layout.lines.map((ln, i) => {
+        {lineIdx.map((i) => {
           const nl = lineNames[i];
-          return nl ? <LineNameItem key={`name:${ln.line.id}`} name={nl} /> : null;
+          return nl ? <LineNameItem key={`name:${layout.lines[i].line.id}`} name={nl} /> : null;
         })}
 
         {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
-        {layout.hangers.map((h, i) => {
+        {hangerIdx.map((i) => {
+          const h = layout.hangers[i];
           const label = showConnectionLabels ? hangerLabels[i] : null;
           return label ? <HangerLabelItem key={`hang-label:${h.instanceId}:${h.connectionId}`} label={label} /> : null;
         })}
@@ -1018,10 +1090,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
         {/* Manual-line chrome on top: hit targets for selection. */}
         {!drawMode &&
-          layout.lines.map((ln) => (
+          lineIdx.map((i) => (
             <LineHitItem
-              key={`hit:${ln.line.id}`}
-              ln={ln}
+              key={`hit:${layout.lines[i].line.id}`}
+              ln={layout.lines[i]}
               strokeWidth={style.hitStrokeWidth}
               className={interactive ? 'pointer-events-auto cursor-pointer' : undefined}
               onDown={lineDown}
@@ -1106,9 +1178,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         {/* Draw-mode overlay: snap targets + in-progress polyline. */}
         {drawMode && interactive && (
           <g data-sld-chrome>
-            {snapTargets.map((t, i) => (
+            {(region ? snapTargets.filter((t) => inRect(t.point, region)) : snapTargets).map((t) => (
               <circle
-                key={`snap:${i}`}
+                key={`snap:${t.instanceId}:${t.connectionId}`}
                 cx={t.point.x}
                 cy={t.point.y}
                 r={cs.snapHandleRadius}
