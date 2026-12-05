@@ -89,7 +89,9 @@ export {
   SnapshotCommand,
   AddLaneCommand,
   RemoveLaneCommand,
-  type LaneKind
+  laneRemovalBlocker,
+  type LaneKind,
+  type LaneRemovalBlocker
 } from './commands/commands';
 
 export { Serializer, SldParseError, DuplicateIdError, SLD_SCHEMA_VERSION } from './serialization/Serializer';

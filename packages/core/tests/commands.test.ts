@@ -8,6 +8,8 @@ import {
   AddPositionCommand,
   DeleteElementsCommand,
   RenameElementCommand,
+  RemoveLaneCommand,
+  laneRemovalBlocker,
   Serializer,
   positionColors,
   DEFAULT_THEME
@@ -159,5 +161,39 @@ describe('RenameElementCommand', () => {
     expect(doc.renameElement('p', 'bb-1')).toBe(false); // collision
     // The document is untouched by any of the rejected renames.
     expect(doc.all().map((e) => e.id)).toEqual(['bb-1', 'p', 'cn-bar', 'cn-ext']);
+  });
+});
+
+describe('laneRemovalBlocker', () => {
+  // Rows: bar · a position spanning cols 0–1 · empty. Cols: 0–1 occupied, 2 empty.
+  function doc(): SldDocument {
+    const d = new SldDocument({ id: 'd', name: 'x' }, { rows: 3, cols: 3 });
+    d.addElement(new BusBar('bb', 'BB1', 0));
+    d.addElement(Position.of({ id: 'p', label: 'L1', type: 'line', row: 1, col: 0, colSpan: 2 }));
+    return d;
+  }
+
+  it('says why a lane stays, or null when it can go', () => {
+    const d = doc();
+    expect(laneRemovalBlocker(d, 'row', 0)).toBe('bar');
+    expect(laneRemovalBlocker(d, 'row', 1)).toBe('occupied');
+    expect(laneRemovalBlocker(d, 'row', 2)).toBeNull();
+    expect(laneRemovalBlocker(d, 'col', 1)).toBe('occupied'); // covered by the span
+    expect(laneRemovalBlocker(d, 'col', 2)).toBeNull();
+  });
+
+  it('keeps the last row and column', () => {
+    const d = new SldDocument({ id: 'd', name: 'x' }, { rows: 1, cols: 1 });
+    expect(laneRemovalBlocker(d, 'row', 0)).toBe('last');
+    expect(laneRemovalBlocker(d, 'col', 0)).toBe('last');
+  });
+
+  it('a removable lane goes and comes back with undo', () => {
+    const d = doc();
+    const stack = new CommandStack();
+    stack.execute(new RemoveLaneCommand('col', 2), d);
+    expect(d.grid.cols).toBe(2);
+    stack.undo(d);
+    expect(d.grid.cols).toBe(3);
   });
 });
