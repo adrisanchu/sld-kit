@@ -485,14 +485,17 @@ export default function App() {
       openConnections.has(el) ? SWITCH_OPEN_CONNECTION_FORMAT : undefined,
     [openConnections]
   );
+  // A line takes its first anchored substation's voltage colour (looked up by
+  // id: the canvas asks for every line on every render).
+  const childById = useMemo(() => new Map(layout.children.map((c) => [c.instance.id, c])), [layout]);
   const lineColorClass = useCallback(
     (ln: CompositeLineLayout) => {
       const a = ln.line.vertices.find((v) => v.kind === 'anchor');
       if (a?.kind !== 'anchor') return null;
-      const child = layout.children.find((c) => c.instance.id === a.instanceId);
+      const child = childById.get(a.instanceId);
       return child ? voltageClass(child.instance.resolved?.meta.voltageKv) : null;
     },
-    [layout]
+    [childById]
   );
 
   const chooseTool = useCallback((t: Tool) => {

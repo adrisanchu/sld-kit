@@ -46,7 +46,12 @@ export function isUsed(composite: CompositeDocument, instanceId: string, connect
 
 /** Snap targets for Draw: only the terminals no line uses yet. */
 export function freeTips(layout: CompositeLayout, composite: CompositeDocument): ExternalConnectionTip[] {
-  return layout.snapTips.filter((t) => !isUsed(composite, t.instanceId, t.connectionId));
+  // Every anchored terminal once, rather than a scan of the lines per tip.
+  const used = new Set<string>();
+  for (const line of composite.allLines()) {
+    for (const v of line.vertices) if (v.kind === 'anchor') used.add(`${v.instanceId}\n${v.connectionId}`);
+  }
+  return layout.snapTips.filter((t) => !used.has(`${t.instanceId}\n${t.connectionId}`));
 }
 
 /** Every external feeder of a document, in element order. */

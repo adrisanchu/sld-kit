@@ -267,9 +267,11 @@ const curvedHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: curvedLayou
 const orthoBentHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: orthoBent, boxMode: true, boxSubLabel }));
 const curvedSvg = new CompositeSvgExporter(splitEngine).export(curvedFixture, { boxSubLabel });
 const sameRoute = tieOf(orthoBent).length > 2 && JSON.stringify(tieOf(curvedLayout)) === JSON.stringify(tieOf(orthoBent));
-// Switching state is core's first-class `Position.state` (a test may poke it directly).
+// Switching state is core's first-class `Position.state`, changed through a
+// command as the app does (it notifies the document, so cached topology updates).
 const setState = (id, state) => {
-  charlie.getElement(id).state = state;
+  const before = charlie.getElement(id).toJSON();
+  new UpdateElementCommand(before, { ...before, state }).do(charlie);
 };
 setState(bayId('charlie-delta'), 'open');
 const openBaySections = busTopology(charlie).sections;

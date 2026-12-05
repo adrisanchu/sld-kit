@@ -187,7 +187,7 @@ export interface SectionData {
 export function boxSplit(instance: DiagramInstance): BoxSectionSplit | null {
   const doc = instance.resolved;
   if (!doc) return null;
-  const { sections, ties } = busTopology(doc);
+  const { sections, ties } = cachedTopology(doc);
   return {
     sections: sections.map((s) => ({ key: s.key, connectionIds: s.connectionIds, data: { busIds: s.busIds } satisfies SectionData })),
     ties: ties.map(({ a, b }) => ({ a, b }))
@@ -196,11 +196,29 @@ export function boxSplit(instance: DiagramInstance): BoxSectionSplit | null {
 
 /** A box's sub-label: its section's bus numbers (`39770`), or all of them (`39770 / 39771`) for an unsplit child. */
 export function sectionLabel(doc: SldDocument | null | undefined, section?: BoxSection): string | null {
-  const ids = (section?.data as SectionData | undefined)?.busIds ?? (doc ? busTopology(doc).sections.flatMap((s) => s.busIds) : []);
+  const ids = (section?.data as SectionData | undefined)?.busIds ?? (doc ? cachedTopology(doc).sections.flatMap((s) => s.busIds) : []);
   return ids.length ? ids.join(' / ') : null;
 }
 
 /** Feeder (external connection) ids that are de-energised in a document. */
 export function openFeeders(doc: SldDocument): Set<string> {
-  return new Set(busTopology(doc).sections.flatMap((s) => s.openConnectionIds));
+  return new Set(cachedTopology(doc).sections.flatMap((s) => s.openConnectionIds));
+}
+
+/** Each document's topology until it changes (it notifies every edit, switch toggles included). */
+const topologies = new WeakMap<SldDocument, { topology: BusTopology | null }>();
+
+/**
+ * {@link busTopology}, computed once per document state: the engine asks for
+ * every box's sections on every layout (each drag frame of a large grid).
+ */
+function cachedTopology(doc: SldDocument): BusTopology {
+  let entry = topologies.get(doc);
+  if (!entry) {
+    const fresh: { topology: BusTopology | null } = { topology: null };
+    doc.subscribe(() => (fresh.topology = null));
+    topologies.set(doc, fresh);
+    entry = fresh;
+  }
+  return (entry.topology ??= busTopology(doc));
 }
