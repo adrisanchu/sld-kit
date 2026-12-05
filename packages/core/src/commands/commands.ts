@@ -1,6 +1,6 @@
 import type { Command } from './Command';
 import type { ElementId, ElementJson, ConnectionJson, SldDocumentJson } from '../types';
-import type { MovePlan } from '../Grid';
+import { Grid, type MovePlan } from '../Grid';
 import { SldDocument } from '../SldDocument';
 import { SldElement } from '../elements/Element';
 import { BusBar } from '../elements/BusBar';
@@ -211,7 +211,26 @@ export class AddLaneCommand implements Command {
   }
 }
 
-/** Remove an empty row/column. Caller ensures Grid.isRowEmpty/isColEmpty. */
+/**
+ * Why a row/column can't be removed, or `null` when it can:
+ * - `last`: it is the grid's only row/column;
+ * - `bar`: a bus bar occupies the row (remove the bar first);
+ * - `occupied`: positions sit in it (colSpan-aware for columns).
+ *
+ * The adapters map these codes to their (localisable) labels.
+ */
+export type LaneRemovalBlocker = 'last' | 'bar' | 'occupied';
+
+/** Check a lane before {@link RemoveLaneCommand} (which assumes it is removable). */
+export function laneRemovalBlocker(doc: SldDocument, kind: LaneKind, index: number): LaneRemovalBlocker | null {
+  if ((kind === 'col' ? doc.grid.cols : doc.grid.rows) <= 1) return 'last';
+  const grid = new Grid(doc);
+  if (kind === 'col') return grid.isColEmpty(index) ? null : 'occupied';
+  if (grid.rowKind(index) === 'busbar') return 'bar';
+  return grid.isRowEmpty(index) ? null : 'occupied';
+}
+
+/** Remove an empty row/column. Caller ensures it is removable: see {@link laneRemovalBlocker}. */
 export class RemoveLaneCommand implements Command {
   readonly label: string;
 

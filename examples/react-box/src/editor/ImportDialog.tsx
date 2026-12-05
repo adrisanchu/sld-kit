@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CompositeDocument, Point, SldDocument } from '@sld-kit/core';
+import { unzipFiles, type CompositeDocument, type ImportInput, type Point, type SldDocument } from '@sld-kit/core';
 import { FileJson, FolderOpen, Sparkles, X } from 'lucide-react';
 import { voltageFill } from '../fixture';
-import { createPlan, feederPairs, finishPlan, placeDiagrams, type BatchRead, type PlacementMode } from '../importBatch';
+import {
+  createPlan,
+  feederPairs,
+  finishPlan,
+  placeDiagrams,
+  readBatch,
+  type BatchRead,
+  type PlacementMode
+} from '../importBatch';
 import { sampleBatch } from '../samples/sampleBatch';
 
 export interface ImportDialogProps {
@@ -27,14 +35,36 @@ interface Source {
 /** Yield to the browser every N files so the progress bar can repaint. */
 const YIELD_EVERY = 25;
 
-const fromFiles = (files: FileList | File[]): Source[] =>
-  [...files]
-    // Dotfiles (.DS_Store, …) are OS noise, not content: drop them silently.
-    .filter((f) => !f.name.startsWith('.'))
-    .map((f) => ({
-      path: f.webkitRelativePath || f.name,
-      read: async () => (f.name.toLowerCase().endsWith('.json') ? f.text() : undefined)
-    }));
+/** Dotfiles (.DS_Store, …) and macOS's `__MACOSX` zip folder are OS noise, not content. */
+const isNoise = (path: string) => path.split('/').some((part) => part.startsWith('.') || part === '__MACOSX');
+const isJson = (path: string) => path.toLowerCase().endsWith('.json');
+
+/**
+ * The files to read. A .zip (e.g. a react-box Export) is opened in place:
+ * each file inside it is one source, under its path in the archive. A zip
+ * that can't be read is reported in `problems`.
+ */
+async function fromFiles(files: FileList | File[]): Promise<{ sources: Source[]; problems: string[] }> {
+  const sources: Source[] = [];
+  const problems: string[] = [];
+  for (const f of files) {
+    const path = f.webkitRelativePath || f.name;
+    if (isNoise(path)) continue;
+    if (!f.name.toLowerCase().endsWith('.zip')) {
+      sources.push({ path, read: async () => (isJson(path) ? f.text() : undefined) });
+      continue;
+    }
+    try {
+      for (const entry of await unzipFiles(new Uint8Array(await f.arrayBuffer()))) {
+        if (isNoise(entry.path)) continue;
+        sources.push({ path: entry.path, read: async () => (isJson(entry.path) ? entry.text : undefined) });
+      }
+    } catch (err) {
+      problems.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { sources, problems };
+}
 
 const STATUS_STYLE: Record<string, string> = {
   imported: 'text-emerald-600 dark:text-emerald-400',
@@ -62,24 +92,43 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
   const [mode, setMode] = useState<PlacementMode>('geo');
   const [compaction, setCompaction] = useState(0.6);
   const [dragOver, setDragOver] = useState(false);
+  // Archives that couldn't be opened (the files in them were never checked).
+  const [problems, setProblems] = useState<string[]>([]);
 
   const load = async (sources: Source[]) => {
     setRead(null);
     setProgress({ done: 0, total: sources.length });
     const plan = createPlan(existingNames);
+    const inputs: ImportInput[] = [];
     for (let i = 0; i < sources.length; i++) {
-      plan.add({ path: sources[i].path, text: await sources[i].read() });
+      const input = { path: sources[i].path, text: await sources[i].read() };
+      inputs.push(input);
+      plan.add(input);
       if ((i + 1) % YIELD_EVERY === 0 || i + 1 === sources.length) {
         setProgress({ done: i + 1, total: sources.length });
         await new Promise((r) => setTimeout(r));
       }
     }
-    const result = finishPlan(plan);
+    let result = finishPlan(plan);
+    // A composite replaces the canvas, so names already on it don't clash:
+    // check again without them (no "already exists" on re-opening an export).
+    if (result.composite && existingNames.length) result = readBatch(inputs);
     setMode(result.diagrams.some((d) => d.meta.location) ? 'geo' : 'grid');
     setRead(result);
     setProgress(null);
   };
-  const loadSample = () => load(sampleBatch().map((f) => ({ path: f.path, read: async () => f.text })));
+  const loadFiles = async (files: FileList | File[]) => {
+    setRead(null);
+    setProgress({ done: 0, total: 0 }); // busy while archives are opened
+    const { sources, problems } = await fromFiles(files);
+    setProblems(problems);
+    if (sources.length) await load(sources);
+    else setProgress(null);
+  };
+  const loadSample = () => {
+    setProblems([]);
+    load(sampleBatch().map((f) => ({ path: f.path, read: async () => f.text })));
+  };
 
   const located = read?.diagrams.filter((d) => d.meta.location).length ?? 0;
   const sizes = useMemo(() => (read ? sizesOf(read.diagrams) : null), [read, sizesOf]);
@@ -108,7 +157,7 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
       <header className="flex items-center gap-3 border-b border-border px-4 py-2">
         <h2 className="text-sm font-semibold">Import diagrams</h2>
         <p className="mr-auto text-xs text-muted-foreground">
-          Diagram JSON files are added to the canvas; a composite file opens instead.
+          Diagram JSON files are added to the canvas; a composite file (or an exported .zip) opens instead.
         </p>
         <button
           type="button"
@@ -132,25 +181,27 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
           onDrop={(e) => {
             e.preventDefault();
             setDragOver(false);
-            if (!busy && e.dataTransfer.files.length) load(fromFiles(e.dataTransfer.files));
+            if (!busy && e.dataTransfer.files.length) loadFiles(e.dataTransfer.files);
           }}
           className={`flex flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 transition-colors ${
             dragOver ? 'border-primary bg-primary/5' : 'border-border'
           }`}
         >
-          <span className="w-full text-center text-xs text-muted-foreground">Drop .json files here, or</span>
+          <span className="w-full text-center text-xs text-muted-foreground">
+            Drop .json files or an exported .zip here, or
+          </span>
           <PickButton
             icon={<FileJson className="h-3.5 w-3.5" />}
             label="Choose files"
             disabled={busy}
-            onFiles={(f) => load(fromFiles(f))}
+            onFiles={loadFiles}
           />
           <PickButton
             icon={<FolderOpen className="h-3.5 w-3.5" />}
             label="Choose folder"
             folder
             disabled={busy}
-            onFiles={(f) => load(fromFiles(f))}
+            onFiles={loadFiles}
           />
           <button
             type="button"
@@ -171,9 +222,17 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
               />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Checking {progress.done} / {progress.total} files…
+              {progress.total ? `Checking ${progress.done} / ${progress.total} files…` : 'Opening…'}
             </p>
           </div>
+        )}
+
+        {problems.length > 0 && (
+          <ul className="rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
         )}
 
         {read && (
@@ -320,7 +379,7 @@ function PickButton({
         type="file"
         hidden
         multiple
-        accept={folder ? undefined : '.json,application/json'}
+        accept={folder ? undefined : '.json,application/json,.zip,application/zip'}
         // Not in React's typings: lets the picker choose a whole folder.
         {...(folder ? { webkitdirectory: '' } : {})}
         onChange={(e) => {

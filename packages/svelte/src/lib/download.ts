@@ -1,6 +1,13 @@
 /** Trigger a browser download of in-memory text (JSON, SVG…). */
 export function downloadText(filename: string, content: string, mime: string): void {
-  const blob = new Blob([content], { type: mime });
+  downloadBlob(filename, new Blob([content], { type: mime }));
+}
+
+/**
+ * Trigger a browser download of in-memory bytes, e.g. a zip from core
+ * `zipFiles`: `downloadBlob('grid.zip', new Blob([bytes], { type: 'application/zip' }))`.
+ */
+export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

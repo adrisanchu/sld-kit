@@ -60,6 +60,8 @@ export {
   type PlannedDocument,
   type SaveOutcome
 } from './batchImport';
+export { zipFiles, unzipFiles, type ZipEntry, type ZipOptions } from './zip';
+export { bundleComposite, type CompositeBundle } from './bundle';
 
 export { type Point, type Rect, rectCenter, rectContains, arrowheadPath } from './layout/geometry';
 export { connectionPath } from './layout/paths';
@@ -87,7 +89,9 @@ export {
   SnapshotCommand,
   AddLaneCommand,
   RemoveLaneCommand,
-  type LaneKind
+  laneRemovalBlocker,
+  type LaneKind,
+  type LaneRemovalBlocker
 } from './commands/commands';
 
 export { Serializer, SldParseError, DuplicateIdError, SLD_SCHEMA_VERSION } from './serialization/Serializer';

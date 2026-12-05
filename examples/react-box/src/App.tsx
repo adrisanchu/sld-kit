@@ -5,9 +5,10 @@ import {
   CompositeDocument,
   CompositeLayoutEngine,
   DiagramInstance,
-  CompositeSerializer,
   LayoutEngine,
   BatchCommand,
+  AddLineCommand,
+  CompositeLine,
   RemoveLineCommand,
   Serializer,
   SnapshotCommand,
@@ -36,6 +37,9 @@ import {
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
+  tallyPositions,
+  bundleComposite,
+  zipFiles,
   type BoxSection,
   type ChildLayout,
   type Command,
@@ -53,16 +57,20 @@ import {
   type FilterSelection
 } from '@sld-kit/core';
 import {
+  AssetLegend,
   ChildDiagramView,
   CompositeCanvas,
   LocateBeacon,
+  downloadBlob,
   downloadText,
   resolveViewStyle,
   slugify,
   useCommandStack,
   useSldDocument,
   type ChildDecorView,
-  type CompositeCanvasHandle
+  type ColorMode,
+  type CompositeCanvasHandle,
+  type LabelMode
 } from '@sld-kit/react';
 import {
   ArrowLeft,
@@ -77,17 +85,21 @@ import {
   Plus,
   Pointer,
   Redo2,
+  Sigma,
   Spline,
   SquarePen,
+  Tag,
   Trash2,
   Undo2,
   WandSparkles,
-  Waypoints
+  Waypoints,
+  Zap
 } from 'lucide-react';
 import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
 import { LinePopover } from './editor/LinePopover';
+import { LinkPopover } from './editor/LinkPopover';
 import { TargetPin } from './editor/TargetPin';
 import type { AnchorFn } from './editor/Floating';
 import type { LineRatingData } from './fixture';
@@ -187,6 +199,15 @@ const TEXT_SCREEN_SIZE = { minPx: 11 };
 
 const NO_IDS: readonly string[] = [];
 
+/** Colour by position type: drawn positions take their type token (boxes and bars stay voltage-coded). */
+const BY_TYPE = () => null;
+const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
+const LABEL_MODE_TITLE: Record<LabelMode, string> = {
+  all: 'Labels: all (click to hide position names)',
+  topology: 'Labels: bars and feeders only (click to hide all)',
+  none: 'Labels: hidden (click to show all)'
+};
+
 /**
  * Box view: the clearance a dropped box keeps from the others (#74). Two router
  * clearances, so a line still fits between neighbours.
@@ -282,6 +303,10 @@ export default function App() {
 
   const [lineKind, setLineKind] = useState<CompositeLineKind>('line');
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  // A selected auto-link (Move): its shared connection id and where it was
+  // clicked (world), which tethers its popover. Auto-links aren't stored, so
+  // the only thing to do with one is promote it to a line.
+  const [selectedLink, setSelectedLink] = useState<{ id: string; at: Point } | null>(null);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
   const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
@@ -337,6 +362,11 @@ export default function App() {
   // would read it as a line point).
   const swallowClick = useRef(false);
   const [dark, setDark] = useState(false);
+  // View settings, not saved in the document (like the Svelte editor's): what
+  // positions are coloured by, which labels show, and the position tally.
+  const [colorMode, setColorMode] = useState<ColorMode>('by-voltage');
+  const [labelMode, setLabelMode] = useState<LabelMode>('all');
+  const [legendOpen, setLegendOpen] = useState(false);
   // The bulk-import dialog; `fitPending` frames the canvas once an import lands.
   const [importing, setImporting] = useState(false);
   const [fitPending, setFitPending] = useState(false);
@@ -394,8 +424,22 @@ export default function App() {
     if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
     if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
   }, [visibleIds, layout, selectedLineId, focusedId, picker]);
+  // The selected auto-link went away (promoted, filtered out, a feeder renamed, undo…).
+  useEffect(() => {
+    if (selectedLink && !layout.links.some((l) => l.connectionId === selectedLink.id)) setSelectedLink(null);
+  }, [layout, selectedLink]);
 
   const childColorClass = useCallback((c: ChildLayout) => voltageClass(c.instance.resolved?.meta.voltageKv), []);
+
+  // Positions by type across the substations on the canvas (what the filter
+  // shows), boxed or drawn: core `tallyPositions` over their drawings.
+  const tally = useMemo(
+    () =>
+      legendOpen
+        ? tallyPositions(layout.children.flatMap((c) => (c.instance.resolved ? [c.instance.resolved] : [])))
+        : null,
+    [legendOpen, layout]
+  );
 
   // De-energised feeder connections (their bay is open, or cut off from every
   // bar), by object identity — element ids can repeat across children.
@@ -460,6 +504,7 @@ export default function App() {
     if (t !== 'operate') setFocusedId(null); // leaving operate closes the open substation
     if (t !== 'move') {
       setSelectedLineId(null);
+      setSelectedLink(null);
       setSelection(NO_SELECTION);
     }
   }, []);
@@ -643,6 +688,7 @@ export default function App() {
     ({ id, event }: { id: string; event: React.PointerEvent }) => {
       if (tool !== 'move') return;
       setSelectedLineId(null);
+      setSelectedLink(null);
       // Shift / ⌘ / Ctrl click adds or removes a box. A plain press on a box
       // that's already part of a multi-selection keeps the group (to drag it);
       // released without moving, it selects just that box.
@@ -787,8 +833,48 @@ export default function App() {
 
   const clearSelection = () => {
     setSelectedLineId(null);
+    setSelectedLink(null);
     setSelectedChildId(null);
     setLineEditAt(null);
+  };
+
+  // ── Auto-links → lines ─────────────────────────────────────────────────────
+  // Two feeders sharing a connection id are joined by a dashed auto-link that
+  // isn't stored. Promoting one adds a real line anchored at both feeders
+  // (core `CompositeLine.fromLink`), which suppresses the auto-link. Its id is
+  // the connection id unless a line already has that id.
+  const promoteLinks = (ids: readonly string[]): CompositeLine[] => {
+    const taken = new Set<string>();
+    return ids.flatMap((id) => {
+      const link = layout.links.find((l) => l.connectionId === id);
+      if (!link) return [];
+      const lineId = composite.getLine(link.connectionId) || taken.has(link.connectionId) ? newId() : link.connectionId;
+      taken.add(lineId);
+      return [CompositeLine.fromLink(link, { id: lineId })];
+    });
+  };
+  /** Promote the selected auto-link, then open the new line's editor where the link was clicked. */
+  const promoteSelectedLink = () => {
+    if (!selectedLink) return;
+    const [line] = promoteLinks([selectedLink.id]);
+    if (!line) return;
+    run(new AddLineCommand(line));
+    setSelectedLink(null);
+    setSelectedLineId(line.id);
+    setLineEditAt(selectedLink.at);
+  };
+  /** Every auto-link on the canvas becomes a line: one undoable step. */
+  const promoteAllLinks = () => {
+    const lines = promoteLinks(layout.links.map((l) => l.connectionId));
+    setSelectedLink(null);
+    if (!lines.length) return;
+    run(
+      new BatchCommand(
+        `Convert ${lines.length} auto-links`,
+        lines.map((l) => new AddLineCommand(l))
+      )
+    );
+    setNotice(`${lines.length} auto-links converted to lines · undo to go back`);
   };
 
   const editedLine = selectedLineId ? composite.getLine(selectedLineId) : undefined;
@@ -953,8 +1039,9 @@ export default function App() {
   /** Drop the ghost: ONE undoable step adds the substation where it stands. */
   const place = () => {
     if (!placing || !ghostPos) return;
-    // A fresh library id: this substation exists only in this composition.
-    const inst = new DiagramInstance(newId(), newId(), ghostPos.x, ghostPos.y, 0);
+    // The library id is the drawing's own id (fresh: it exists only in this
+    // composition), so an export writes it under the id the composite uses.
+    const inst = new DiagramInstance(newId(), placing.meta.id, ghostPos.x, ghostPos.y, 0);
     inst.resolved = placing;
     inst.resolveAttempted = true;
     run(new AddChildCommand(inst));
@@ -992,10 +1079,11 @@ export default function App() {
       // being drawn, the bay picker, a substation being placed, a line's editor);
       // with nothing in progress, it leaves Draw for the default Move tool.
       if (e.key === 'Escape') {
-        const inProgress = draft.length > 0 || !!picker || !!placing || !!lineEditAt;
+        const inProgress = draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink;
         setDraft([]);
         setPicker(null);
         setLineEditAt(null);
+        setSelectedLink(null);
         setPlacing(null);
         setGhostAt(null);
         blur();
@@ -1018,6 +1106,7 @@ export default function App() {
         e.preventDefault();
         const ids = layout.children.map((c) => c.instance.id);
         setSelectedLineId(null);
+        setSelectedLink(null);
         setLineEditAt(null);
         setSelection(ids.length ? { primary: ids[ids.length - 1], ids: new Set(ids) } : NO_SELECTION);
         return;
@@ -1058,6 +1147,7 @@ export default function App() {
     picker,
     placing,
     lineEditAt,
+    selectedLink,
     tool
   ]);
 
@@ -1076,6 +1166,7 @@ export default function App() {
     }
     if (tool === 'move') {
       setSelectedLineId(null);
+      setSelectedLink(null);
       setLineEditAt(null);
       setSelection(selectOnly(hit.instanceId));
     }
@@ -1110,6 +1201,7 @@ export default function App() {
     setFocusedId(null);
     setSelectedChildId(null);
     setSelectedLineId(null);
+    setSelectedLink(null);
     setLineEditAt(null);
     setDraft([]);
     setPicker(null);
@@ -1124,12 +1216,22 @@ export default function App() {
     canvasRef.current?.flyToFit({ durationMs: 450 });
   }, [fitPending, layout]);
 
-  const exportJson = () =>
-    downloadText(
-      `${slugify(composite.meta.name)}.json`,
-      JSON.stringify(CompositeSerializer.toJSON(composite), null, 2),
-      'application/json'
+  /**
+   * The whole composite as one .zip: the composite plus every substation's
+   * drawing (core `bundleComposite`), so Import (the .zip, or the unzipped
+   * folder) brings back the same grid.
+   */
+  const exportBundle = async () => {
+    const bundle = bundleComposite(composite);
+    const bytes = await zipFiles(bundle.files);
+    downloadBlob(`${bundle.folder}.zip`, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }));
+    const missing = bundle.unresolved.length;
+    setNotice(
+      missing
+        ? `Exported · ${missing} unresolved substation${missing === 1 ? '' : 's'} not included`
+        : `Exported ${bundle.files.length - 1} substations and the grid`
     );
+  };
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
@@ -1201,6 +1303,7 @@ export default function App() {
             marquee={tool === 'move' && !placing}
             onMarquee={({ ids }) => {
               setSelectedLineId(null);
+              setSelectedLink(null);
               setLineEditAt(null);
               setSelection((s) => addAll(s, ids));
             }}
@@ -1211,14 +1314,29 @@ export default function App() {
             style={VIEW_STYLE}
             selectedLineId={selectedLineId}
             childColorClass={childColorClass}
+            childPositionColorClass={colorMode === 'by-type' ? BY_TYPE : undefined}
+            showPositionLabels={labelMode === 'all'}
+            showBusBarLabels={labelMode !== 'none'}
+            showConnectionLabels={labelMode !== 'none'}
             lineColorClass={lineColorClass}
             formatResolver={formatResolver}
             childDecor={childDecor}
             onChildDown={handleChildDown}
             onCanvasPoint={onCanvasPoint}
             onDrawCommit={commitDraw}
+            selectedLinkId={tool === 'move' ? (selectedLink?.id ?? null) : null}
+            onLinkDown={({ connectionId }) => {
+              if (tool !== 'move') return;
+              const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
+              if (!at) return;
+              setSelectedLineId(null);
+              setLineEditAt(null);
+              setSelectedChildId(null);
+              setSelectedLink({ id: connectionId, at });
+            }}
             onLineDown={({ id }) => {
               if (tool !== 'move') return;
+              setSelectedLink(null);
               setSelectedLineId(id);
               setSelectedChildId(null);
               setLineEditAt(canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y) ?? null);
@@ -1235,6 +1353,7 @@ export default function App() {
           >
             {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
+            {tool === 'move' && selectedLink && <TargetPin at={selectedLink.at} />}
             {tool === 'move' && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
             )}
@@ -1338,6 +1457,24 @@ export default function App() {
             {boxMode ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
           </ToolButton>
           <ToolButton
+            title={
+              colorMode === 'by-voltage'
+                ? 'Colour: by voltage (click to colour positions by type)'
+                : 'Colour: positions by type (click for voltage)'
+            }
+            active={colorMode === 'by-voltage'}
+            onClick={() => setColorMode((m) => (m === 'by-voltage' ? 'by-type' : 'by-voltage'))}
+          >
+            <Zap className="h-4 w-4" />
+          </ToolButton>
+          <ToolButton title={LABEL_MODE_TITLE[labelMode]} onClick={() => setLabelMode((m) => NEXT_LABEL_MODE[m])}>
+            {/* Same marks as the adapters' toolbars: a dot = topology, a slash = none. */}
+            <Tag className="h-4 w-4">
+              {labelMode === 'topology' && <circle cx="18.5" cy="18.5" r="4.5" fill="currentColor" stroke="none" />}
+              {labelMode === 'none' && <path d="m2 22 20 -20" strokeWidth="2.5" />}
+            </Tag>
+          </ToolButton>
+          <ToolButton
             title={autoFacing ? 'Auto-facing: on (feeders face their peer)' : 'Auto-facing: off (strict/authored)'}
             active={autoFacing}
             onClick={toggleAutoFacing}
@@ -1394,6 +1531,13 @@ export default function App() {
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
             <Maximize className="h-4 w-4" />
           </ToolButton>
+          <ToolButton
+            title="Positions by type (what's on the canvas)"
+            active={legendOpen}
+            onClick={() => setLegendOpen((o) => !o)}
+          >
+            <Sigma className="h-4 w-4" />
+          </ToolButton>
           <SearchPopover
             layout={fullLayout}
             hiddenIds={hiddenIds}
@@ -1422,8 +1566,13 @@ export default function App() {
           <button type="button" onClick={exportSvg} className="rounded px-2 py-1 text-xs hover:bg-accent">
             SVG
           </button>
-          <button type="button" onClick={exportJson} className="rounded px-2 py-1 text-xs hover:bg-accent">
-            JSON
+          <button
+            type="button"
+            onClick={exportBundle}
+            title="Download the grid and every substation's drawing as a .zip (Import reads it back)"
+            className="rounded px-2 py-1 text-xs hover:bg-accent"
+          >
+            Export
           </button>
         </div>
 
@@ -1493,6 +1642,18 @@ export default function App() {
             onClose={() => setLineEditAt(null)}
           />
         )}
+        {tool === 'move' && selectedLink && (
+          <LinkPopover
+            key={selectedLink.id}
+            anchor={worldAnchor(selectedLink.at)}
+            onDetach={() => setSelectedLink(null)}
+            connectionId={selectedLink.id}
+            linkCount={layout.links.length}
+            onPromote={promoteSelectedLink}
+            onPromoteAll={promoteAllLinks}
+            onClose={() => setSelectedLink(null)}
+          />
+        )}
         {tidyAsk && <TidyPrompt lockedCount={lockedCount} onTidy={runTidy} onCancel={() => setTidyAsk(false)} />}
         {importing && (
           <ImportDialog
@@ -1510,6 +1671,12 @@ export default function App() {
             onSave={onEditorSave}
             onCancel={() => setEditor(null)}
           />
+        )}
+        {tally && (
+          // Top-right: the filter pill owns the top-left corner.
+          <div className="absolute right-4 top-4 z-10 flex max-h-[calc(100%-7rem)] max-w-[calc(100%-2rem)]">
+            <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
+          </div>
         )}
         {tool === 'operate' && (
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">

@@ -37,7 +37,7 @@ import {
   type TextLeader,
   childrenInRect
 } from '@sld-kit/core';
-import { createPanZoom, type ContentBounds } from '../panzoom';
+import { createPanZoom, type ContentBounds, type ViewBox } from '../panzoom';
 import { useStore } from '../useStore';
 import { DEFAULT_POSITION_TOKENS, DEFAULT_CHILD_NOT_FOUND, type PositionTokens } from '../labels';
 import type { FormatResolver } from '../format';
@@ -92,6 +92,11 @@ export interface CompositeCanvasProps {
   marquee?: boolean;
   /** Currently selected manual line (shows its draggable bend handles). */
   selectedLineId?: string | null;
+  /**
+   * Currently selected auto-link, by connection id (see `onLinkDown`): drawn
+   * solid and heavier, like a selected line. Screen only, never exported.
+   */
+  selectedLinkId?: string | null;
   /**
    * Draw a frame around the child under the pointer: the same `SelectionFrame`
    * with `data-state="hover"` (no rotation handle). Over the selected child it
@@ -152,6 +157,13 @@ export interface CompositeCanvasProps {
    * `childColorClass`.
    */
   childConnectionColorClass?: (child: ChildLayout) => string | null;
+  /**
+   * Per-child override for the *positions* of a drawn child (detail view, an
+   * expanded box) only, so e.g. boxes stay voltage-coded while positions show
+   * their type: `null` falls back to `tokens[pos.type]`. `undefined` keeps
+   * positions on `childColorClass`. Box fills are never affected.
+   */
+  childPositionColorClass?: (child: ChildLayout) => string | null;
   /** Per-line color class override (e.g. a voltage bucket, when both ends match). */
   lineColorClass?: (line: CompositeLineLayout) => string | null;
   /** Per-element overlay returning an `ElementFormat`, forwarded to every child. */
@@ -160,6 +172,7 @@ export interface CompositeCanvasProps {
   style?: SldViewStyle;
   showPositionLabels?: boolean;
   showBusBarLabels?: boolean;
+  /** Feeder labels in drawings, and the labels of box view's hanging ties (loads, generators…). */
   showConnectionLabels?: boolean;
   /** The always-on child diagram name (issue #17); on by default. */
   showChildNames?: boolean;
@@ -214,6 +227,12 @@ export interface CompositeCanvasProps {
    * the selection rather than replace it — the app decides).
    */
   onMarquee?: (detail: { rect: Rect; ids: string[]; event: React.PointerEvent }) => void;
+  /**
+   * Called with the new viewBox after every pan, zoom, fly frame or resize —
+   * for app chrome positioned over the canvas in screen px (a chip, a
+   * popover) that must follow the view. Outside React's render; keep it cheap.
+   */
+  onViewBoxChange?: (viewBox: ViewBox) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
@@ -284,6 +303,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     selectedIds = null,
     marquee = false,
     selectedLineId = null,
+    selectedLinkId = null,
     hoverFrame = false,
     hoveredChild,
     selectionCorners = 'dots',
@@ -299,6 +319,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     tokens = DEFAULT_POSITION_TOKENS,
     childColorClass = () => null,
     childConnectionColorClass,
+    childPositionColorClass,
     lineColorClass = () => null,
     formatResolver = null,
     style = DEFAULT_VIEW_STYLE,
@@ -319,6 +340,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onClearSelection,
     onMarquee,
     onLinkDown,
+    onViewBoxChange,
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -348,6 +370,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     []
   );
   const viewBox = useStore(pz.viewBox);
+  // Pan/zoom notifications for app chrome positioned over the canvas.
+  const onViewBoxChangeRef = useRef(onViewBoxChange);
+  onViewBoxChangeRef.current = onViewBoxChange;
+  useEffect(() => pz.viewBox.subscribe((vb) => onViewBoxChangeRef.current?.(vb)), [pz]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
@@ -706,6 +732,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       }))
     : null;
   const shownLineId = live ? selectedLineId : null;
+  const shownLinkId = live ? selectedLinkId : null;
   const fmt = formatResolver ?? undefined;
 
   return (
@@ -729,15 +756,21 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       {layout.links.map((link) => {
         const lf = linkFormat(link, layout.children, fmt);
         const pts = link.points.map((p) => `${p.x},${p.y}`).join(' ');
+        const selected = link.connectionId === shownLinkId;
         return (
-          <g key={link.connectionId}>
-            {/* A `curved` link rounds its bends: a path, with dots on its ends only. */}
+          <g key={link.connectionId} data-state={selected ? 'selected' : undefined}>
+            {/* A `curved` link rounds its bends: a path, with dots on its ends only.
+                Selected: solid primary at the selected-line width. */}
             <path
               d={connectionPath(link.points, undefined, SLD_LAYOUT.hopRadius, link.cornerRadius)}
               fill="none"
-              className="stroke-primary/70"
-              style={lf?.stroke ? { stroke: lf.stroke } : undefined}
-              strokeWidth={lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.linkStrokeWidth)}
+              className={selected ? 'stroke-primary' : 'stroke-primary/70'}
+              style={!selected && lf?.stroke ? { stroke: lf.stroke } : undefined}
+              strokeWidth={
+                selected
+                  ? cs.lineSelectedStrokeWidth
+                  : (lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.linkStrokeWidth))
+              }
               strokeDasharray={lf?.dashArray ?? cs.linkDashArray}
             />
             {linkNodeDots(link).map((p, i) => (
@@ -833,6 +866,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           tokens={tokens}
           colorClass={childColorClass(child)}
           connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
+          positionColorClass={childPositionColorClass ? childPositionColorClass(child) : undefined}
           formatResolver={formatResolver}
           style={style}
           showPositionLabels={showPositionLabels}
@@ -936,9 +970,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         ) : null;
       })}
 
-      {/* Hanging-tie labels above the children (as in the export). */}
+      {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
       {layout.hangers.map((h, i) => {
-        const label = hangerLabels[i];
+        const label = showConnectionLabels ? hangerLabels[i] : null;
         return label ? (
           <text
             key={`hang-label:${h.instanceId}:${h.connectionId}`}

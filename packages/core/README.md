@@ -723,6 +723,29 @@ const results = plan.results(); // one per file, in input order
 - **What stays in your app:** reading files (filtering dotfiles), persisting,
   handling full storage, and the UI.
 
+### Exporting a composite with its diagrams (.zip)
+
+A composite file refers to its diagrams by `libraryId` only. `bundleComposite`
+writes the composite plus every resolved child's diagram (each with
+`meta.id` = its `libraryId`), and `zipFiles` / `unzipFiles` pack and unpack
+them with no dependency, so the batch import above reopens the same grid:
+
+```ts
+import { bundleComposite, zipFiles, unzipFiles } from '@sld-kit/core';
+
+const bundle = bundleComposite(composite); // { folder, files: [{ path, text }], unresolved }
+const bytes = await zipFiles(bundle.files); // Uint8Array, e.g. downloadBlob(`${bundle.folder}.zip`, …)
+
+const files = await unzipFiles(bytes); // throws SldParseError for a damaged / non-zip file
+const plan = new ImportPlan({ existingIds, existingNames });
+for (const f of files) plan.add(f);
+```
+
+Entries are deflated with `CompressionStream('deflate-raw')` where available
+and stored otherwise; names are UTF-8 and checksums are verified on read.
+Auto-routed bends are recomputed on reopen. Details in
+[`docs/composite.md`](../../docs/composite.md#a-composite-with-its-diagrams-zip).
+
 ## API surface
 
 Everything is exported from the package root: document + elements
@@ -735,7 +758,10 @@ and `buildDocument`, `Serializer` / `SldParseError`,
 theme (`SldTheme`, `DEFAULT_THEME`, `resolveTheme`, `positionColors`, and the
 generic formatting seam `ElementFormat` / `elementFormat` / `firstFormat`),
 the metadata helper `getElementData`, the asset counters `tallyPositions` /
-`tallyComposite`,
+`tallyComposite`, `laneRemovalBlocker` (why a row / column can't be removed:
+`'last'`, `'bar'` or `'occupied'`, checked before `RemoveLaneCommand`), the
+batch import (`ImportPlan` / `planImport`) and its counterpart
+`bundleComposite` with `zipFiles` / `unzipFiles`,
 and the composite classes (`CompositeDocument`,
 `DiagramInstance`, `CompositeLayoutEngine`, `CompositeSerializer`,
 `CompositeSvgExporter`, `Transform2D`, `MapResolver`, the box-view section

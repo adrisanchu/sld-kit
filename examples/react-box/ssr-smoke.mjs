@@ -27,7 +27,10 @@ import {
   MapResolver,
   Serializer,
   buildDocument,
+  bundleComposite,
   newId,
+  unzipFiles,
+  zipFiles,
   sectionWorldCorners
 } from '@sld-kit/core';
 import { CompositeCanvas } from '@sld-kit/react';
@@ -225,6 +228,28 @@ const opened = readBatch([
   ...someDiagrams,
   { path: 'sample-composite.json', text: JSON.stringify(CompositeSerializer.toJSON(plainComposite)) }
 ]).composite;
+// Export → re-import: the .zip of a composite and its drawings (core
+// `bundleComposite`) opens as the same grid: placement, locks, lines (kind,
+// ratings, names) and every drawing, switch states included. Only ids change.
+const exported = buildBoxComposite();
+exported.getChild('lib-bravo').locked = true;
+const coupler = exported.getChild('lib-charlie').resolved.getElement(COUPLER_ID).toJSON();
+new CommandStack().execute(
+  new ChildDocumentCommand('lib-charlie', new UpdateElementCommand(coupler, { ...coupler, state: undefined })),
+  exported
+);
+const reopened = readBatch(await unzipFiles(await zipFiles(bundleComposite(exported).files))).composite;
+const sameGrid = (a, b) => {
+  const strip = (doc) => ({
+    children: doc.allChildren().map((c) => {
+      const placement = { ...c.toJSON(), libraryId: undefined };
+      const drawing = Serializer.toJSON(c.resolved);
+      return { placement, drawing: { ...drawing, meta: { ...drawing.meta, id: undefined } } };
+    }),
+    lines: CompositeSerializer.toJSON(doc).lines
+  });
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+};
 // `curved` takes the same route as `orthogonal` and rounds its bends, on screen
 // and in the (office-safe) export. BRAVO drops 200px so the ALPHA–BRAVO tie
 // bends. Obstacle avoidance is covered by the core tests.
@@ -367,6 +392,7 @@ const checks = [
       opened.meta.boxMode === true &&
       opened.meta.defaultRouting === 'orthogonal'
   ],
+  ['export: the .zip reopens as the same grid (placement, locks, lines, drawings, switch states)', !!reopened && sameGrid(exported, reopened)],
   ['lock: a locked child is marked data-locked (and only it)', count(lockedHtml, 'data-locked="true"') === 1],
   [
     'lock: childDecor draws under the children and over them',

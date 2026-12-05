@@ -719,6 +719,7 @@
     {layout}
     {selectedId}
     {selectedLineId}
+    {selectedLinkId}
     drawMode={drawActive}
     {snapTargets}
     {draftPoints}

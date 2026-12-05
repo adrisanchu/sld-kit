@@ -18,6 +18,7 @@
     SnapshotCommand,
     AddLaneCommand,
     RemoveLaneCommand,
+    laneRemovalBlocker,
     nextPositionLabel,
     nextExternalLabel,
     newId,
@@ -237,24 +238,24 @@
   function deleteLane() {
     if (!selectedLane) return;
     const { kind, index } = selectedLane;
-    const isLast = kind === 'col' ? $docStore.grid.cols <= 1 : $docStore.grid.rows <= 1;
-    const isEmpty = kind === 'col' ? grid.isColEmpty(index) : grid.isRowEmpty(index);
-    if (isLast || !isEmpty) return;
+    if (laneRemovalBlocker(doc, kind, index)) return;
     run(new RemoveLaneCommand(kind, index));
     selectedLane = null;
   }
 
+  /** Why a lane can't be deleted (core `laneRemovalBlocker`), as the chip's tooltip; '' when it can. */
   function getLaneDeleteTooltip(lane: { kind: LaneKind; index: number }): string {
-    const { kind, index } = lane;
-    if (kind === 'col') {
-      if ($docStore.grid.cols <= 1) return 'The grid must keep at least one column';
-      if (!grid.isColEmpty(index)) return 'Cannot delete: the column contains positions';
-    } else {
-      if ($docStore.grid.rows <= 1) return 'The grid must keep at least one row';
-      if (grid.rowKind(index) === 'busbar') return 'Delete the bus bar first';
-      if (!grid.isRowEmpty(index)) return 'Cannot delete: the row contains positions';
+    const noun = lane.kind === 'col' ? 'column' : 'row';
+    switch (laneRemovalBlocker($docStore, lane.kind, lane.index)) {
+      case 'last':
+        return `The grid must keep at least one ${noun}`;
+      case 'bar':
+        return 'Delete the bus bar first';
+      case 'occupied':
+        return `Cannot delete: the ${noun} contains positions`;
+      default:
+        return '';
     }
-    return '';
   }
 
   // ── Connection tool ──────────────────────────────────────────────────────
@@ -678,9 +679,7 @@
         ? grid.colOccupants(selectedLane.index)
         : grid.rowOccupants(selectedLane.index)}
       isBarRow={selectedLane.kind === 'row' && grid.rowKind(selectedLane.index) === 'busbar'}
-      canDelete={selectedLane.kind === 'col'
-        ? grid.isColEmpty(selectedLane.index) && $docStore.grid.cols > 1
-        : grid.isRowEmpty(selectedLane.index) && $docStore.grid.rows > 1}
+      canDelete={!laneRemovalBlocker($docStore, selectedLane.kind, selectedLane.index)}
       deleteTooltip={getLaneDeleteTooltip(selectedLane)}
       labels={SLD_LANE_ACTION_CHIP_LABELS}
       on:delete={deleteLane}

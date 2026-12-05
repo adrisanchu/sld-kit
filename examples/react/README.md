@@ -34,11 +34,18 @@ composite **Overview**.
   select, matrix (grid reset via `SnapshotCommand`), bus-bar and position
   placement, the `PositionTypeFlyout`, delete and undo/redo. It internally uses
   `PositionTypeFlyout`, `MatrixCreatorFlyout` and `ExportFlyout`.
-- **The overlay slots** — `LaneOverlay` in `background` (lane add via
-  `AddLaneCommand`); `GridOverlay` and `GhostPreview` in `children` while a
+- **The overlay slots** — `LaneOverlay` in `background` (select tool: lane add
+  via `AddLaneCommand`); `GridOverlay` and `GhostPreview` in `children` while a
   placement tool is active.
+- **Rows and columns** — a selected lane gets a `LaneActionChip`, which follows
+  pan / zoom through the canvas's `onViewBoxChange`. Delete (the chip, the
+  toolbar, or Delete / Backspace) removes an empty lane with
+  `RemoveLaneCommand`; otherwise the chip says why it stays (core
+  `laneRemovalBlocker`: the last lane, a bus-bar row, or an occupied one). Esc
+  lets go of the lane.
 - **Commands** — `AddPositionCommand`, `AddBusBarCommand`, `AddLaneCommand`,
-  `DeleteElementsCommand`, `SnapshotCommand`, all undoable through the toolbar.
+  `RemoveLaneCommand`, `DeleteElementsCommand`, `SnapshotCommand`, all
+  undoable through the toolbar.
 - **Export** — office-safe SVG and JSON via `SvgExporter` / `Serializer`, saved
   with the adapter's `downloadText`.
 - **Theming** — the `--sld-pos` token contract in `src/app.css`, with a dark-mode
@@ -66,8 +73,7 @@ they belong to heavier editor orchestration:
 
 - The `connection` tool sets the active tool and shows the hint bar, but its
   multi-step source→target picking and the `ExternalAssetPopover` flow are
-  deferred. `ExternalAssetPopover` and `LaneActionChip` are exported and
-  smoke-tested directly.
+  deferred. `ExternalAssetPopover` is exported and smoke-tested directly.
 - The composite **editor** path (`CompositeToolbar`, `SelectionFrame`, child
   drag/rotate, draw-line) is smoke-tested; the app demonstrates the read-only
   explorer instead.
