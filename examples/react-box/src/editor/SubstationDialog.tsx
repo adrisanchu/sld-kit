@@ -11,18 +11,21 @@ import {
   Grid,
   LayoutEngine,
   Position,
+  RemoveLaneCommand,
   RenameElementCommand,
   SLD_LAYOUT,
   Serializer,
   SldDocument,
   SnapshotCommand,
   UpdateElementCommand,
+  laneRemovalBlocker,
   newId,
   nextExternalLabel,
   nextPositionLabel,
   type Cell,
   type Command,
   type CompositeDocument,
+  type DiagramLayout,
   type ElementGeometry,
   type ElementJson,
   type ExternalAssetKind,
@@ -33,6 +36,7 @@ import {
   ExternalAssetPopover,
   GhostPreview,
   GridOverlay,
+  LaneActionChip,
   LaneOverlay,
   MatrixCreatorFlyout,
   SldCanvas,
@@ -61,6 +65,37 @@ const LABELS: Record<LabelMode, { pos: boolean; conn: boolean; bar: boolean }> =
   topology: { pos: false, conn: true, bar: true },
   none: { pos: false, conn: false, bar: false }
 };
+
+/**
+ * Where a selected lane's chip attaches, in world units (as the Svelte
+ * editor): a column at the top-centre of its first cell, a row at the right
+ * edge of its handle (`LaneOverlay` draws it 34 px left of the grid).
+ */
+function laneChipAnchor(layout: DiagramLayout, lane: Lane): Point | null {
+  if (lane.kind === 'col') {
+    if (lane.index >= layout.cols) return null;
+    const cell = layout.cellRect({ row: 0, col: lane.index });
+    return { x: cell.x + cell.width / 2, y: cell.y };
+  }
+  if (lane.index >= layout.rows) return null;
+  const cell = layout.cellRect({ row: lane.index, col: 0 });
+  return { x: cell.x - 34, y: cell.y + cell.height / 2 };
+}
+
+/** The chip's tooltip when its lane can't be deleted (core `laneRemovalBlocker`). */
+function laneDeleteTooltip(doc: SldDocument, lane: Lane): string {
+  const noun = lane.kind === 'col' ? 'column' : 'row';
+  switch (laneRemovalBlocker(doc, lane.kind, lane.index)) {
+    case 'last':
+      return `The grid must keep at least one ${noun}`;
+    case 'bar':
+      return 'Delete the bus bar first';
+    case 'occupied':
+      return `Cannot delete: the ${noun} contains positions`;
+    default:
+      return '';
+  }
+}
 
 export type SubstationEditTarget =
   { mode: 'create'; voltageKv: number } | { mode: 'edit'; instanceId: string; doc: SldDocument };
@@ -152,7 +187,20 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
     setPendingFrom(null);
     setCursor(null);
     setExternal(null);
+    if (t !== 'select') setSelectedLane(null); // lanes are picked in select only
   };
+
+  // Undo / redo can shrink the grid past the selected lane: let go of it.
+  useEffect(() => {
+    if (!selectedLane) return;
+    const size = selectedLane.kind === 'col' ? doc.grid.cols : doc.grid.rows;
+    if (selectedLane.index >= size) setSelectedLane(null);
+  }, [doc, version, selectedLane]);
+
+  // The lane chip sits over the canvas in screen px: re-place it as the view
+  // pans / zooms (only while one is shown, so panning stays render-free).
+  const [, setViewTick] = useState(0);
+  const followView = useCallback(() => setViewTick((t) => t + 1), []);
 
   const nearestBoundary = useCallback(
     (y: number) => {
@@ -272,11 +320,34 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
     }
   };
 
+  /** Delete the selected lane (when it can go) or the selected elements, as one undoable step. */
   const deleteSelection = () => {
+    if (selectedLane) {
+      if (laneRemovalBlocker(doc, selectedLane.kind, selectedLane.index)) return;
+      run(new RemoveLaneCommand(selectedLane.kind, selectedLane.index));
+      setSelectedLane(null);
+      return;
+    }
     if (selectedIds.size === 0) return;
     run(new DeleteElementsCommand([...selectedIds]));
     setSelectedIds(new Set());
   };
+  const deleteRef = useRef(deleteSelection);
+  deleteRef.current = deleteSelection;
+  // Delete / Backspace removes the selection (the app's own keys are off while
+  // this dialog is open); not while typing or in the properties dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (editingId || !editMode) return;
+      e.preventDefault();
+      deleteRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingId, editMode]);
 
   /** Scaffold the grid; a fresh substation gets its first bus bar on top. */
   const resetGrid = ({ rows, cols }: { rows: number; cols: number }) => {
@@ -388,6 +459,17 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
   const lbl = LABELS[labelMode];
   const kvNum = Number(kv);
 
+  // The selected lane's chip, in canvas-container px (read fresh each render:
+  // the view tick above re-renders on pan / zoom).
+  const chipAnchor = selectedLane ? laneChipAnchor(layout, selectedLane) : null;
+  const chipAt = (() => {
+    const canvas = canvasRef.current;
+    const box = containerRef.current?.getBoundingClientRect();
+    if (!chipAnchor || !canvas || !box) return null;
+    const p = canvas.svgToClient(chipAnchor.x, chipAnchor.y);
+    return { x: p.x - box.left, y: p.y - box.top };
+  })();
+
   return (
     <dialog
       ref={dialogRef}
@@ -397,6 +479,7 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
         // Esc inside the properties dialog closes only that one.
         if (editing) return;
         if (external) return setExternal(null);
+        if (selectedLane) return setSelectedLane(null);
         if (pendingFrom) return chooseTool('connection');
         onCancel();
       }}
@@ -469,6 +552,7 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
             }}
             onCanvasDown={handleCanvasDown}
             onCanvasMove={handleCanvasMove}
+            onViewBoxChange={selectedLane ? followView : undefined}
             onEditLabel={({ id }) => {
               if (editMode && tool === 'select' && doc.getElement(id)) setEditingId(id);
             }}
@@ -479,7 +563,9 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
             busBarHitSlop={8}
             style={HALO_STYLE}
             background={
-              editMode && (
+              // Lanes (select, add) only in the select tool, as in the Svelte editor.
+              editMode &&
+              tool === 'select' && (
                 <LaneOverlay
                   layout={layout}
                   selectedLane={selectedLane}
@@ -522,6 +608,24 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
             </div>
           )}
 
+          {editMode && selectedLane && chipAt && (
+            <LaneActionChip
+              x={chipAt.x}
+              y={chipAt.y}
+              lane={selectedLane}
+              occupants={
+                selectedLane.kind === 'col'
+                  ? grid.colOccupants(selectedLane.index)
+                  : grid.rowOccupants(selectedLane.index)
+              }
+              isBarRow={selectedLane.kind === 'row' && grid.rowKind(selectedLane.index) === 'busbar'}
+              canDelete={!laneRemovalBlocker(doc, selectedLane.kind, selectedLane.index)}
+              deleteTooltip={laneDeleteTooltip(doc, selectedLane)}
+              onDelete={deleteSelection}
+              onClose={() => setSelectedLane(null)}
+            />
+          )}
+
           {external && (
             <ExternalAssetPopover
               x={external.x}
@@ -538,7 +642,7 @@ export function SubstationDialog({ target, composite, onSave, onCancel }: Substa
             tool={tool}
             canUndo={canUndo}
             canRedo={canRedo}
-            hasSelection={selectedIds.size > 0}
+            hasSelection={selectedIds.size > 0 || selectedLane !== null}
             positionType={positionType}
             colorMode={colorMode}
             labelMode={labelMode}

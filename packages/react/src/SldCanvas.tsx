@@ -96,6 +96,12 @@ export interface SldCanvasProps {
   onCanvasDown?: (detail: { point: Point; event: React.PointerEvent }) => void;
   onCanvasMove?: (detail: { point: Point; event: React.PointerEvent }) => void;
   onCanvasUp?: (detail: { point: Point; event: React.PointerEvent }) => void;
+  /**
+   * Called with the new viewBox after every pan, zoom, fly frame or resize —
+   * for app chrome positioned over the canvas in screen px (a chip, a
+   * popover) that must follow the view. Outside React's render; keep it cheap.
+   */
+  onViewBoxChange?: (viewBox: ViewBox) => void;
 }
 
 /** The element under the pointer, as reported by `SldCanvas`'s `onElementHover`. */
@@ -168,7 +174,8 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
     onEditLabel,
     onCanvasDown,
     onCanvasMove,
-    onCanvasUp
+    onCanvasUp,
+    onViewBoxChange
   },
   ref
 ) {
@@ -190,6 +197,10 @@ export const SldCanvas = forwardRef<SldCanvasHandle, SldCanvasProps>(function Sl
   );
 
   const viewBox = useStore(pz.viewBox);
+  // Pan/zoom notifications for app chrome positioned over the canvas.
+  const onViewBoxChangeRef = useRef(onViewBoxChange);
+  onViewBoxChangeRef.current = onViewBoxChange;
+  useEffect(() => pz.viewBox.subscribe((vb) => onViewBoxChangeRef.current?.(vb)), [pz]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 

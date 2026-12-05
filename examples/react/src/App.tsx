@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AddBusBarCommand,
   AddLaneCommand,
@@ -9,18 +9,22 @@ import {
   Grid,
   LayoutEngine,
   Position,
+  RemoveLaneCommand,
   Serializer,
   SldDocument,
   SnapshotCommand,
+  laneRemovalBlocker,
   nextPositionLabel,
   type Cell,
   type Command,
+  type DiagramLayout,
   type Point,
   type PositionType
 } from '@sld-kit/core';
 import {
   GhostPreview,
   GridOverlay,
+  LaneActionChip,
   LaneOverlay,
   SldCanvas,
   SldToolbar,
@@ -54,6 +58,37 @@ function lightScheme(): (() => void) | undefined {
   if (!root.classList.contains('dark')) return undefined;
   root.classList.remove('dark');
   return () => root.classList.add('dark');
+}
+
+/**
+ * Where a selected lane's chip attaches, in world units (as the Svelte
+ * editor): a column at the top-centre of its first cell, a row at the right
+ * edge of its handle (`LaneOverlay` draws it 34 px left of the grid).
+ */
+function laneChipAnchor(layout: DiagramLayout, lane: Lane): Point | null {
+  if (lane.kind === 'col') {
+    if (lane.index >= layout.cols) return null;
+    const cell = layout.cellRect({ row: 0, col: lane.index });
+    return { x: cell.x + cell.width / 2, y: cell.y };
+  }
+  if (lane.index >= layout.rows) return null;
+  const cell = layout.cellRect({ row: lane.index, col: 0 });
+  return { x: cell.x - 34, y: cell.y + cell.height / 2 };
+}
+
+/** The chip's tooltip when its lane can't be deleted (core `laneRemovalBlocker`). */
+function laneDeleteTooltip(doc: SldDocument, lane: Lane): string {
+  const noun = lane.kind === 'col' ? 'column' : 'row';
+  switch (laneRemovalBlocker(doc, lane.kind, lane.index)) {
+    case 'last':
+      return `The grid must keep at least one ${noun}`;
+    case 'bar':
+      return 'Delete the bus bar first';
+    case 'occupied':
+      return `Cannot delete: the ${noun} contains positions`;
+    default:
+      return '';
+  }
 }
 
 /**
@@ -114,7 +149,21 @@ export default function App() {
     setTool(t);
     setGhost(null);
     setBoundary(null);
+    if (t !== 'select') setSelectedLane(null); // lanes are picked in select only
   };
+
+  // Undo / redo can shrink the grid past the selected lane: let go of it.
+  useEffect(() => {
+    if (!selectedLane) return;
+    const size = selectedLane.kind === 'col' ? doc.grid.cols : doc.grid.rows;
+    if (selectedLane.index >= size) setSelectedLane(null);
+  }, [doc, version, selectedLane]);
+
+  // The lane chip sits over the canvas in screen px: re-place it as the view
+  // pans / zooms (only while one is shown, so panning stays render-free).
+  const mainRef = useRef<HTMLElement>(null);
+  const [, setViewTick] = useState(0);
+  const followView = useCallback(() => setViewTick((t) => t + 1), []);
 
   const handleSelect = useCallback(({ id, shiftKey }: { id: string; shiftKey: boolean }) => {
     setSelectedLane(null);
@@ -183,11 +232,35 @@ export default function App() {
     [tool, layout, grid, doc, version, positionType, nearestBoundary, run]
   );
 
+  /** Delete the selected lane (when it can go) or the selected elements, as one undoable step. */
   const deleteSelection = () => {
+    if (selectedLane) {
+      if (laneRemovalBlocker(doc, selectedLane.kind, selectedLane.index)) return;
+      run(new RemoveLaneCommand(selectedLane.kind, selectedLane.index));
+      setSelectedLane(null);
+      return;
+    }
     if (selectedIds.size === 0) return;
     run(new DeleteElementsCommand([...selectedIds]));
     setSelectedIds(new Set());
   };
+  const deleteRef = useRef(deleteSelection);
+  deleteRef.current = deleteSelection;
+
+  // Delete / Backspace removes the selection; Escape lets go of it (the lane first).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') deleteRef.current();
+      if (e.key === 'Escape') {
+        if (selectedLane) setSelectedLane(null);
+        else setSelectedIds(new Set());
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedLane]);
 
   const resetGrid = ({ rows, cols }: { rows: number; cols: number }) => {
     const before = Serializer.toJSON(doc);
@@ -210,6 +283,17 @@ export default function App() {
 
   const colorClass = colorMode === 'by-voltage' ? voltageClass(doc.meta.voltageKv) : null;
   const lbl = LABELS[labelMode];
+
+  // The selected lane's chip, in `<main>` px (read fresh each render: the view
+  // tick above re-renders on pan / zoom).
+  const chipAnchor = selectedLane ? laneChipAnchor(layout, selectedLane) : null;
+  const chipAt = (() => {
+    const canvas = canvasRef.current;
+    const box = mainRef.current?.getBoundingClientRect();
+    if (!chipAnchor || !canvas || !box) return null;
+    const p = canvas.svgToClient(chipAnchor.x, chipAnchor.y);
+    return { x: p.x - box.left, y: p.y - box.top };
+  })();
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
@@ -254,7 +338,7 @@ export default function App() {
           <Overview />
         </main>
       ) : (
-        <main className="relative min-h-0 flex-1">
+        <main ref={mainRef} className="relative min-h-0 flex-1">
           <SldCanvas
             ref={canvasRef}
             doc={doc}
@@ -274,16 +358,20 @@ export default function App() {
             }}
             onCanvasDown={handleCanvasDown}
             onCanvasMove={handleCanvasMove}
+            onViewBoxChange={selectedLane ? followView : undefined}
             background={
-              <LaneOverlay
-                layout={layout}
-                selectedLane={selectedLane}
-                onSelectLane={(lane) => {
-                  setSelectedLane(lane);
-                  setSelectedIds(new Set());
-                }}
-                onAddLane={({ kind }) => run(new AddLaneCommand(kind))}
-              />
+              // Lanes (select, add) only in the select tool, as in the Svelte editor.
+              tool === 'select' && (
+                <LaneOverlay
+                  layout={layout}
+                  selectedLane={selectedLane}
+                  onSelectLane={(lane) => {
+                    setSelectedLane(lane);
+                    setSelectedIds(new Set());
+                  }}
+                  onAddLane={({ kind }) => run(new AddLaneCommand(kind))}
+                />
+              )
             }
           >
             {(tool === 'position' || tool === 'busbar') && (
@@ -294,12 +382,30 @@ export default function App() {
             )}
           </SldCanvas>
 
+          {selectedLane && chipAt && (
+            <LaneActionChip
+              x={chipAt.x}
+              y={chipAt.y}
+              lane={selectedLane}
+              occupants={
+                selectedLane.kind === 'col'
+                  ? grid.colOccupants(selectedLane.index)
+                  : grid.rowOccupants(selectedLane.index)
+              }
+              isBarRow={selectedLane.kind === 'row' && grid.rowKind(selectedLane.index) === 'busbar'}
+              canDelete={!laneRemovalBlocker(doc, selectedLane.kind, selectedLane.index)}
+              deleteTooltip={laneDeleteTooltip(doc, selectedLane)}
+              onDelete={deleteSelection}
+              onClose={() => setSelectedLane(null)}
+            />
+          )}
+
           <SldToolbar
             userRole="editor"
             tool={tool}
             canUndo={canUndo}
             canRedo={canRedo}
-            hasSelection={selectedIds.size > 0}
+            hasSelection={selectedIds.size > 0 || selectedLane !== null}
             positionType={positionType}
             colorMode={colorMode}
             labelMode={labelMode}

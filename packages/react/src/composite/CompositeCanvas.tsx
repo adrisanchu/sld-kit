@@ -37,7 +37,7 @@ import {
   type TextLeader,
   childrenInRect
 } from '@sld-kit/core';
-import { createPanZoom, type ContentBounds } from '../panzoom';
+import { createPanZoom, type ContentBounds, type ViewBox } from '../panzoom';
 import { useStore } from '../useStore';
 import { DEFAULT_POSITION_TOKENS, DEFAULT_CHILD_NOT_FOUND, type PositionTokens } from '../labels';
 import type { FormatResolver } from '../format';
@@ -227,6 +227,12 @@ export interface CompositeCanvasProps {
    * the selection rather than replace it — the app decides).
    */
   onMarquee?: (detail: { rect: Rect; ids: string[]; event: React.PointerEvent }) => void;
+  /**
+   * Called with the new viewBox after every pan, zoom, fly frame or resize —
+   * for app chrome positioned over the canvas in screen px (a chip, a
+   * popover) that must follow the view. Outside React's render; keep it cheap.
+   */
+  onViewBoxChange?: (viewBox: ViewBox) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
@@ -334,6 +340,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onClearSelection,
     onMarquee,
     onLinkDown,
+    onViewBoxChange,
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -363,6 +370,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     []
   );
   const viewBox = useStore(pz.viewBox);
+  // Pan/zoom notifications for app chrome positioned over the canvas.
+  const onViewBoxChangeRef = useRef(onViewBoxChange);
+  onViewBoxChangeRef.current = onViewBoxChange;
+  useEffect(() => pz.viewBox.subscribe((vb) => onViewBoxChangeRef.current?.(vb)), [pz]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
