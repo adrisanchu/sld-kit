@@ -20,7 +20,8 @@ pnpm --filter @sld-kit/core build     # adapters resolve core types from dist
 pnpm run dev:example:react-box        # Vite dev server on http://localhost:5176
 pnpm run build:example:react-box      # static SPA → examples/react-box/dist
 pnpm --filter @sld-kit-examples/react-box test   # headless SSR smoke test
-node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fictional sample batch as JSON files
+node examples/react-box/scripts/gen-sample-batch.mjs <dir> [seed] [--scale N]   # the fictional sample batch as JSON files (--scale 11: ~1,000)
+pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~100, ~300 and ~1,000 diagrams
 ```
 
 ## What it demonstrates
@@ -153,7 +154,9 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
     (its children resolved from the batch's diagrams).
   - The sample (`src/samples/sampleBatch.ts`) is about 100 fictional "NODE nn"
     diagrams over open sea near 0°N 0°E: a dense cluster, a looser ring, far
-    outliers, two-level sites and a few without a location.
+    outliers, two-level sites and a few without a location. **Large sample
+    (~1,000)** is the same grid grown ×11 (`sampleBatch(seed, { scale })`), to
+    try the app at scale.
 - **Detail spread** — the engine's `detailSpread` centres each detail drawing
   on its box and pushes overlapping drawings apart, so the box view stays
   compact while the detail view never overlaps. A drag in detail view starts

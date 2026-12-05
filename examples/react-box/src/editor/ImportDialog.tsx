@@ -125,9 +125,10 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
     if (sources.length) await load(sources);
     else setProgress(null);
   };
-  const loadSample = () => {
+  /** The fictional sample: about 100 diagrams, or ×11 (about 1,000) to try the app at scale. */
+  const loadSample = (scale = 1) => {
     setProblems([]);
-    load(sampleBatch().map((f) => ({ path: f.path, read: async () => f.text })));
+    load(sampleBatch(undefined, { scale }).map((f) => ({ path: f.path, read: async () => f.text })));
   };
 
   const located = read?.diagrams.filter((d) => d.meta.location).length ?? 0;
@@ -206,10 +207,19 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
           <button
             type="button"
             disabled={busy}
-            onClick={loadSample}
+            onClick={() => loadSample()}
             className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-40"
           >
             <Sparkles className="h-3.5 w-3.5" /> Try a sample batch
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title="The same fictional grid, about ten times larger: about 1,000 diagrams"
+            onClick={() => loadSample(11)}
+            className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-40"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Large sample (~1,000)
           </button>
         </div>
 
