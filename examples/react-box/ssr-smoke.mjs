@@ -29,6 +29,8 @@ import {
   Serializer,
   buildDocument,
   bundleComposite,
+  findOverlaps,
+  progressiveDetail,
   newId,
   unzipFiles,
   zipFiles,
@@ -238,6 +240,23 @@ const subsetIds = bigTarget.allChildren().slice(0, 20).map((c) => c.id);
 const subsetStart = performance.now();
 const bigSubset = bigEngine.layout(bigTarget, { boxMode: false, visible: subsetIds });
 const subsetMs = Math.round(performance.now() - subsetStart);
+// Progressive detail at scale: zoomed in around one substation (a view a few
+// boxes wide), the boxes in view open into their drawings and push their
+// neighbours apart; nothing far away moves.
+const bigBoxes = bigEngine.layout(bigTarget, { boxMode: true });
+const centre = bigBoxes.children[500].worldBounds;
+const zoomView = { x: centre.x - 900, y: centre.y - 500, width: 1800, height: 1000 };
+const openIds = progressiveDetail(bigBoxes, zoomView, []);
+const within = { x: zoomView.x - 900, y: zoomView.y - 500, width: 3600, height: 2000 };
+const openStart = performance.now();
+const bigOpen = bigEngine.layout(bigTarget, { boxMode: true, expanded: openIds, spreadExpanded: { within } });
+const openMs = Math.round(performance.now() - openStart);
+const meetsRect = (r, w) => r.x <= w.x + w.width && w.x <= r.x + r.width && r.y <= w.y + w.height && w.y <= r.y + r.height;
+const nearOpen = bigOpen.children.filter((c) => meetsRect(c.worldBounds, within));
+const openClash = findOverlaps(nearOpen.map((c) => ({ id: c.instance.id, rect: c.worldBounds })));
+const farStill = bigOpen.children
+  .filter((c) => !meetsRect(bigBoxes.children.find((b) => b.instance.id === c.instance.id).worldBounds, within))
+  .every((c) => JSON.stringify(c.worldBounds) === JSON.stringify(bigBoxes.children.find((b) => b.instance.id === c.instance.id).worldBounds));
 // A batch holding a composite opens it, its children resolved from the batch
 // (relinked to the diagrams' fresh ids) and given the box view's defaults.
 const someDiagrams = sampleBatch().slice(0, 4);
@@ -419,6 +438,8 @@ const checks = [
   ['export: the .zip reopens as the same grid (placement, locks, lines, drawings, switch states)', !!reopened && sameGrid(exported, reopened)],
   ['at scale: detail view of everything falls back to the box view', bigAll.boxMode === true && bigAll.detailLimited === true && bigAll.children.length > 900],
   [`at scale: detail view of a 20-substation subset lays out only those (${subsetMs} ms)`, bigSubset.boxMode === false && bigSubset.children.length === 20],
+  [`at scale: zoomed in, the ${openIds.length} substations in view open without covering a neighbour (${openMs} ms)`, openIds.length > 0 && openIds.length <= 25 && bigOpen.children.filter((c) => c.expanded).length === openIds.length && openClash.length === 0],
+  ['at scale: opening them moves nothing far away', farStill],
   ['lock: a locked child is marked data-locked (and only it)', count(lockedHtml, 'data-locked="true"') === 1],
   [
     'lock: childDecor draws under the children and over them',

@@ -298,6 +298,13 @@ export interface CompositeCanvasProps {
    * popover) that must follow the view. Outside React's render; keep it cheap.
    */
   onViewBoxChange?: (viewBox: ViewBox) => void;
+  /**
+   * Called with the viewBox once the view settles (still for a moment after a
+   * pan, zoom or fly), and once at the start: for work that follows the view
+   * but shouldn't run on every frame — e.g. progressive detail (core
+   * `progressiveDetail`: open the boxes in view as it zooms in).
+   */
+  onViewSettle?: (viewBox: ViewBox) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
@@ -406,6 +413,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onMarquee,
     onLinkDown,
     onViewBoxChange,
+    onViewSettle,
     cull = true,
     lod = {},
     declutter = {},
@@ -453,6 +461,8 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const [viewScale, setViewScale] = useState(0);
   const onViewBoxChangeRef = useRef(onViewBoxChange);
   onViewBoxChangeRef.current = onViewBoxChange;
+  const onViewSettleRef = useRef(onViewSettle);
+  onViewSettleRef.current = onViewSettle;
   /** Show `vb` with a fresh viewBox (no translate): a zoom, and the export's clean view. */
   const commitView = useCallback((vb: ViewBox) => {
     baseRef.current = vb;
@@ -532,6 +542,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         setViewScale(vb.w > 0 && vb.h > 0 ? quantiseScale(Math.min(size.w / vb.w, size.h / vb.h)) : 0);
       }
       declutterView(vb);
+      onViewSettleRef.current?.(vb);
     };
     const rescale = (vb: ViewBox, now = false) => {
       clearTimeout(settle);

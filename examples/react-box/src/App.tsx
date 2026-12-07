@@ -55,6 +55,7 @@ import {
   type Point,
   type Rect,
   type SearchHit,
+  progressiveDetail,
   type FilterSelection
 } from '@sld-kit/core';
 import {
@@ -71,6 +72,7 @@ import {
   type ChildDecorView,
   type ColorMode,
   type CompositeCanvasHandle,
+  type ViewBox,
   type LabelMode
 } from '@sld-kit/react';
 import {
@@ -200,6 +202,14 @@ const TEXT_SCREEN_SIZE = { minPx: 11 };
 
 const NO_IDS: readonly string[] = [];
 
+/** The view grown by half its size on every side: where opened drawings may push their neighbours. */
+const aroundView = (v: Rect): Rect => ({
+  x: v.x - v.width / 2,
+  y: v.y - v.height / 2,
+  width: v.width * 2,
+  height: v.height * 2
+});
+
 /** Colour by position type: drawn positions take their type token (boxes and bars stay voltage-coded). */
 const BY_TYPE = () => null;
 const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
@@ -269,6 +279,7 @@ export default function App() {
   // Box view only (the engine ignores it in detail view).
   const expanded = operating && focusedId ? [focusedId] : [];
   const expandedKey = expanded.join();
+
   // Detail view: the substations last dragged, which the spread must not push —
   // their neighbours make room instead, during the drag and after the drop (so
   // they stay where they were dropped). View state, like a selection.
@@ -280,10 +291,11 @@ export default function App() {
   // Box view of every substation: what search, the filter (its options and
   // counts), drops and imports read, whichever view is shown. `version` is the
   // load-bearing dep: `composite` mutates in place.
+  // Nothing is opened in it, so progressive detail counts on plain boxes.
   const fullLayout = useMemo(
-    () => engine.layout(composite, { boxMode: true, expanded, fixed: dragFixed }),
+    () => engine.layout(composite, { boxMode: true, fixed: dragFixed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, expandedKey, dragFixed, tidyTick]
+    [engine, composite, version, dragFixed, tidyTick]
   );
 
   // ── Layer filter: view state, never saved ─────────────────────────────────
@@ -309,10 +321,46 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, composite, version, wantsDetail, detailAllowed, visibleIds, dragFixed, tidyTick]
   );
-  const layout = useMemo(
-    () => detailLayout ?? filterLayout(fullLayout, visibleIds),
-    [detailLayout, fullLayout, visibleIds]
+  const shownBoxes = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+
+  // ── Progressive detail (box view of more than 100 substations) ────────────
+  // Like places appearing on a map: once few enough substations are in view
+  // (core `progressiveDetail`: 25 open them, more than 30 close them again),
+  // they open into their drawings, pushing their neighbours apart. Only
+  // substations around the view where they opened may move (`within`), so
+  // nothing far away jumps. Follows the view once it settles.
+  const [settledView, setSettledView] = useState<Rect | null>(null);
+  const settleView = useCallback((vb: ViewBox) => setSettledView({ x: vb.x, y: vb.y, width: vb.w, height: vb.h }), []);
+  const openedRef = useRef<{ ids: string[]; within: Rect | null }>({ ids: [], within: null });
+  const opened = useMemo(() => {
+    const prev = openedRef.current;
+    // Only where detail view isn't available (more than 100 shown): with fewer,
+    // the box/detail toggle shows the drawings, and box view stays boxes.
+    const ids = !detailAllowed && settledView ? progressiveDetail(shownBoxes, settledView, prev.ids) : [];
+    if (ids.length === prev.ids.length && ids.every((id, i) => id === prev.ids[i])) return prev;
+    openedRef.current = { ids, within: settledView && aroundView(settledView) };
+    return openedRef.current;
+  }, [detailAllowed, shownBoxes, settledView]);
+  // Opened ones, and the substation opened in Operate.
+  const openIds = useMemo(() => [...new Set([...opened.ids, ...expanded])], [opened, expandedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openLayout = useMemo(
+    () =>
+      !detailLayout && openIds.length
+        ? filterLayout(
+            engine.layout(composite, {
+              boxMode: true,
+              expanded: openIds,
+              // Where the drawings opened (or, for Operate alone, the view now).
+              spreadExpanded: { within: opened.within ?? (settledView ? aroundView(settledView) : undefined) },
+              fixed: dragFixed
+            }),
+            visibleIds
+          )
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, visibleIds]
   );
+  const layout = detailLayout ?? openLayout ?? shownBoxes;
   const filtering = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
@@ -773,7 +821,7 @@ export default function App() {
         // Box view (nothing expanded): keep drops off the other boxes, hidden
         // ones included (they're still there, and come back with the filter).
         items:
-          boxMode && !fullLayout.children.some((c) => c.expanded)
+          boxMode && !layout.children.some((c) => c.expanded)
             ? fullLayout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
             : null,
         offset: { x: 0, y: 0 }
@@ -1200,9 +1248,10 @@ export default function App() {
     // shown: a box is small, so a lot of context keeps its neighbours in view
     // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
     // place) is several times bigger and only needs a thin margin (~3/4).
-    const drawing = !boxMode || !!child?.expanded;
-    // In detail view the drawing's own frame (search reads the box view).
-    const target = layout.children.find((c) => c.instance.id === hit.instanceId)?.worldBounds ?? hit.bounds;
+    // The frame shown (a drawing in detail view or opened; search reads the box view).
+    const shown = layout.children.find((c) => c.instance.id === hit.instanceId);
+    const drawing = !boxMode || !!shown?.expanded;
+    const target = shown?.worldBounds ?? hit.bounds;
     canvasRef.current?.flyTo(target, { durationMs: 450, padding: drawing ? 0.15 : 1 });
     clearTimeout(beaconTimer.current ?? undefined);
     beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: target }), 380);
@@ -1316,6 +1365,7 @@ export default function App() {
         <div ref={canvasWrapRef} className="absolute inset-0">
           <CompositeCanvas
             ref={canvasRef}
+            onViewSettle={settleView}
             layout={layout}
             interactive
             boxMode={boxMode}
