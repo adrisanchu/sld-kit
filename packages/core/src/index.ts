@@ -271,6 +271,13 @@ export {
   type FacetOptions
 } from './composite/filter';
 export {
+  childrenInView,
+  declutterTexts,
+  DEFAULT_DECLUTTER,
+  type DeclutterThresholds,
+  type DeclutteredTexts
+} from './composite/declutter';
+export {
   removeOverlaps,
   findOverlaps,
   resolveDrop,
