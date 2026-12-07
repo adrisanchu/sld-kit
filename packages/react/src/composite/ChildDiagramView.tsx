@@ -80,7 +80,17 @@ export interface ChildDiagramViewProps {
    * content fades in. Default true; `prefers-reduced-motion` disables it.
    */
   animateMorph?: boolean;
+  /**
+   * Level of detail, chosen by the canvas from the zoom (see its `lod`):
+   * `full` draws everything; `no-text` leaves out the texts (too small to
+   * read); `outline` draws a drawing as its frame only (too small to make
+   * out), tinted like its box. Boxes never outline. Default `full`.
+   */
+  lod?: ChildLod;
 }
+
+/** See {@link ChildDiagramViewProps.lod}. */
+export type ChildLod = 'full' | 'no-text' | 'outline';
 
 /**
  * Renders one placed child as a rigid whole inside its `Transform2D` group: the
@@ -116,7 +126,8 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   onChildHover,
   onChildFocus,
   onElementActivate,
-  animateMorph = true
+  animateMorph = true,
+  lod = 'full'
 }: ChildDiagramViewProps) {
   useSldAnimations();
 
@@ -131,6 +142,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   // size: a ghost outline shrinks/grows from it to the new frame (same centre)
   // while the new content fades in — the eye follows one shape throughout.
   const display = boxDisplay ? 'box' : 'detail';
+  const texts = lod === 'full';
   const prevRef = useRef<{ display: string; width: number; height: number } | null>(null);
   const [morph, setMorph] = useState<{ sx: number; sy: number; key: number } | null>(null);
   useIsoLayoutEffect(() => {
@@ -256,30 +268,32 @@ export const ChildDiagramView = memo(function ChildDiagramView({
                   strokeWidth={box.strokeWidth}
                   className={colorClass ? undefined : 'fill-muted stroke-border'}
                 />
-                <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
-                  <text
-                    x={cx}
-                    y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
-                    textAnchor="middle"
-                    fontSize={box.nameFontSize}
-                    fill={textFill}
-                    className={`pointer-events-none select-none ${textClass}`}
-                  >
-                    {child.name}
-                  </text>
-                  {sub && (
+                {texts && (
+                  <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
                     <text
                       x={cx}
-                      y={cy + box.idFontSize + 2}
+                      y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
                       textAnchor="middle"
-                      fontSize={box.idFontSize}
+                      fontSize={box.nameFontSize}
                       fill={textFill}
                       className={`pointer-events-none select-none ${textClass}`}
                     >
-                      {sub}
+                      {child.name}
                     </text>
-                  )}
-                </g>
+                    {sub && (
+                      <text
+                        x={cx}
+                        y={cy + box.idFontSize + 2}
+                        textAnchor="middle"
+                        fontSize={box.idFontSize}
+                        fill={textFill}
+                        className={`pointer-events-none select-none ${textClass}`}
+                      >
+                        {sub}
+                      </text>
+                    )}
+                  </g>
+                )}
               </g>
             );
           };
@@ -302,6 +316,22 @@ export const ChildDiagramView = memo(function ChildDiagramView({
             </g>
           );
         })()
+      ) : resolved && layout && lod === 'outline' ? (
+        // Too small to make out: the drawing's frame, tinted like its box.
+        <g className={colorClass ?? undefined}>
+          <rect
+            x={child.frame.x}
+            y={child.frame.y}
+            width={child.frame.width}
+            height={child.frame.height}
+            rx={8}
+            fill={colorClass ? 'var(--sld-pos)' : undefined}
+            fillOpacity={colorClass ? box.fillOpacity : undefined}
+            stroke={colorClass ? 'var(--sld-pos)' : undefined}
+            strokeWidth={box.strokeWidth}
+            className={colorClass ? 'sld-child-outline' : 'sld-child-outline fill-muted stroke-border'}
+          />
+        </g>
       ) : resolved && layout ? (
         <>
           {connectionItems.map(({ el, geo }) => (
@@ -315,7 +345,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               formatResolver={formatResolver}
               doc={resolved}
               style={style}
-              showLabel={showConnectionLabels}
+              showLabel={texts && showConnectionLabels}
             />
           ))}
           {busBarItems.map(({ el, geo }) => (
@@ -328,7 +358,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               colorClass={colorClass}
               formatResolver={formatResolver}
               style={style}
-              showLabel={showBusBarLabels}
+              showLabel={texts && showBusBarLabels}
             />
           ))}
           {positionItems.map(({ el, geo }) => (
@@ -342,7 +372,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               colorClass={posColor}
               formatResolver={formatResolver}
               style={style}
-              showLabel={showPositionLabels}
+              showLabel={texts && showPositionLabels}
               onSelect={() => onElementActivate?.({ instanceId: instance.id, elementId: el.id })}
             />
           ))}
@@ -388,7 +418,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
           label's own rotation. Independent of the label-visibility toggles
           (issue #17); pointer-transparent so clicking it just selects the diagram.
           Suppressed in box mode, where the name is drawn centred inside the box. */}
-      {showChildNames && !boxDisplay && (
+      {showChildNames && !boxDisplay && texts && (
         <text
           x={child.nameLabel.x}
           y={child.nameLabel.y}

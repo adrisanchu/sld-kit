@@ -34,7 +34,7 @@ import { useStore } from '../useStore';
 import { DEFAULT_POSITION_TOKENS, DEFAULT_CHILD_NOT_FOUND, type PositionTokens } from '../labels';
 import type { FormatResolver } from '../format';
 import { DEFAULT_VIEW_STYLE, type SldViewStyle } from '../style';
-import { ChildDiagramView } from './ChildDiagramView';
+import { ChildDiagramView, type ChildLod } from './ChildDiagramView';
 import { SelectionFrame } from './SelectionFrame';
 import { frameSpecs, hoverKey, type ChildHover, type FrameCorners } from './frameGeometry';
 import {
@@ -61,6 +61,9 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 const MORPH_MAX_CHILDREN = 150;
 
 const viewBoxAttr = (vb: ViewBox) => `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
+
+/** Level of detail (see `lod`): below this many screen px, a drawing is drawn as its frame. */
+const LOD_DETAIL_MIN_PX = 12;
 
 /** Default culling buffer: half a view on every side of it (see `cull`). */
 const CULL_MARGIN = 0.5;
@@ -262,6 +265,14 @@ export interface CompositeCanvasProps {
    */
   cull?: boolean | { margin?: number };
   /**
+   * Level of detail (default on): a detail drawing whose larger side is under
+   * `detailMinPx` on screen (default 12) — too small to make out anything — is
+   * drawn as its frame only, tinted like its box. It follows the zoom once the
+   * view settles. The SVG export and server rendering always draw everything.
+   * `false` draws every drawing in full at every zoom.
+   */
+  lod?: false | { detailMinPx?: number };
+  /**
    * Called with the new viewBox after every pan, zoom, fly frame or resize —
    * for app chrome positioned over the canvas in screen px (a chip, a
    * popover) that must follow the view. Outside React's render; keep it cheap.
@@ -376,6 +387,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onLinkDown,
     onViewBoxChange,
     cull = true,
+    lod = {},
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -413,7 +425,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   // `childDecor` need.
   const viewRef = useRef<SVGGElement | null>(null);
   const baseRef = useRef(pz.viewBox.get());
-  const needsScale = !!(lineNameScreenSize || textScreenSize || childDecor);
+  const needsScale = !!(lineNameScreenSize || textScreenSize || childDecor || lod !== false);
   const needsScaleRef = useRef(needsScale);
   needsScaleRef.current = needsScale;
   const [viewScale, setViewScale] = useState(0);
@@ -886,6 +898,20 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const lineClasses: (string | null)[] = [];
   for (const i of lineIdx) lineClasses[i] = lineColorClass(layout.lines[i]);
 
+  // Level of detail (see `lod`), from the settled zoom; everything when exporting.
+  const lodOn = lod !== false && live && viewPxPerUnit > 0;
+  const detailMinPx = (lod !== false && lod.detailMinPx) || LOD_DETAIL_MIN_PX;
+  const childLod = (child: ChildLayout): ChildLod => {
+    if (!lodOn) return 'full';
+    const box =
+      boxMode &&
+      !!child.instance.resolved &&
+      !!child.layout &&
+      !child.expanded &&
+      !(explore && child.instance.id === focusedId);
+    return !box && Math.max(child.frame.width, child.frame.height) * viewPxPerUnit < detailMinPx ? 'outline' : 'full';
+  };
+
   // App decorations, asked once per render (they follow the zoom). Screen only:
   // kept as they are while exporting, and left out of the export as chrome.
   const decor = childDecor
@@ -1007,6 +1033,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             boxSubLabel={boxSubLabel}
             notFoundLabel={notFoundLabel}
             animateMorph={animateMorph}
+            lod={childLod(child)}
             onChildDown={onChildDown ? childDown : undefined}
             onChildHover={reportHover}
             onChildFocus={onChildFocus ? childFocus : undefined}
