@@ -27,7 +27,11 @@ import {
   type Point,
   type Rect,
   type BoxSection,
-  childrenInRect
+  childrenInRect,
+  childrenInView,
+  declutterTexts,
+  type DeclutterThresholds,
+  type DeclutteredTexts
 } from '@sld-kit/core';
 import { createPanZoom, type ContentBounds, type ViewBox } from '../panzoom';
 import { useStore } from '../useStore';
@@ -64,6 +68,9 @@ const viewBoxAttr = (vb: ViewBox) => `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
 
 /** Level of detail (see `lod`): below this many screen px, a drawing is drawn as its frame. */
 const LOD_DETAIL_MIN_PX = 12;
+/** …and a box's name below this many px tall is left out (it can only be a smudge). */
+const BOX_TEXT_MIN_PX = 2;
+const ALL_TEXTS: DeclutteredTexts = { lineTexts: true, elementLabels: true };
 
 /** Default culling buffer: half a view on every side of it (see `cull`). */
 const CULL_MARGIN = 0.5;
@@ -273,6 +280,17 @@ export interface CompositeCanvasProps {
    */
   lod?: false | { detailMinPx?: number };
   /**
+   * Declutter by how crowded the view is (default on), like a map: a child's
+   * own name (box name and sub-label, drawing title) always shows; line
+   * ratings and names and hanging-tie labels show while at most `lineTexts`
+   * children are in view (default 150); the labels inside drawings (positions,
+   * bars, feeders) while at most `elementLabels` are (default 30). See core
+   * `declutterTexts`. It never shows a text the label toggles turned off, it
+   * follows the view once it settles, and the SVG export draws every text.
+   * `false` shows every text at any zoom.
+   */
+  declutter?: false | DeclutterThresholds;
+  /**
    * Called with the new viewBox after every pan, zoom, fly frame or resize —
    * for app chrome positioned over the canvas in screen px (a chip, a
    * popover) that must follow the view. Outside React's render; keep it cheap.
@@ -388,6 +406,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onViewBoxChange,
     cull = true,
     lod = {},
+    declutter = {},
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -474,21 +493,47 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     recull(pz.viewBox.get());
   }, [cullMargin, recull, pz]);
 
+  // Decluttering (see `declutter`): which ranks of text the view shows, from
+  // how many children it holds. Every text on the server (no view).
+  const declutterRef = useRef(declutter);
+  declutterRef.current = declutter;
+  const declutterKey = declutter === false ? 'off' : `${declutter.lineTexts}/${declutter.elementLabels}`;
+  const [shownTexts, setShownTexts] = useState(ALL_TEXTS);
+  const declutterView = useCallback((vb: ViewBox) => {
+    const d = declutterRef.current;
+    const next =
+      d === false
+        ? ALL_TEXTS
+        : declutterTexts(childrenInView(layoutRef.current, { x: vb.x, y: vb.y, width: vb.w, height: vb.h }), d);
+    setShownTexts((prev) =>
+      prev.lineTexts === next.lineTexts && prev.elementLabels === next.elementLabels ? prev : next
+    );
+  }, []);
+  // A new layout (an import, a filter) or new thresholds can change the count without a view change.
+  useIsoLayoutEffect(() => {
+    declutterView(pz.viewBox.get());
+  }, [layout, declutterKey, declutterView, pz]);
+
   useIsoLayoutEffect(() => {
     const svg = svgRef.current;
     // The element's size, tracked by a ResizeObserver: reading it after each
     // view write would force a synchronous layout of every element.
     let size = svg ? { w: svg.clientWidth, h: svg.clientHeight } : { w: 0, h: 0 };
-    // The scale follows once the view has settled (a wheel zoom, a fly), so a
-    // zoom frame is only the browser redrawing: re-placing every zoom-aware
-    // text on each step would double it. `now` skips the wait (first reading).
+    // The scale and the decluttered texts follow once the view has settled (a
+    // wheel zoom, a fly), so a zoom frame is only the browser redrawing:
+    // re-placing every zoom-aware text on each step would double it. `now`
+    // skips the wait (first reading).
     let settle: ReturnType<typeof setTimeout> | undefined;
+    const settled = (vb: ViewBox) => {
+      if (needsScaleRef.current) {
+        setViewScale(vb.w > 0 && vb.h > 0 ? quantiseScale(Math.min(size.w / vb.w, size.h / vb.h)) : 0);
+      }
+      declutterView(vb);
+    };
     const rescale = (vb: ViewBox, now = false) => {
-      if (!needsScaleRef.current) return;
-      const scale = vb.w > 0 && vb.h > 0 ? quantiseScale(Math.min(size.w / vb.w, size.h / vb.h)) : 0;
       clearTimeout(settle);
-      if (now) setViewScale(scale);
-      else settle = setTimeout(() => setViewScale(scale), SCALE_SETTLE_MS);
+      if (now) settled(vb);
+      else settle = setTimeout(() => settled(vb), SCALE_SETTLE_MS);
     };
     const apply = (vb: ViewBox) => {
       const base = baseRef.current;
@@ -519,7 +564,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       clearTimeout(settle);
     };
     // `needsScale` turning on needs a first reading.
-  }, [pz, needsScale, commitView, recull]);
+  }, [pz, needsScale, commitView, recull, declutterView]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
@@ -900,6 +945,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
   // Level of detail (see `lod`), from the settled zoom; everything when exporting.
   const lodOn = lod !== false && live && viewPxPerUnit > 0;
+  // Decluttered texts (see `declutter`); every text when exporting.
+  const texts = live ? shownTexts : ALL_TEXTS;
+  const boxTexts = !lodOn || cs.boxNameFontSize * viewPxPerUnit >= BOX_TEXT_MIN_PX;
   const detailMinPx = (lod !== false && lod.detailMinPx) || LOD_DETAIL_MIN_PX;
   const childLod = (child: ChildLayout): ChildLod => {
     if (!lodOn) return 'full';
@@ -1025,15 +1073,16 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             positionColorClass={childPositionColorClass ? childPositionColorClass(child) : undefined}
             formatResolver={formatResolver}
             style={style}
-            showPositionLabels={showPositionLabels}
-            showBusBarLabels={showBusBarLabels}
-            showConnectionLabels={showConnectionLabels}
+            showPositionLabels={showPositionLabels && texts.elementLabels}
+            showBusBarLabels={showBusBarLabels && texts.elementLabels}
+            showConnectionLabels={showConnectionLabels && texts.elementLabels}
             showChildNames={showChildNames}
             boxMode={boxMode}
             boxSubLabel={boxSubLabel}
             notFoundLabel={notFoundLabel}
             animateMorph={animateMorph}
             lod={childLod(child)}
+            showBoxTexts={boxTexts}
             onChildDown={onChildDown ? childDown : undefined}
             onChildHover={reportHover}
             onChildFocus={onChildFocus ? childFocus : undefined}
@@ -1043,19 +1092,20 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
         {/* Callout leaders under the line texts (as in the export): a thin stroke
           from a text the layout set away from its line, ending in a dot on it. */}
-        {lineIdx.map((i) => (
-          <LeadersItem
-            key={`leader:${layout.lines[i].line.id}`}
-            label={lineLabels[i]}
-            name={lineNames[i]}
-            colorClass={lineClasses[i]}
-          />
-        ))}
+        {texts.lineTexts &&
+          lineIdx.map((i) => (
+            <LeadersItem
+              key={`leader:${layout.lines[i].line.id}`}
+              label={lineLabels[i]}
+              name={lineNames[i]}
+              colorClass={lineClasses[i]}
+            />
+          ))}
 
         {/* Line labels above the children (as in the export), tinted like their
           line. Placement is computed by the core layout — rows + backing box. */}
         {lineIdx.map((i) => {
-          const label = lineLabels[i];
+          const label = texts.lineTexts ? lineLabels[i] : undefined;
           return label ? (
             <LineLabelItem key={`label:${layout.lines[i].line.id}`} label={label} colorClass={lineClasses[i]} />
           ) : null;
@@ -1065,14 +1115,14 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           readable — the core layout resolves position, anchor and rotation
           (re-placed per zoom when `lineNameScreenSize` is set). */}
         {lineIdx.map((i) => {
-          const nl = lineNames[i];
+          const nl = texts.lineTexts ? lineNames[i] : undefined;
           return nl ? <LineNameItem key={`name:${layout.lines[i].line.id}`} name={nl} /> : null;
         })}
 
         {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
         {hangerIdx.map((i) => {
           const h = layout.hangers[i];
-          const label = showConnectionLabels ? hangerLabels[i] : null;
+          const label = showConnectionLabels && texts.lineTexts ? hangerLabels[i] : null;
           return label ? <HangerLabelItem key={`hang-label:${h.instanceId}:${h.connectionId}`} label={label} /> : null;
         })}
 

@@ -82,15 +82,19 @@ export interface ChildDiagramViewProps {
   animateMorph?: boolean;
   /**
    * Level of detail, chosen by the canvas from the zoom (see its `lod`):
-   * `full` draws everything; `no-text` leaves out the texts (too small to
-   * read); `outline` draws a drawing as its frame only (too small to make
-   * out), tinted like its box. Boxes never outline. Default `full`.
+   * `outline` draws a drawing as its frame only (too small to make out),
+   * tinted like its box; `full` draws it. Boxes never outline. Default `full`.
    */
   lod?: ChildLod;
+  /**
+   * Draw a box's name and sub-label (default true). The canvas turns them off
+   * only when they'd be too small to be anything but a smudge.
+   */
+  showBoxTexts?: boolean;
 }
 
 /** See {@link ChildDiagramViewProps.lod}. */
-export type ChildLod = 'full' | 'no-text' | 'outline';
+export type ChildLod = 'full' | 'outline';
 
 /**
  * Renders one placed child as a rigid whole inside its `Transform2D` group: the
@@ -127,7 +131,8 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   onChildFocus,
   onElementActivate,
   animateMorph = true,
-  lod = 'full'
+  lod = 'full',
+  showBoxTexts = true
 }: ChildDiagramViewProps) {
   useSldAnimations();
 
@@ -142,7 +147,6 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   // size: a ghost outline shrinks/grows from it to the new frame (same centre)
   // while the new content fades in — the eye follows one shape throughout.
   const display = boxDisplay ? 'box' : 'detail';
-  const texts = lod === 'full';
   const prevRef = useRef<{ display: string; width: number; height: number } | null>(null);
   const [morph, setMorph] = useState<{ sx: number; sy: number; key: number } | null>(null);
   useIsoLayoutEffect(() => {
@@ -268,7 +272,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
                   strokeWidth={box.strokeWidth}
                   className={colorClass ? undefined : 'fill-muted stroke-border'}
                 />
-                {texts && (
+                {showBoxTexts && (
                   <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
                     <text
                       x={cx}
@@ -345,7 +349,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               formatResolver={formatResolver}
               doc={resolved}
               style={style}
-              showLabel={texts && showConnectionLabels}
+              showLabel={showConnectionLabels}
             />
           ))}
           {busBarItems.map(({ el, geo }) => (
@@ -358,7 +362,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               colorClass={colorClass}
               formatResolver={formatResolver}
               style={style}
-              showLabel={texts && showBusBarLabels}
+              showLabel={showBusBarLabels}
             />
           ))}
           {positionItems.map(({ el, geo }) => (
@@ -372,7 +376,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
               colorClass={posColor}
               formatResolver={formatResolver}
               style={style}
-              showLabel={texts && showPositionLabels}
+              showLabel={showPositionLabels}
               onSelect={() => onElementActivate?.({ instanceId: instance.id, elementId: el.id })}
             />
           ))}
@@ -418,7 +422,7 @@ export const ChildDiagramView = memo(function ChildDiagramView({
           label's own rotation. Independent of the label-visibility toggles
           (issue #17); pointer-transparent so clicking it just selects the diagram.
           Suppressed in box mode, where the name is drawn centred inside the box. */}
-      {showChildNames && !boxDisplay && texts && (
+      {showChildNames && !boxDisplay && (
         <text
           x={child.nameLabel.x}
           y={child.nameLabel.y}
