@@ -166,7 +166,28 @@ export interface CompositeLayoutRequest {
    * default: locked children are always fixed.
    */
   ignoreLocks?: boolean;
+  /**
+   * Lay out as box view (`true`) or detail view (`false`) for this pass,
+   * whatever the document's `meta.boxMode` says (a view choice, not an edit).
+   */
+  boxMode?: boolean;
+  /**
+   * The children a view shows (e.g. after a filter); `null` / absent = all.
+   * Detail view lays out **only** these: the rest take no part in the spread
+   * or the routing, and every line touching one of them is left out (a line
+   * still claims its feeders, as with `filterLayout`). It's also what
+   * `maxDetailChildren` counts. Box view lays everything out (hide the rest in
+   * place with `filterLayout`, so nothing moves).
+   */
+  visible?: Iterable<string> | null;
 }
+
+/**
+ * The most children a detail view lays out (see
+ * {@link CompositeLayoutOptions.maxDetailChildren}): beyond that, a view is a
+ * grid, and every drawing at once is noise, not detail.
+ */
+export const DEFAULT_MAX_DETAIL_CHILDREN = 100;
 
 /**
  * The frozen layout state of one composite (see `CompositeLayoutOptions.freeze`):
@@ -1165,6 +1186,14 @@ export interface CompositeLayout {
    * feeder's effective side (`pin ?? facing ?? authored`). Rebuilt every layout.
    */
   snapTips: ExternalConnectionTip[];
+  /** The view this was laid out as: box (`true`) or detail. Absent on layouts built by hand. */
+  boxMode?: boolean;
+  /**
+   * Detail view was asked for but more than `maxDetailChildren` children are
+   * shown, so this is the box view instead. A UI can say why (e.g. "filter to
+   * at most 100 to see their drawings").
+   */
+  detailLimited?: boolean;
 }
 
 /** A resolved floating-line endpoint: a floating port (anchored) or a free point. */
@@ -1240,6 +1269,13 @@ export interface CompositeLayoutOptions {
    * Off by default: every layout is solved from scratch.
    */
   freeze?: boolean;
+  /**
+   * The most children detail view lays out (default
+   * {@link DEFAULT_MAX_DETAIL_CHILDREN}, counting `visible` when given): with
+   * more, the layout is the box view, flagged `detailLimited`. `Infinity`
+   * lifts the limit.
+   */
+  maxDetailChildren?: number;
 }
 
 export class CompositeLayoutEngine {
@@ -1251,6 +1287,12 @@ export class CompositeLayoutEngine {
   private readonly lineNameFontSize: number;
   private readonly spreadGap: number | null;
   private readonly freeze: boolean;
+  private readonly maxDetailChildren: number;
+  /**
+   * The lines this pass draws (`visible` in detail view leaves some out);
+   * `null` = every line of the document. Set for the length of one `layout`.
+   */
+  private passLines: CompositeLine[] | null = null;
   /** Frozen layout state per composite (`freeze`); a WeakMap, so a dropped document takes its state with it. */
   private frozen = new WeakMap<CompositeDocument, FrozenState>();
   /** Last detail spread, keyed by its inputs, so re-renders don't re-solve it. */
@@ -1282,6 +1324,12 @@ export class CompositeLayoutEngine {
     this.lineNameFontSize = options.lineNameFontSize ?? LINE_NAME_FONT_SIZE;
     this.spreadGap = options.detailSpread ? (options.detailSpread.gap ?? DETAIL_SPREAD_GAP) : null;
     this.freeze = options.freeze ?? false;
+    this.maxDetailChildren = options.maxDetailChildren ?? DEFAULT_MAX_DETAIL_CHILDREN;
+  }
+
+  /** The lines this pass lays out (see `passLines`). */
+  private linesOf(doc: CompositeDocument): CompositeLine[] {
+    return this.passLines ?? doc.allLines();
   }
 
   /**
@@ -1336,7 +1384,32 @@ export class CompositeLayoutEngine {
    * `shallowRef`, Svelte `immutable`. Treat layouts as read-only.
    */
   layout(doc: CompositeDocument, request: CompositeLayoutRequest = {}): CompositeLayout {
-    const boxMode = doc.meta.boxMode ?? false;
+    const visible = request.visible ? new Set(request.visible) : null;
+    const all = doc.allChildren();
+    const shown = visible ? all.filter((c) => visible.has(c.id)) : all;
+    const asked = request.boxMode ?? doc.meta.boxMode ?? false;
+    // Detail view of too many children is a grid: lay out the box view instead.
+    const detailLimited = !asked && shown.length > this.maxDetailChildren;
+    const boxMode = asked || detailLimited;
+    const instances = !boxMode && visible ? shown : all;
+    this.passLines =
+      !boxMode && visible
+        ? doc.allLines().filter((l) => l.vertices.every((v) => v.kind !== 'anchor' || visible.has(v.instanceId)))
+        : null;
+    try {
+      const layout = this.layoutPass(doc, request, boxMode, instances);
+      return detailLimited ? { ...layout, boxMode, detailLimited } : { ...layout, boxMode };
+    } finally {
+      this.passLines = null;
+    }
+  }
+
+  private layoutPass(
+    doc: CompositeDocument,
+    request: CompositeLayoutRequest,
+    boxMode: boolean,
+    instances: DiagramInstance[]
+  ): CompositeLayout {
     const defaultRouting = doc.meta.defaultRouting;
     // Box mode lays children out compactly so the box hugs its connection tips.
     const engine = boxMode ? this.boxChildEngine : this.childEngine;
@@ -1352,7 +1425,7 @@ export class CompositeLayoutEngine {
         : spread
           ? { centreOn: this.boxFrameSize(instance) }
           : {};
-    let children = doc.allChildren().map((instance) => {
+    let children = instances.map((instance) => {
       if (expanded.has(instance.id) && instance.resolved) {
         return this.makeChildLayout(instance, this.drawingOf(this.childEngine, instance.resolved), false, placeOf(instance));
       }
@@ -1385,7 +1458,7 @@ export class CompositeLayoutEngine {
     }
 
     if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-    const lines = this.resolveLines(doc.allLines(), children, defaultRouting);
+    const lines = this.resolveLines(this.linesOf(doc), children, defaultRouting);
     // A manual line for a shared id takes precedence: suppress its auto-link.
     const claimed = new Set<string>();
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
@@ -1697,7 +1770,7 @@ export class CompositeLayoutEngine {
     const offsets = this.bundleOffsets(doc, resolver, linkPairs, routingDefault, obstacles);
 
     const lines: CompositeLineLayout[] = [];
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       const routed = this.routeFloatingLine(
         line,
         resolver,
@@ -1812,7 +1885,7 @@ export class CompositeLayoutEngine {
     };
 
     // Explicit lines: the two ends the router joins are the first and last anchor.
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       const anchors = line.vertices.filter((v): v is Extract<LineVertexJson, { kind: 'anchor' }> => v.kind === 'anchor');
       if (anchors.length < 2) continue;
       const a = anchors[0];
@@ -2026,7 +2099,7 @@ export class CompositeLayoutEngine {
     obstacles: Rect[]
   ): Map<string, number> {
     const members: BundleMember[] = [];
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       if (line.kind === 'demand' || !isOrthogonalRouting(line.routing ?? routingDefault)) continue;
       const first = line.vertices[0];
       const last = line.vertices[line.vertices.length - 1];

@@ -38,6 +38,7 @@ import {
   TransformChildCommand,
   newId,
   tallyPositions,
+  DEFAULT_MAX_DETAIL_CHILDREN,
   bundleComposite,
   zipFiles,
   type BoxSection,
@@ -265,7 +266,8 @@ export default function App() {
   const operating = tool === 'operate';
   // In box view an opened substation is expanded in place by the core layout
   // (its detail drawing, centred on its box); everything else stays a box.
-  const expanded = operating && composite.meta.boxMode && focusedId ? [focusedId] : [];
+  // Box view only (the engine ignores it in detail view).
+  const expanded = operating && focusedId ? [focusedId] : [];
   const expandedKey = expanded.join();
   // Detail view: the substations last dragged, which the spread must not push —
   // their neighbours make room instead, during the drag and after the drop (so
@@ -275,9 +277,11 @@ export default function App() {
   // position changed (so `version` didn't move), and must lay out again.
   const [tidyTick, setTidyTick] = useState(0);
 
-  // `version` is the load-bearing dep: `composite` mutates in place.
+  // Box view of every substation: what search, the filter (its options and
+  // counts), drops and imports read, whichever view is shown. `version` is the
+  // load-bearing dep: `composite` mutates in place.
   const fullLayout = useMemo(
-    () => engine.layout(composite, { expanded, fixed: dragFixed }),
+    () => engine.layout(composite, { boxMode: true, expanded, fixed: dragFixed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, composite, version, expandedKey, dragFixed, tidyTick]
   );
@@ -291,7 +295,24 @@ export default function App() {
   const [filter, setFilter] = useState<FilterSelection>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, FACETS, filter), [fullLayout, filter]);
-  const layout = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  // Detail view only for a small set (core's `maxDetailChildren`): with more
+  // substations shown, the canvas stays in box view and the toggle says why.
+  // It lays out only the shown substations, so a filtered subset is quick.
+  const shownCount = visibleIds?.size ?? fullLayout.children.length;
+  const detailAllowed = shownCount <= DEFAULT_MAX_DETAIL_CHILDREN;
+  const wantsDetail = !composite.meta.boxMode;
+  const detailLayout = useMemo(
+    () =>
+      wantsDetail && detailAllowed
+        ? engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, composite, version, wantsDetail, detailAllowed, visibleIds, dragFixed, tidyTick]
+  );
+  const layout = useMemo(
+    () => detailLayout ?? filterLayout(fullLayout, visibleIds),
+    [detailLayout, fullLayout, visibleIds]
+  );
   const filtering = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
@@ -408,7 +429,8 @@ export default function App() {
   // What the current drag's drop will do (box view; null when it lands clear).
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
 
-  const boxMode = !!composite.meta.boxMode;
+  // The view shown: detail only when asked for and allowed (see `detailAllowed`).
+  const boxMode = layout.boxMode ?? true;
   const autoFacing = !!composite.meta.autoFacing;
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
@@ -931,7 +953,8 @@ export default function App() {
 
   const toggleBoxMode = () => {
     setFocusedId(null);
-    run(new SetBoxModeCommand(boxMode, !boxMode));
+    const box = !!composite.meta.boxMode;
+    run(new SetBoxModeCommand(box, !box));
   };
   const toggleAutoFacing = () => run(new SetAutoFacingCommand(autoFacing, !autoFacing));
   // Rounded vs sharp bends: `curved` routes exactly like `orthogonal`, only the
@@ -1178,9 +1201,11 @@ export default function App() {
     // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
     // place) is several times bigger and only needs a thin margin (~3/4).
     const drawing = !boxMode || !!child?.expanded;
-    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: drawing ? 0.15 : 1 });
+    // In detail view the drawing's own frame (search reads the box view).
+    const target = layout.children.find((c) => c.instance.id === hit.instanceId)?.worldBounds ?? hit.bounds;
+    canvasRef.current?.flyTo(target, { durationMs: 450, padding: drawing ? 0.15 : 1 });
     clearTimeout(beaconTimer.current ?? undefined);
-    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
+    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: target }), 380);
   };
 
   const exportSvg = async () => {
@@ -1456,7 +1481,17 @@ export default function App() {
           )}
 
           <Divider />
-          <ToolButton title={boxMode ? 'Show detail' : 'Show boxes'} onClick={toggleBoxMode}>
+          <ToolButton
+            title={
+              !boxMode
+                ? 'Show boxes'
+                : detailAllowed
+                  ? 'Show detail'
+                  : `Detail view shows up to ${DEFAULT_MAX_DETAIL_CHILDREN} substations: filter to see their drawings (${shownCount} shown)`
+            }
+            disabled={boxMode && !detailAllowed}
+            onClick={toggleBoxMode}
+          >
             {boxMode ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
           </ToolButton>
           <ToolButton

@@ -185,6 +185,7 @@ export {
 export { CompositeDocument, type CompositeMeta, type CompositeChange } from './composite/CompositeDocument';
 export {
   CompositeLayoutEngine,
+  DEFAULT_MAX_DETAIL_CHILDREN,
   BOX_CHILD_LAYOUT,
   labelFlipDeg,
   linkConnections,

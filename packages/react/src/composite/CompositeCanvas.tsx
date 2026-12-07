@@ -177,7 +177,9 @@ export interface CompositeCanvasProps {
   orthogonal?: boolean;
   /**
    * Box (grid-level) mode: render every child as a single box instead of its
-   * internals. Forwarded to each `ChildDiagramView`.
+   * internals. Forwarded to each `ChildDiagramView`. Defaults to the view the
+   * layout was laid out as (`layout.boxMode`: the core engine falls back to box
+   * view when too many children are shown for detail view).
    */
   boxMode?: boolean;
   /** Secondary line under each box name (e.g. an integer bus ID). Box mode only. */
@@ -377,7 +379,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     snapTargets = [],
     draftPoints = [],
     orthogonal = false,
-    boxMode = false,
+    boxMode: boxModeProp,
     boxSubLabel,
     tokens = DEFAULT_POSITION_TOKENS,
     childColorClass = () => null,
@@ -417,6 +419,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   },
   ref
 ) {
+  const boxMode = boxModeProp ?? layout.boxMode ?? false;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextClick = useRef(false);
 

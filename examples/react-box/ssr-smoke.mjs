@@ -10,6 +10,7 @@
  * one box labelled with both bus ids. A named line (`CompositeLine.name`) draws
  * its always-on name on screen and in the export. Run with: node ssr-smoke.mjs
  */
+import { performance } from 'node:perf_hooks';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -216,6 +217,27 @@ const importedDetail = importEngine.layout(importTarget);
 importTarget.updateMeta({ boxMode: true });
 const importedLines = importTarget.allLines().length - linesBefore;
 importStack.undo(importTarget);
+// At scale (~1,000 substations, the "Large sample"): detail view is for a small
+// set. Everything shown → the engine lays out the box view instead; a filtered
+// subset of 20 → detail view of those 20 only (quick: no spread or routing for
+// the rest).
+const bigTarget = buildBoxComposite();
+const bigEngine = new CompositeLayoutEngine(undefined, undefined, undefined, { detailSpread: {}, freeze: true });
+const bigBatch = readBatch(sampleBatch(undefined, { scale: 11 }));
+new CommandStack().execute(
+  appendCommand(
+    bigTarget,
+    bigBatch.diagrams,
+    placeDiagrams(bigBatch.diagrams, boxSizes(bigEngine, bigBatch.diagrams), { mode: 'geo', compaction: 0.6 }),
+    appendOrigin(bigEngine.layout(bigTarget).bounds)
+  ),
+  bigTarget
+);
+const bigAll = bigEngine.layout(bigTarget, { boxMode: false });
+const subsetIds = bigTarget.allChildren().slice(0, 20).map((c) => c.id);
+const subsetStart = performance.now();
+const bigSubset = bigEngine.layout(bigTarget, { boxMode: false, visible: subsetIds });
+const subsetMs = Math.round(performance.now() - subsetStart);
 // A batch holding a composite opens it, its children resolved from the batch
 // (relinked to the diagrams' fresh ids) and given the box view's defaults.
 const someDiagrams = sampleBatch().slice(0, 4);
@@ -395,6 +417,8 @@ const checks = [
       opened.meta.defaultRouting === 'orthogonal'
   ],
   ['export: the .zip reopens as the same grid (placement, locks, lines, drawings, switch states)', !!reopened && sameGrid(exported, reopened)],
+  ['at scale: detail view of everything falls back to the box view', bigAll.boxMode === true && bigAll.detailLimited === true && bigAll.children.length > 900],
+  [`at scale: detail view of a 20-substation subset lays out only those (${subsetMs} ms)`, bigSubset.boxMode === false && bigSubset.children.length === 20],
   ['lock: a locked child is marked data-locked (and only it)', count(lockedHtml, 'data-locked="true"') === 1],
   [
     'lock: childDecor draws under the children and over them',
