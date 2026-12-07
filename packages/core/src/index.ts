@@ -276,7 +276,10 @@ export {
   declutterTexts,
   DEFAULT_DECLUTTER,
   type DeclutterThresholds,
-  type DeclutteredTexts
+  type DeclutteredTexts,
+  progressiveDetail,
+  DEFAULT_PROGRESSIVE_DETAIL,
+  type ProgressiveDetailOptions
 } from './composite/declutter';
 export {
   removeOverlaps,

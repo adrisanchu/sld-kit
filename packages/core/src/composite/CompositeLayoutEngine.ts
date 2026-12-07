@@ -180,6 +180,15 @@ export interface CompositeLayoutRequest {
    * place with `filterLayout`, so nothing moves).
    */
   visible?: Iterable<string> | null;
+  /**
+   * Box view: push the `expanded` drawings and their neighbours apart, so an
+   * opened drawing never covers a box (e.g. drawings opening as a view zooms
+   * in). Only children meeting `within` (e.g. the view, grown a little) may
+   * move; the others hold still, so nothing far away jumps. Locked children
+   * and `fixed` ids never move. `true` lets every child move. Ignored without
+   * `expanded` children, and in detail view (see `detailSpread`).
+   */
+  spreadExpanded?: boolean | { within?: Rect };
 }
 
 /**
@@ -1295,6 +1304,8 @@ export class CompositeLayoutEngine {
   private passLines: CompositeLine[] | null = null;
   /** Frozen layout state per composite (`freeze`); a WeakMap, so a dropped document takes its state with it. */
   private frozen = new WeakMap<CompositeDocument, FrozenState>();
+  /** Last spread of opened drawings in box view (`spreadExpanded`), keyed by its inputs. */
+  private openedMemo: { key: string; offsets: Map<string, Point> } | null = null;
   /** Last detail spread, keyed by its inputs, so re-renders don't re-solve it. */
   private spreadMemo: { key: string; offsets: Map<string, Point> } | null = null;
   /**
@@ -1452,6 +1463,8 @@ export class CompositeLayoutEngine {
       if (!boxMode) children = this.applyEffectiveDirections(doc, children, engine, autoFacing, peerCenterOf, placeOf);
       // An expanded child is real detail geometry too: same arrow re-layout.
       else if (expanded.size) children = this.applyEffectiveDirections(doc, children, this.childEngine, autoFacing, peerCenterOf, placeOf, expanded);
+      // Opened drawings make room around them (box view).
+      if (boxMode && expanded.size && request.spreadExpanded) children = this.spreadOpened(children, request, placeOf);
       // Spread on the final frames (the arrow re-layout may have resized them).
       if (spread) children = this.spreadDetail(doc, children, request, placeOf);
       return this.share(doc, this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf));
@@ -1583,6 +1596,44 @@ export class CompositeLayoutEngine {
       const d = solved.get(child.instance.id);
       if (!d || (!d.x && !d.y)) return child;
       return this.makeChildLayout(child.instance, child.layout, false, { ...placeOf(child.instance), shift: d });
+    });
+  }
+
+  /**
+   * Box view with drawings opened in place (`spreadExpanded`): push them and
+   * their neighbours apart, moving only children that meet `within`. Shifted
+   * boxes stay boxes. Memoised on its inputs; not frozen, since the opened set
+   * changes as the view moves.
+   */
+  private spreadOpened(
+    children: ChildLayout[],
+    request: CompositeLayoutRequest,
+    placeOf: (instance: DiagramInstance) => ChildPlacement
+  ): ChildLayout[] {
+    const gap = this.spreadGap ?? DETAIL_SPREAD_GAP;
+    const within = typeof request.spreadExpanded === 'object' ? (request.spreadExpanded.within ?? null) : null;
+    const meets = (r: Rect) =>
+      !within ||
+      (r.x <= within.x + within.width &&
+        within.x <= r.x + r.width &&
+        r.y <= within.y + within.height &&
+        within.y <= r.y + r.height);
+    const pinned = new Set(request.fixed ?? []);
+    const fixedIds = children
+      .filter((c) => pinned.has(c.instance.id) || (!request.ignoreLocks && c.instance.locked) || !meets(c.worldBounds))
+      .map((c) => c.instance.id);
+    const items = children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }));
+    const key = [gap, fixedIds.join(','), ...items.map(({ id, rect: r }) => `${id}:${r.x},${r.y},${r.width},${r.height}`)].join('|');
+    let offsets = this.openedMemo?.key === key ? this.openedMemo.offsets : null;
+    if (!offsets) {
+      offsets = removeOverlaps(items, { gap, fixed: fixedIds, expand: false });
+      this.openedMemo = { key, offsets };
+    }
+    const solved = offsets;
+    return children.map((child) => {
+      const d = solved.get(child.instance.id);
+      if (!d || (!d.x && !d.y)) return child;
+      return this.makeChildLayout(child.instance, child.layout, !child.expanded, { ...placeOf(child.instance), shift: d });
     });
   }
 
