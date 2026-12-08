@@ -20,5 +20,12 @@ export * from './composite/types';
 export { COMPOSITE_SCHEMA_VERSION, validateComposite, checkComposite } from './composite/validate';
 
 // ── Shared ───────────────────────────────────────────────────────────────────
-export { SldParseError, DuplicateIdError, type CheckResult } from './errors';
+export { SldParseError, DuplicateIdError, jsonPointer, type CheckResult, type SldParseErrorDetails } from './errors';
+export {
+  DIAGRAM_RULES,
+  COMPOSITE_RULES,
+  type ValidationRule,
+  type DiagramRuleCode,
+  type CompositeRuleCode
+} from './rules';
 export { detectDocumentKind, type DocumentKind } from './kind';

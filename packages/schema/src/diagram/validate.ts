@@ -1,6 +1,7 @@
 import { EXTERNAL_ASSET_KINDS } from './types';
 import type { ElementJson, Endpoint, GeoLocation, SldDocumentJson } from './types';
-import { SldParseError, type CheckResult } from '../errors';
+import { SldParseError, jsonPointer, type CheckResult } from '../errors';
+import type { DiagramRuleCode } from '../rules';
 
 /** The single-diagram format version this package reads and writes. */
 export const SLD_SCHEMA_VERSION = 2;
@@ -54,26 +55,26 @@ export function checkDiagram(input: unknown): CheckResult {
  */
 function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocumentJson } {
   const errors: SldParseError[] = [];
-  const fail = (msg: string) => errors.push(new SldParseError(msg));
+  const fail: Fail = (code, path, msg) => errors.push(new SldParseError(msg, { code, path }));
 
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    fail('Document is not a valid JSON object');
+    fail('D001', '', 'Document is not a valid JSON object');
     return { errors };
   }
   let json = input as Record<string, unknown>;
 
   if (typeof json.version !== 'number' || !Number.isInteger(json.version)) {
-    fail('Missing schema version number');
+    fail('D002', '/version', 'Missing schema version number');
     return { errors };
   }
   if (json.version > SLD_SCHEMA_VERSION) {
-    fail(`Unsupported schema version ${json.version} (maximum: ${SLD_SCHEMA_VERSION})`);
+    fail('D003', '/version', `Unsupported schema version ${json.version} (maximum: ${SLD_SCHEMA_VERSION})`);
     return { errors };
   }
   while ((json.version as number) < SLD_SCHEMA_VERSION) {
     const migrate = migrations.get(json.version as number);
     if (!migrate) {
-      fail(`No migration available from version ${json.version}`);
+      fail('D004', '/version', `No migration available from version ${json.version}`);
       return { errors };
     }
     json = migrate(json);
@@ -82,10 +83,10 @@ function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocu
   const meta = json.meta as Record<string, unknown> | undefined;
   const metaOk = !!meta && typeof meta === 'object';
   if (!metaOk) {
-    fail('Missing meta block');
+    fail('D010', '/meta', 'Missing meta block');
   } else {
-    if (typeof meta.id !== 'string' || !meta.id) fail('Invalid meta.id');
-    if (typeof meta.name !== 'string') fail('Invalid meta.name');
+    if (typeof meta.id !== 'string' || !meta.id) fail('D011', '/meta/id', 'Invalid meta.id');
+    if (typeof meta.name !== 'string') fail('D012', '/meta/name', 'Invalid meta.name');
   }
 
   const grid = json.grid as Record<string, unknown> | undefined;
@@ -93,34 +94,35 @@ function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocu
   const cols = grid?.cols;
   let gridOk = false;
   if (!grid || typeof grid !== 'object') {
-    fail('Missing grid block');
+    fail('D020', '/grid', 'Missing grid block');
   } else if (!isNonNegativeInt(rows) || !isNonNegativeInt(cols)) {
-    fail('Invalid grid dimensions');
+    fail('D021', '/grid', 'Invalid grid dimensions');
   } else {
     gridOk = true;
   }
 
   if (!Array.isArray(json.elements)) {
-    fail('Missing element list');
+    fail('D030', '/elements', 'Missing element list');
     return { errors };
   }
   const elements = json.elements as Record<string, unknown>[];
 
   const ids = new Set<string>();
   const busBarRows = new Set<number>();
-  for (const el of elements) {
+  for (const [i, el] of elements.entries()) {
+    const at = (...rest: (string | number)[]) => jsonPointer('elements', i, ...rest);
     if (typeof el?.id !== 'string' || !el.id) {
-      fail('Element without id');
+      fail('D040', at('id'), 'Element without id');
       continue;
     }
-    if (ids.has(el.id)) fail(`Duplicate id: ${el.id}`);
+    if (ids.has(el.id)) fail('D041', at('id'), `Duplicate id: ${el.id}`);
     ids.add(el.id);
-    if (typeof el.label !== 'string') fail(`Element ${el.id}: invalid label`);
+    if (typeof el.label !== 'string') fail('D042', at('label'), `Element ${el.id}: invalid label`);
 
     switch (el.kind) {
       case 'busbar':
         if (!isNonNegativeInt(el.row) || (gridOk && (el.row as number) >= (rows as number))) {
-          fail(`Bus bar ${el.id}: row out of range`);
+          fail('D050', at('row'), `Bus bar ${el.id}: row out of range`);
         } else {
           busBarRows.add(el.row as number);
         }
@@ -129,10 +131,10 @@ function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocu
         // PositionType is an open string: accept any non-empty string. The
         // theme and naming maps supply defaults; unknown types fall back.
         if (typeof el.type !== 'string' || !el.type) {
-          fail(`Position ${el.id}: missing type`);
+          fail('D060', at('type'), `Position ${el.id}: missing type`);
         }
         if (!isNonNegativeInt(el.row) || (gridOk && (el.row as number) >= (rows as number))) {
-          fail(`Position ${el.id}: row out of range`);
+          fail('D061', at('row'), `Position ${el.id}: row out of range`);
         }
         const colSpan = el.colSpan ?? 1;
         if (
@@ -140,40 +142,48 @@ function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocu
           !isPositiveInt(colSpan) ||
           (gridOk && (el.col as number) + (colSpan as number) > (cols as number))
         ) {
-          fail(`Position ${el.id}: column out of range`);
+          fail('D062', at('col'), `Position ${el.id}: column out of range`);
         }
         if (el.subElements !== undefined && !Array.isArray(el.subElements)) {
-          fail(`Position ${el.id}: invalid subElements`);
+          fail('D063', at('subElements'), `Position ${el.id}: invalid subElements`);
         }
         if (el.state !== undefined && el.state !== 'open' && el.state !== 'closed') {
-          fail(`Position ${el.id}: invalid state (expected "open" or "closed")`);
+          fail('D064', at('state'), `Position ${el.id}: invalid state (expected "open" or "closed")`);
         }
         break;
       }
       case 'connection':
-        validateEndpoint(el.from, el.id, 'from', fail);
-        validateEndpoint(el.to, el.id, 'to', fail);
+        validateEndpoint(el.from, el.id, 'from', at('from'), fail);
+        validateEndpoint(el.to, el.id, 'to', at('to'), fail);
         break;
       default:
-        fail(`Element ${el.id}: unknown kind "${el.kind}"`);
+        fail('D043', at('kind'), `Element ${el.id}: unknown kind "${el.kind}"`);
     }
   }
 
   // Referential + structural integrity across elements.
-  for (const el of elements) {
+  for (const [i, el] of elements.entries()) {
     if (el.kind === 'position' && typeof el.row === 'number' && busBarRows.has(el.row)) {
-      fail(`Position ${el.id}: shares a row with a bus bar`);
+      fail('D065', jsonPointer('elements', i, 'row'), `Position ${el.id}: shares a row with a bus bar`);
     }
     if (el.kind === 'connection') {
       for (const side of ['from', 'to'] as const) {
         const ep = el[side] as Endpoint | undefined;
         if (ep?.kind === 'element') {
           if (!ids.has(ep.id)) {
-            fail(`Connection ${el.id}: references missing element ${ep.id}`);
+            fail(
+              'D090',
+              jsonPointer('elements', i, side, 'id'),
+              `Connection ${el.id}: references missing element ${ep.id}`
+            );
           } else {
             const target = elements.find((e) => e.id === ep.id);
             if (target?.kind === 'connection') {
-              fail(`Connection ${el.id}: cannot connect to another connection`);
+              fail(
+                'D091',
+                jsonPointer('elements', i, side, 'id'),
+                `Connection ${el.id}: cannot connect to another connection`
+              );
             }
           }
         }
@@ -183,13 +193,19 @@ function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocu
 
   // Branch ids are external ids like connection ids: unique in the document.
   const branchIds = new Set<string>();
-  for (const el of elements) {
+  for (const [i, el] of elements.entries()) {
     if (el.kind !== 'connection') continue;
     for (const side of ['from', 'to'] as const) {
       const ep = el[side] as { kind?: unknown; branch?: { id?: unknown } } | undefined;
       const id = ep?.kind === 'external' ? ep.branch?.id : undefined;
       if (typeof id !== 'string' || !id) continue;
-      if (ids.has(id) || branchIds.has(id)) fail(`Connection ${el.id}: branch id "${id}" is already used`);
+      if (ids.has(id) || branchIds.has(id)) {
+        fail(
+          'D092',
+          jsonPointer('elements', i, side, 'branch', 'id'),
+          `Connection ${el.id}: branch id "${id}" is already used`
+        );
+      }
       branchIds.add(id);
     }
   }
@@ -232,51 +248,61 @@ function isPositiveInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1;
 }
 
-function validateEndpoint(ep: unknown, connId: string, side: 'from' | 'to', fail: (msg: string) => void): void {
+type Fail = (code: DiagramRuleCode, path: string, message: string) => void;
+
+function validateEndpoint(ep: unknown, connId: string, side: 'from' | 'to', base: string, fail: Fail): void {
   const e = ep as Partial<Endpoint> | undefined;
   if (!e || typeof e !== 'object') {
-    fail(`Connection ${connId}: invalid ${side} endpoint`);
+    fail('D070', base, `Connection ${connId}: invalid ${side} endpoint`);
     return;
   }
   if (e.kind === 'element') {
     if (typeof (e as { id?: unknown }).id !== 'string') {
-      fail(`Connection ${connId}: ${side} endpoint without id`);
+      fail('D071', `${base}/id`, `Connection ${connId}: ${side} endpoint without id`);
     }
     const tap = (e as { tap?: unknown }).tap;
     if (tap !== undefined && tap !== 'above' && tap !== 'below') {
-      fail(`Connection ${connId}: invalid connection point (tap)`);
+      fail('D072', `${base}/tap`, `Connection ${connId}: invalid connection point (tap)`);
     }
     return;
   }
   if (e.kind === 'external') {
     const ext = e as { asset?: unknown; label?: unknown; direction?: unknown; side?: unknown; branch?: unknown };
     if (!EXTERNAL_ASSETS.includes(ext.asset as string)) {
-      fail(`Connection ${connId}: unknown external asset "${ext.asset}"`);
+      fail('D073', `${base}/asset`, `Connection ${connId}: unknown external asset "${ext.asset}"`);
     }
     if (typeof ext.label !== 'string') {
-      fail(`Connection ${connId}: invalid external label`);
+      fail('D074', `${base}/label`, `Connection ${connId}: invalid external label`);
     }
     if (ext.direction !== undefined && !['up', 'down', 'left', 'right'].includes(ext.direction as string)) {
-      fail(`Connection ${connId}: invalid external direction`);
+      fail('D075', `${base}/direction`, `Connection ${connId}: invalid external direction`);
     }
     if (ext.side !== undefined && ext.side !== 'left' && ext.side !== 'right') {
-      fail(`Connection ${connId}: invalid lane side`);
+      fail('D076', `${base}/side`, `Connection ${connId}: invalid lane side`);
     }
     if (ext.asset === 'transformer3w') {
       const b = ext.branch as { id?: unknown; label?: unknown } | undefined;
       if (!b || typeof b !== 'object') {
-        fail(`Connection ${connId}: a three-winding transformer needs a branch (its third winding)`);
+        fail(
+          'D077',
+          `${base}/branch`,
+          `Connection ${connId}: a three-winding transformer needs a branch (its third winding)`
+        );
       } else if (typeof b.id !== 'string' || !b.id) {
-        fail(`Connection ${connId}: branch without id`);
+        fail('D078', `${base}/branch/id`, `Connection ${connId}: branch without id`);
       } else if (typeof b.label !== 'string') {
-        fail(`Connection ${connId}: invalid branch label`);
+        fail('D079', `${base}/branch/label`, `Connection ${connId}: invalid branch label`);
       }
     } else if (ext.branch !== undefined) {
-      fail(`Connection ${connId}: only a three-winding transformer (transformer3w) has a branch`);
+      fail(
+        'D080',
+        `${base}/branch`,
+        `Connection ${connId}: only a three-winding transformer (transformer3w) has a branch`
+      );
     }
     return;
   }
-  fail(`Connection ${connId}: unknown endpoint kind`);
+  fail('D081', `${base}/kind`, `Connection ${connId}: unknown endpoint kind`);
 }
 
 // v1 → v2 is a pure widening: `tap` and `side` are both optional and derived

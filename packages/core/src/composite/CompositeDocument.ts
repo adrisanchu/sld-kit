@@ -93,7 +93,9 @@ export class CompositeDocument {
 
   /** Add a child. Throws {@link DuplicateIdError} if its id is taken, leaving the composite unchanged. */
   addChild(inst: DiagramInstance): void {
-    if (this.children.has(inst.id)) throw new DuplicateIdError([inst.id], `Duplicate child id: ${inst.id}`);
+    if (this.children.has(inst.id)) {
+      throw new DuplicateIdError([inst.id], `Duplicate child id: ${inst.id}`, { code: 'C022' });
+    }
     this.children.set(inst.id, inst);
     this.emit({ type: 'children', ids: [inst.id] });
   }
@@ -160,7 +162,9 @@ export class CompositeDocument {
 
   /** Add a line. Throws {@link DuplicateIdError} if its id is taken, leaving the composite unchanged. */
   addLine(line: CompositeLine): void {
-    if (this.lines.has(line.id)) throw new DuplicateIdError([line.id], `Duplicate line id: ${line.id}`);
+    if (this.lines.has(line.id)) {
+      throw new DuplicateIdError([line.id], `Duplicate line id: ${line.id}`, { code: 'C042' });
+    }
     this.lines.set(line.id, line);
     this.emit({ type: 'lines', ids: [line.id] });
   }

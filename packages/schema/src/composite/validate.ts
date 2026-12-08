@@ -1,5 +1,6 @@
 import { LABEL_ANCHORS, type ExternalDirection, type LabelAnchor } from '../diagram/types';
-import { SldParseError, type CheckResult } from '../errors';
+import { SldParseError, jsonPointer, type CheckResult } from '../errors';
+import type { CompositeRuleCode } from '../rules';
 import {
   DEFAULT_LINE_KIND,
   LINE_NAME_ALONGS,
@@ -53,7 +54,7 @@ export function checkComposite(input: unknown): CheckResult {
   return { ok: errors.length === 0, errors };
 }
 
-type Fail = (message: string) => void;
+type Fail = (code: CompositeRuleCode, path: string, message: string) => void;
 
 /**
  * Validate (and migrate) unknown input, collecting every problem instead of
@@ -66,10 +67,10 @@ type Fail = (message: string) => void;
  */
 function parseComposite(input: unknown): { errors: SldParseError[]; doc?: CompositeDocumentJson } {
   const errors: SldParseError[] = [];
-  const fail: Fail = (msg) => errors.push(new SldParseError(msg));
+  const fail: Fail = (code, path, msg) => errors.push(new SldParseError(msg, { code, path }));
 
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    fail('Composite is not a valid JSON object');
+    fail('C001', '', 'Composite is not a valid JSON object');
     return { errors };
   }
   const json = input as Record<string, unknown>;
@@ -79,29 +80,29 @@ function parseComposite(input: unknown): { errors: SldParseError[]; doc?: Compos
   // below the current one yet — when past versions actually diverge in shape,
   // per-version migrations slot in here.
   if (typeof json.version !== 'number' || !Number.isInteger(json.version)) {
-    fail('Missing composite schema version number');
+    fail('C002', '/version', 'Missing composite schema version number');
     return { errors };
   }
   if (json.version > COMPOSITE_SCHEMA_VERSION) {
-    fail(`Unsupported composite version ${json.version} (maximum: ${COMPOSITE_SCHEMA_VERSION})`);
+    fail('C003', '/version', `Unsupported composite version ${json.version} (maximum: ${COMPOSITE_SCHEMA_VERSION})`);
     return { errors };
   }
 
   if (json.kind !== 'composite') {
-    fail('Document is not a composite');
+    fail('C004', '/kind', 'Document is not a composite');
     return { errors };
   }
 
   const meta = json.meta as Record<string, unknown> | undefined;
   if (!meta || typeof meta !== 'object') {
-    fail('Missing meta block');
+    fail('C010', '/meta', 'Missing meta block');
   } else {
-    if (typeof meta.id !== 'string' || !meta.id) fail('Invalid meta.id');
-    if (typeof meta.name !== 'string') fail('Invalid meta.name');
+    if (typeof meta.id !== 'string' || !meta.id) fail('C011', '/meta/id', 'Invalid meta.id');
+    if (typeof meta.name !== 'string') fail('C012', '/meta/name', 'Invalid meta.name');
   }
 
   if (!Array.isArray(json.children)) {
-    fail('Missing child list');
+    fail('C020', '/children', 'Missing child list');
     return { errors };
   }
   const children = parseChildren(json.children as Record<string, unknown>[], fail);
@@ -136,34 +137,35 @@ function parseComposite(input: unknown): { errors: SldParseError[]; doc?: Compos
 function parseChildren(rawChildren: Record<string, unknown>[], fail: Fail): DiagramInstanceJson[] {
   const ids = new Set<string>();
   const children: DiagramInstanceJson[] = [];
-  for (const child of rawChildren) {
+  for (const [i, child] of rawChildren.entries()) {
+    const at = (...rest: (string | number)[]) => jsonPointer('children', i, ...rest);
     if (typeof child?.id !== 'string' || !child.id) {
-      fail('Child without id');
+      fail('C021', at('id'), 'Child without id');
       continue;
     }
     const id = child.id;
     let ok = true;
-    const childFail: Fail = (msg) => {
+    const childFail: Fail = (code, path, msg) => {
       ok = false;
-      fail(msg);
+      fail(code, path, msg);
     };
-    if (ids.has(id)) childFail(`Duplicate child id: ${id}`);
+    if (ids.has(id)) childFail('C022', at('id'), `Duplicate child id: ${id}`);
     ids.add(id);
     if (typeof child.libraryId !== 'string' || !child.libraryId) {
-      childFail(`Child ${id}: invalid libraryId`);
+      childFail('C023', at('libraryId'), `Child ${id}: invalid libraryId`);
     }
     if (!isFinite(child.x) || !isFinite(child.y) || !isFinite(child.angleDeg)) {
-      childFail(`Child ${id}: invalid transform`);
+      childFail('C024', at(), `Child ${id}: invalid transform`);
     }
     if (child.labelAnchor !== undefined && !LABEL_ANCHORS.includes(child.labelAnchor as LabelAnchor)) {
-      childFail(`Child ${id}: invalid labelAnchor`);
+      childFail('C025', at('labelAnchor'), `Child ${id}: invalid labelAnchor`);
     }
     if (child.labelDirection !== undefined && !isFinite(child.labelDirection)) {
-      childFail(`Child ${id}: invalid labelDirection`);
+      childFail('C026', at('labelDirection'), `Child ${id}: invalid labelDirection`);
     }
-    const portDirections = parsePortDirections(child.portDirections, id, childFail);
+    const portDirections = parsePortDirections(child.portDirections, id, at('portDirections'), childFail);
     if (child.locked !== undefined && typeof child.locked !== 'boolean') {
-      childFail(`Child ${id}: invalid locked (expected true or false)`);
+      childFail('C029', at('locked'), `Child ${id}: invalid locked (expected true or false)`);
     }
     if (!ok) continue;
     children.push({
@@ -189,17 +191,22 @@ function parseChildren(rawChildren: Record<string, unknown>[], fail: Fail): Diag
 function parsePortDirections(
   input: unknown,
   childId: string,
+  base: string,
   fail: Fail
 ): Record<string, ExternalDirection> | undefined {
   if (input === undefined) return undefined;
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    fail(`Child ${childId}: invalid portDirections`);
+    fail('C027', base, `Child ${childId}: invalid portDirections`);
     return undefined;
   }
   const out: Record<string, ExternalDirection> = {};
   for (const [connectionId, dir] of Object.entries(input as Record<string, unknown>)) {
     if (!EXTERNAL_DIRECTIONS.includes(dir as ExternalDirection)) {
-      fail(`Child ${childId}: invalid port direction "${String(dir)}" for ${connectionId}`);
+      fail(
+        'C028',
+        base + jsonPointer(connectionId),
+        `Child ${childId}: invalid port direction "${String(dir)}" for ${connectionId}`
+      );
       continue;
     }
     out[connectionId] = dir as ExternalDirection;
@@ -215,48 +222,50 @@ function parsePortDirections(
 function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
   if (input === undefined) return [];
   if (!Array.isArray(input)) {
-    fail('Invalid line list');
+    fail('C040', '/lines', 'Invalid line list');
     return [];
   }
 
   const ids = new Set<string>();
   const lines: CompositeLineJson[] = [];
-  for (const raw of input as Record<string, unknown>[]) {
+  for (const [i, raw] of (input as Record<string, unknown>[]).entries()) {
+    const at = (...rest: (string | number)[]) => jsonPointer('lines', i, ...rest);
     if (typeof raw?.id !== 'string' || !raw.id) {
-      fail('Line without id');
+      fail('C041', at('id'), 'Line without id');
       continue;
     }
     const id = raw.id;
     let ok = true;
-    const lineFail: Fail = (msg) => {
+    const lineFail: Fail = (code, path, msg) => {
       ok = false;
-      fail(msg);
+      fail(code, path, msg);
     };
-    if (ids.has(id)) lineFail(`Duplicate line id: ${id}`);
+    if (ids.has(id)) lineFail('C042', at('id'), `Duplicate line id: ${id}`);
     ids.add(id);
     if (raw.kind !== undefined && (typeof raw.kind !== 'string' || !raw.kind)) {
-      lineFail(`Line ${id}: invalid kind`);
+      lineFail('C043', at('kind'), `Line ${id}: invalid kind`);
     }
     if (raw.routing !== undefined && (typeof raw.routing !== 'string' || !raw.routing)) {
-      lineFail(`Line ${id}: invalid routing`);
+      lineFail('C044', at('routing'), `Line ${id}: invalid routing`);
     }
     if (raw.name !== undefined && typeof raw.name !== 'string') {
-      lineFail(`Line ${id}: invalid name`);
+      lineFail('C045', at('name'), `Line ${id}: invalid name`);
     }
     if (raw.namePlacement !== undefined && !isLineNamePlacement(raw.namePlacement)) {
-      lineFail(`Line ${id}: invalid name placement`);
+      lineFail('C046', at('namePlacement'), `Line ${id}: invalid name placement`);
     }
     if (!Array.isArray(raw.vertices) || raw.vertices.length < 2) {
-      lineFail(`Line ${id}: needs at least two vertices`);
+      lineFail('C047', at('vertices'), `Line ${id}: needs at least two vertices`);
       continue;
     }
     const vertices: LineVertexJson[] = [];
-    for (const v of raw.vertices as Record<string, unknown>[]) {
+    for (const [j, v] of (raw.vertices as Record<string, unknown>[]).entries()) {
       if (v?.kind === 'point') {
-        if (!isFinite(v.x) || !isFinite(v.y)) lineFail(`Line ${id}: invalid point vertex`);
+        if (!isFinite(v.x) || !isFinite(v.y)) lineFail('C048', at('vertices', j), `Line ${id}: invalid point vertex`);
         else vertices.push({ kind: 'point', x: round2(v.x), y: round2(v.y) });
       } else if (v?.kind === 'rel') {
-        if (!isFinite(v.t) || !isFinite(v.ox) || !isFinite(v.oy)) lineFail(`Line ${id}: invalid rel vertex`);
+        if (!isFinite(v.t) || !isFinite(v.ox) || !isFinite(v.oy))
+          lineFail('C049', at('vertices', j), `Line ${id}: invalid rel vertex`);
         else vertices.push({ kind: 'rel', t: round2(v.t), ox: round2(v.ox), oy: round2(v.oy) });
       } else if (v?.kind === 'anchor') {
         if (
@@ -265,12 +274,12 @@ function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
           typeof v.connectionId !== 'string' ||
           !v.connectionId
         ) {
-          lineFail(`Line ${id}: invalid anchor vertex`);
+          lineFail('C050', at('vertices', j), `Line ${id}: invalid anchor vertex`);
         } else {
           vertices.push({ kind: 'anchor', instanceId: v.instanceId, connectionId: v.connectionId });
         }
       } else {
-        lineFail(`Line ${id}: unknown vertex kind`);
+        lineFail('C051', at('vertices', j, 'kind'), `Line ${id}: unknown vertex kind`);
       }
     }
     if (!ok) continue;
