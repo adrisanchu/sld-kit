@@ -1,0 +1,65 @@
+{
+  "name": "@sld-kit/schema",
+  "version": "0.1.0",
+  "description": "The SLD JSON format: types, validation with error codes, JSON Schema files and a conformance suite for single-line (electrical) diagrams. Language-neutral contract behind @sld-kit/core.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "author": "Adrian Sanchez R",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrisanchu/sld-kit.git",
+    "directory": "packages/schema"
+  },
+  "homepage": "https://adrisanchu.github.io/sld-kit/docs/schema/",
+  "keywords": [
+    "sld",
+    "single-line-diagram",
+    "electrical",
+    "json-schema",
+    "file-format",
+    "validation"
+  ],
+  "files": [
+    "dist",
+    "schema",
+    "conformance"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./diagram.v2.schema.json": "./schema/diagram.v2.schema.json",
+    "./composite.v2.schema.json": "./schema/composite.v2.schema.json",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gen:schema": "node scripts/gen-json-schema.mjs",
+    "prepublishOnly": "pnpm run build",
+    "verify:pack": "pnpm run build && publint && attw --pack --ignore-rules cjs-resolves-to-esm"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.4",
+    "ajv": "^8.17.1",
+    "publint": "^0.3.0",
+    "ts-json-schema-generator": "^2.4.0",
+    "tsup": "^8.3.5",
+    "vitest": "^2.1.8"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
