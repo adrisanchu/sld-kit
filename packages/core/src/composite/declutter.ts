@@ -54,34 +54,21 @@ export function declutterTexts(inView: number, thresholds: DeclutterThresholds =
 }
 
 /**
- * Progressive detail: a box view opens the children in view into their
- * drawings as it zooms in, like places appearing on a map — once at most
- * `open` children are in view, and kept open (as the view moves) until more
- * than `close` are, so they don't flicker at the threshold.
+ * Opening the children in view (box view of a composite too large for detail
+ * view): a UI offers to open them into their drawings once at most `max` are
+ * in view — the user decides; nothing opens on its own.
  */
-export interface ProgressiveDetailOptions {
-  /** Open the children in view once at most this many are (default 25). */
-  open?: number;
-  /** Close them again once more than this many are (default 30). */
-  close?: number;
-}
-
-export const DEFAULT_PROGRESSIVE_DETAIL: Required<ProgressiveDetailOptions> = { open: 25, close: 30 };
+export const DEFAULT_OPEN_IN_VIEW = 25;
 
 /**
- * The children to open (ids, in layout order) for a view, given those open
- * now. Count on the plain box layout (nothing opened): an opened drawing is
- * bigger than its box, so counting on it would change the answer. Feed the
- * result to the engine as `expanded` (with `spreadExpanded`, so the drawings
- * make room).
+ * The children a box view may open into their drawings (ids, in layout
+ * order): those meeting `view`, when there are at most `max` (default
+ * {@link DEFAULT_OPEN_IN_VIEW}); none when there are more. Count on the plain
+ * box layout (nothing opened): an opened drawing is bigger than its box. Feed
+ * the ids to the engine as `expanded`, with `spreadExpanded` so the drawings
+ * make room.
  */
-export function progressiveDetail(
-  boxLayout: CompositeLayout,
-  view: Rect,
-  opened: readonly string[],
-  options: ProgressiveDetailOptions = {}
-): string[] {
-  const { open, close } = { ...DEFAULT_PROGRESSIVE_DETAIL, ...options };
+export function openableInView(boxLayout: CompositeLayout, view: Rect, max = DEFAULT_OPEN_IN_VIEW): string[] {
   const inView = boxLayout.children
     .filter((c) => {
       const b = c.worldBounds;
@@ -90,5 +77,5 @@ export function progressiveDetail(
       );
     })
     .map((c) => c.instance.id);
-  return inView.length <= (opened.length ? close : open) ? inView : [];
+  return inView.length <= max ? inView : [];
 }

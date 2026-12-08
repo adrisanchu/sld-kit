@@ -7,7 +7,7 @@ import {
   Serializer,
   buildDocument,
   findOverlaps,
-  progressiveDetail,
+  openableInView,
   type CompositeLayout,
   type Rect
 } from '../src';
@@ -48,25 +48,20 @@ const boundsOf = (layout: CompositeLayout, id: string) =>
 const overlaps = (layout: CompositeLayout) =>
   findOverlaps(layout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds })));
 
-describe('progressiveDetail', () => {
+describe('openableInView', () => {
   const layout = new CompositeLayoutEngine().layout(row(40, 1000));
   /** A view over the first `k` boxes. */
   const viewOver = (k: number): Rect => ({ x: -10, y: -100, width: (k - 1) * 1000 + 220, height: 300 });
 
-  it('opens the children in view once few enough are', () => {
-    expect(progressiveDetail(layout, viewOver(20), [])).toHaveLength(20);
-    expect(progressiveDetail(layout, viewOver(28), [])).toEqual([]);
+  it('offers the children in view once few enough are', () => {
+    expect(openableInView(layout, viewOver(20))).toHaveLength(20);
+    expect(openableInView(layout, viewOver(25))).toHaveLength(25);
+    expect(openableInView(layout, viewOver(26))).toEqual([]);
   });
 
-  it('keeps them open until clearly more are in view', () => {
-    const opened = progressiveDetail(layout, viewOver(20), []);
-    expect(progressiveDetail(layout, viewOver(28), opened)).toHaveLength(28);
-    expect(progressiveDetail(layout, viewOver(35), opened)).toEqual([]);
-  });
-
-  it('takes its own thresholds', () => {
-    expect(progressiveDetail(layout, viewOver(8), [], { open: 5, close: 10 })).toEqual([]);
-    expect(progressiveDetail(layout, viewOver(5), [], { open: 5, close: 10 })).toHaveLength(5);
+  it('takes its own limit', () => {
+    expect(openableInView(layout, viewOver(8), 5)).toEqual([]);
+    expect(openableInView(layout, viewOver(5), 5)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
   });
 });
 

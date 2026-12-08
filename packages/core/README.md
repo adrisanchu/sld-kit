@@ -655,10 +655,29 @@ imported at once. Full rules in
   returns one undoable command for what moved, or `null`. Locked children stay
   put unless `includeLocked`.
 
-Layouts are **structurally shared**: a child that comes out the same as in the
-engine's previous layout of that composite keeps the very same `ChildLayout`
-object, so renderers can skip it by identity (React `memo`, Vue `shallowRef`,
-Svelte `immutable`). Treat layouts as read-only.
+- **Detail view is for a small set.** With more than `maxDetailChildren`
+  shown children (option, default `DEFAULT_MAX_DETAIL_CHILDREN` = 100;
+  `Infinity` lifts it), a detail layout comes out as the box view, flagged
+  `detailLimited`; `layout.boxMode` is the view it is. Request options:
+  `visible` (detail view lays out only these children: a filtered subset is
+  quick) and `boxMode` (box or detail for this pass, whatever `meta.boxMode`
+  says). A composite with more than 100 children saved in detail view now
+  opens as boxes.
+- **Opening the children in view.** `openableInView(boxLayout, view, max)`
+  (default 25) lists the children a zoomed-in box view may open into their
+  drawings; pass them as `expanded` with `spreadExpanded: { within }` and the
+  drawings push their neighbours apart (only children meeting `within` move).
+- **Decluttering.** `declutterTexts(childrenInView(layout, view), { lineTexts,
+  elementLabels })` says which ranks of text a view shows, from how crowded it
+  is: children's own names always; line ratings, names and hanging-tie labels
+  up to 150 in view; labels inside drawings up to 30.
+
+Layouts are **structurally shared**: a child, line, auto-link or hanging tie
+that comes out the same as in the engine's previous layout of that composite
+keeps the very same object, so renderers can skip it by identity (React
+`memo`, Vue `shallowRef`, Svelte `immutable`). Treat layouts as read-only.
+Measurements and the canvas side (culling, level of detail, panning) are in
+[`docs/composite.md`](../../docs/composite.md#rendering-at-scale-canvas).
 
 ## Serialization & compatibility
 
@@ -772,6 +791,8 @@ helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `childrenInRect` / `removeChildrenCommand`, the search helpers `searchChildren` /
 `matchRange` / `normalizeSearchText`, the layer-filter helpers `filterLayout` /
 `facetOptions` / `visibleChildIds` / `facetsHiding` (+ `DEFAULT_COMPOSITE_FACETS`),
+the view helpers `childrenInView` / `declutterTexts` / `openableInView` (+
+`DEFAULT_DECLUTTER`, `DEFAULT_OPEN_IN_VIEW`, `DEFAULT_MAX_DETAIL_CHILDREN`),
 and `tidyCommand`).
 
 See [`docs/architecture.md`](../../docs/architecture.md) for the design.
