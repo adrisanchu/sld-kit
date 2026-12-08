@@ -74,8 +74,11 @@ export class CompositeSvgExporter {
 
   export(doc: CompositeDocument, options: CompositeSvgExportOptions = {}): string {
     const theme = options.theme ? resolveTheme(options.theme) : this.theme;
-    const boxMode = options.boxMode ?? doc.meta.boxMode ?? false;
-    const layout = filterLayout(this.engine.layout(doc), options.visible ?? null);
+    // Laid out as the view asked for (detail view lays out only what's shown,
+    // up to the engine's `maxDetailChildren`), and drawn as it came out.
+    const visible = options.visible ?? null;
+    const layout = filterLayout(this.engine.layout(doc, { boxMode: options.boxMode, visible }), visible);
+    const boxMode = layout.boxMode ?? options.boxMode ?? doc.meta.boxMode ?? false;
     const pad = 40;
     const bounds = layout.bounds;
     const hasContent = bounds.width > 0 || bounds.height > 0;

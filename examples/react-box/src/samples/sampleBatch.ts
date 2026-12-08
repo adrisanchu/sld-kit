@@ -59,16 +59,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /**
  * Fictional tags for site `num` (its document's `meta.data`, see `tags.ts`):
  * a community per quadrant around the dense cluster's centre (none without a
- * location); most sites in service, a few being built or only planned. Whether
- * a site is connected isn't a tag: it follows from its switches.
+ * location; `k` is the batch's growth factor, see `scale`); most sites in
+ * service, a few being built or only planned. Whether a site is connected
+ * isn't a tag: it follows from its switches.
  */
-function siteTags(num: number, location: GeoLocation | null): SiteTags {
+function siteTags(num: number, location: GeoLocation | null, k: number): SiteTags {
   const community = location
-    ? location.lat >= 0.5
-      ? location.lng >= 0.6
+    ? location.lat >= 0.5 * k
+      ? location.lng >= 0.6 * k
         ? 'Eastmarch'
         : 'Highmoor'
-      : location.lng >= 0.6
+      : location.lng >= 0.6 * k
         ? 'Southreach'
         : 'Westholm'
     : undefined;
@@ -86,13 +87,24 @@ function sideTowards(from: GeoLocation, to: GeoLocation): ExternalDirection {
 
 const OPPOSITE: Record<ExternalDirection, ExternalDirection> = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
+export interface SampleOptions {
+  /**
+   * Grow the grid: `scale` times as many cluster and ring sites over an area
+   * `scale` times as large (same density, same kind of lines). `1` (default)
+   * is about a hundred diagrams; `11` about a thousand, to try the app at scale.
+   */
+  scale?: number;
+}
+
 /**
- * Generate the batch: about a hundred diagram files.
+ * Generate the batch: about a hundred diagram files (see `scale`).
  * @param seed change it for a different (still fictional) grid.
  */
-export function sampleBatch(seed = 7): SampleFile[] {
+export function sampleBatch(seed = 7, { scale = 1 }: SampleOptions = {}): SampleFile[] {
   const r = rng(seed);
   const between = (lo: number, hi: number) => lo + r() * (hi - lo);
+  // Side length grows with √scale, so the area (and the site count) grows with scale.
+  const k = Math.sqrt(scale);
 
   // ── Sites ────────────────────────────────────────────────────────────────
   const sites: Site[] = [];
@@ -102,8 +114,9 @@ export function sampleBatch(seed = 7): SampleFile[] {
     const levels = location && num % 4 === 0 ? [400, 220] : [r() < 0.7 ? 220 : 132];
     sites.push({ num, location, levels });
   };
-  for (let i = 0; i < 44; i++) add({ lat: between(0.1, 0.9), lng: between(0.1, 1.1) }); // dense cluster
-  for (let i = 0; i < 24; i++) add({ lat: between(-2, 2.6), lng: between(-2.5, 3.2) }); // looser ring
+  for (let i = 0; i < Math.round(44 * scale); i++) add({ lat: k * between(0.1, 0.9), lng: k * between(0.1, 1.1) }); // dense cluster
+  for (let i = 0; i < Math.round(24 * scale); i++)
+    add({ lat: between(-2 * k, 2.6 * k), lng: between(-2.5 * k, 3.2 * k) }); // looser ring
   [
     { lat: 5.4, lng: -3.8 },
     { lat: -4.6, lng: 5.9 },
@@ -190,7 +203,7 @@ export function sampleBatch(seed = 7): SampleFile[] {
           substation: site,
           voltageKv: kv,
           ...(s.location ? { location: s.location } : {}),
-          data: siteTags(s.num, s.location)
+          data: siteTags(s.num, s.location, k)
         },
         busbars: [{ id: 'bb', label: 'BB', row: 0, data: { busId: busId++ } }],
         bays

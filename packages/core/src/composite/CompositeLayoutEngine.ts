@@ -166,7 +166,37 @@ export interface CompositeLayoutRequest {
    * default: locked children are always fixed.
    */
   ignoreLocks?: boolean;
+  /**
+   * Lay out as box view (`true`) or detail view (`false`) for this pass,
+   * whatever the document's `meta.boxMode` says (a view choice, not an edit).
+   */
+  boxMode?: boolean;
+  /**
+   * The children a view shows (e.g. after a filter); `null` / absent = all.
+   * Detail view lays out **only** these: the rest take no part in the spread
+   * or the routing, and every line touching one of them is left out (a line
+   * still claims its feeders, as with `filterLayout`). It's also what
+   * `maxDetailChildren` counts. Box view lays everything out (hide the rest in
+   * place with `filterLayout`, so nothing moves).
+   */
+  visible?: Iterable<string> | null;
+  /**
+   * Box view: push the `expanded` drawings and their neighbours apart, so an
+   * opened drawing never covers a box (e.g. drawings opening as a view zooms
+   * in). Only children meeting `within` (e.g. the view, grown a little) may
+   * move; the others hold still, so nothing far away jumps. Locked children
+   * and `fixed` ids never move. `true` lets every child move. Ignored without
+   * `expanded` children, and in detail view (see `detailSpread`).
+   */
+  spreadExpanded?: boolean | { within?: Rect };
 }
+
+/**
+ * The most children a detail view lays out (see
+ * {@link CompositeLayoutOptions.maxDetailChildren}): beyond that, a view is a
+ * grid, and every drawing at once is noise, not detail.
+ */
+export const DEFAULT_MAX_DETAIL_CHILDREN = 100;
 
 /**
  * The frozen layout state of one composite (see `CompositeLayoutOptions.freeze`):
@@ -194,6 +224,38 @@ function childKey(c: ChildLayout): string {
     c.spreadOffset ?? null,
     c.instance.locked
   ]);
+}
+
+/** Everything a `CompositeLineLayout` shows, besides its `CompositeLine` (compared by identity). */
+function lineKey(ln: CompositeLineLayout): string {
+  const { line, ...drawn } = ln;
+  // The line mutates in place (commands): its own fields go in by value.
+  return JSON.stringify([drawn, line.kind, line.routing, line.name, line.namePlacement, line.data]);
+}
+
+type Shared<T> = Map<string, { key: string; item: T }>;
+
+/** Last pass's layouts of one composite, by id (see `CompositeLayoutEngine.share`). */
+interface SharedLayouts {
+  children: Shared<ChildLayout>;
+  lines: Shared<CompositeLineLayout>;
+  links: Shared<CompositeLink>;
+  hangers: Shared<HangingTieLayout>;
+}
+
+/** Last pass's object for `id` when it came out the same (`key`, plus `same`), else `item`; recorded in `next`. */
+function keep<T>(
+  previous: Shared<T> | undefined,
+  next: Shared<T>,
+  id: string,
+  key: string,
+  item: T,
+  same: (old: T) => boolean
+): T {
+  const hit = previous?.get(id);
+  const kept = hit && hit.key === key && same(hit.item) ? hit.item : item;
+  next.set(id, { key, item: kept });
+  return kept;
 }
 
 /** Where `makeChildLayout` puts a child's frame relative to its instance position. */
@@ -334,10 +396,22 @@ export interface CompositeLink {
 type Ref = { instanceId: string; connectionId: string };
 
 /** Resolve child `Connection`s (with their owning document) from `(instanceId, connectionId)` references. */
+/** Each children list's children by instance id, built once per list (views format every line every render). */
+const childrenById = new WeakMap<readonly ChildLayout[], Map<string, ChildLayout>>();
+
+function childById(children: readonly ChildLayout[], instanceId: string): ChildLayout | undefined {
+  let byId = childrenById.get(children);
+  if (!byId) {
+    byId = new Map(children.map((c) => [c.instance.id, c]));
+    childrenById.set(children, byId);
+  }
+  return byId.get(instanceId);
+}
+
 function connectionRefs(refs: Ref[], children: ChildLayout[]): { conn: Connection; doc: SldDocument }[] {
   const out: { conn: Connection; doc: SldDocument }[] = [];
   for (const { instanceId, connectionId } of refs) {
-    const doc = children.find((c) => c.instance.id === instanceId)?.instance.resolved;
+    const doc = childById(children, instanceId)?.instance.resolved;
     // A link / anchor id is an external id: a feeder's own id or a three-winding branch id.
     const el = doc ? connectionForExternalId(doc, connectionId) : undefined;
     if (doc && el) out.push({ conn: el, doc });
@@ -1121,6 +1195,14 @@ export interface CompositeLayout {
    * feeder's effective side (`pin ?? facing ?? authored`). Rebuilt every layout.
    */
   snapTips: ExternalConnectionTip[];
+  /** The view this was laid out as: box (`true`) or detail. Absent on layouts built by hand. */
+  boxMode?: boolean;
+  /**
+   * Detail view was asked for but more than `maxDetailChildren` children are
+   * shown, so this is the box view instead. A UI can say why (e.g. "filter to
+   * at most 100 to see their drawings").
+   */
+  detailLimited?: boolean;
 }
 
 /** A resolved floating-line endpoint: a floating port (anchored) or a free point. */
@@ -1196,6 +1278,13 @@ export interface CompositeLayoutOptions {
    * Off by default: every layout is solved from scratch.
    */
   freeze?: boolean;
+  /**
+   * The most children detail view lays out (default
+   * {@link DEFAULT_MAX_DETAIL_CHILDREN}, counting `visible` when given): with
+   * more, the layout is the box view, flagged `detailLimited`. `Infinity`
+   * lifts the limit.
+   */
+  maxDetailChildren?: number;
 }
 
 export class CompositeLayoutEngine {
@@ -1207,8 +1296,16 @@ export class CompositeLayoutEngine {
   private readonly lineNameFontSize: number;
   private readonly spreadGap: number | null;
   private readonly freeze: boolean;
+  private readonly maxDetailChildren: number;
+  /**
+   * The lines this pass draws (`visible` in detail view leaves some out);
+   * `null` = every line of the document. Set for the length of one `layout`.
+   */
+  private passLines: CompositeLine[] | null = null;
   /** Frozen layout state per composite (`freeze`); a WeakMap, so a dropped document takes its state with it. */
   private frozen = new WeakMap<CompositeDocument, FrozenState>();
+  /** Last spread of opened drawings in box view (`spreadExpanded`), keyed by its inputs. */
+  private openedMemo: { key: string; offsets: Map<string, Point> } | null = null;
   /** Last detail spread, keyed by its inputs, so re-renders don't re-solve it. */
   private spreadMemo: { key: string; offsets: Map<string, Point> } | null = null;
   /**
@@ -1220,8 +1317,8 @@ export class CompositeLayoutEngine {
   private docLayouts = new WeakMap<SldDocument, { changes: number; layouts: Map<LayoutEngine, DiagramLayout> }>();
   /** How many changes each child document has notified since this engine first drew it. */
   private changeCounts = new WeakMap<SldDocument, { n: number }>();
-  /** Last pass's child layouts per composite, by instance id (see `share`). */
-  private lastChildren = new WeakMap<CompositeDocument, Map<string, { key: string; child: ChildLayout }>>();
+  /** Last pass's layouts per composite (see `share`). */
+  private lastShared = new WeakMap<CompositeDocument, SharedLayouts>();
 
   constructor(
     private childEngine: LayoutEngine = new LayoutEngine(),
@@ -1238,6 +1335,12 @@ export class CompositeLayoutEngine {
     this.lineNameFontSize = options.lineNameFontSize ?? LINE_NAME_FONT_SIZE;
     this.spreadGap = options.detailSpread ? (options.detailSpread.gap ?? DETAIL_SPREAD_GAP) : null;
     this.freeze = options.freeze ?? false;
+    this.maxDetailChildren = options.maxDetailChildren ?? DEFAULT_MAX_DETAIL_CHILDREN;
+  }
+
+  /** The lines this pass lays out (see `passLines`). */
+  private linesOf(doc: CompositeDocument): CompositeLine[] {
+    return this.passLines ?? doc.allLines();
   }
 
   /**
@@ -1292,7 +1395,32 @@ export class CompositeLayoutEngine {
    * `shallowRef`, Svelte `immutable`. Treat layouts as read-only.
    */
   layout(doc: CompositeDocument, request: CompositeLayoutRequest = {}): CompositeLayout {
-    const boxMode = doc.meta.boxMode ?? false;
+    const visible = request.visible ? new Set(request.visible) : null;
+    const all = doc.allChildren();
+    const shown = visible ? all.filter((c) => visible.has(c.id)) : all;
+    const asked = request.boxMode ?? doc.meta.boxMode ?? false;
+    // Detail view of too many children is a grid: lay out the box view instead.
+    const detailLimited = !asked && shown.length > this.maxDetailChildren;
+    const boxMode = asked || detailLimited;
+    const instances = !boxMode && visible ? shown : all;
+    this.passLines =
+      !boxMode && visible
+        ? doc.allLines().filter((l) => l.vertices.every((v) => v.kind !== 'anchor' || visible.has(v.instanceId)))
+        : null;
+    try {
+      const layout = this.layoutPass(doc, request, boxMode, instances);
+      return detailLimited ? { ...layout, boxMode, detailLimited } : { ...layout, boxMode };
+    } finally {
+      this.passLines = null;
+    }
+  }
+
+  private layoutPass(
+    doc: CompositeDocument,
+    request: CompositeLayoutRequest,
+    boxMode: boolean,
+    instances: DiagramInstance[]
+  ): CompositeLayout {
     const defaultRouting = doc.meta.defaultRouting;
     // Box mode lays children out compactly so the box hugs its connection tips.
     const engine = boxMode ? this.boxChildEngine : this.childEngine;
@@ -1308,7 +1436,7 @@ export class CompositeLayoutEngine {
         : spread
           ? { centreOn: this.boxFrameSize(instance) }
           : {};
-    let children = doc.allChildren().map((instance) => {
+    let children = instances.map((instance) => {
       if (expanded.has(instance.id) && instance.resolved) {
         return this.makeChildLayout(instance, this.drawingOf(this.childEngine, instance.resolved), false, placeOf(instance));
       }
@@ -1335,13 +1463,15 @@ export class CompositeLayoutEngine {
       if (!boxMode) children = this.applyEffectiveDirections(doc, children, engine, autoFacing, peerCenterOf, placeOf);
       // An expanded child is real detail geometry too: same arrow re-layout.
       else if (expanded.size) children = this.applyEffectiveDirections(doc, children, this.childEngine, autoFacing, peerCenterOf, placeOf, expanded);
+      // Opened drawings make room around them (box view).
+      if (boxMode && expanded.size && request.spreadExpanded) children = this.spreadOpened(children, request, placeOf);
       // Spread on the final frames (the arrow re-layout may have resized them).
       if (spread) children = this.spreadDetail(doc, children, request, placeOf);
       return this.share(doc, this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf));
     }
 
     if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-    const lines = this.resolveLines(doc.allLines(), children, defaultRouting);
+    const lines = this.resolveLines(this.linesOf(doc), children, defaultRouting);
     // A manual line for a shared id takes precedence: suppress its auto-link.
     const claimed = new Set<string>();
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
@@ -1469,6 +1599,44 @@ export class CompositeLayoutEngine {
     });
   }
 
+  /**
+   * Box view with drawings opened in place (`spreadExpanded`): push them and
+   * their neighbours apart, moving only children that meet `within`. Shifted
+   * boxes stay boxes. Memoised on its inputs; not frozen, since the opened set
+   * changes as the view moves.
+   */
+  private spreadOpened(
+    children: ChildLayout[],
+    request: CompositeLayoutRequest,
+    placeOf: (instance: DiagramInstance) => ChildPlacement
+  ): ChildLayout[] {
+    const gap = this.spreadGap ?? DETAIL_SPREAD_GAP;
+    const within = typeof request.spreadExpanded === 'object' ? (request.spreadExpanded.within ?? null) : null;
+    const meets = (r: Rect) =>
+      !within ||
+      (r.x <= within.x + within.width &&
+        within.x <= r.x + r.width &&
+        r.y <= within.y + within.height &&
+        within.y <= r.y + r.height);
+    const pinned = new Set(request.fixed ?? []);
+    const fixedIds = children
+      .filter((c) => pinned.has(c.instance.id) || (!request.ignoreLocks && c.instance.locked) || !meets(c.worldBounds))
+      .map((c) => c.instance.id);
+    const items = children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }));
+    const key = [gap, fixedIds.join(','), ...items.map(({ id, rect: r }) => `${id}:${r.x},${r.y},${r.width},${r.height}`)].join('|');
+    let offsets = this.openedMemo?.key === key ? this.openedMemo.offsets : null;
+    if (!offsets) {
+      offsets = removeOverlaps(items, { gap, fixed: fixedIds, expand: false });
+      this.openedMemo = { key, offsets };
+    }
+    const solved = offsets;
+    return children.map((child) => {
+      const d = solved.get(child.instance.id);
+      if (!d || (!d.x && !d.y)) return child;
+      return this.makeChildLayout(child.instance, child.layout, !child.expanded, { ...placeOf(child.instance), shift: d });
+    });
+  }
+
   /** The frame size a child has as a (single) box: the uniform `boxSize`, else its compact layout's. */
   private boxFrameSize(instance: DiagramInstance): { width: number; height: number } {
     if (this.boxSize) return this.boxSize;
@@ -1585,25 +1753,39 @@ export class CompositeLayoutEngine {
   }
 
   /**
-   * Structural sharing: hand back last pass's `ChildLayout` object for every
-   * child that came out the same (same instance and drawing, same placement),
-   * so a view can skip re-rendering what didn't change (React.memo, Vue
-   * shallowRef, Svelte `immutable`). Values are identical either way; only
-   * object identity is kept. Kept per composite.
+   * Structural sharing: hand back last pass's object for every child, line,
+   * auto-link and hanging tie that came out the same (a child: same instance
+   * and drawing, same placement; a line: same `CompositeLine`, same route,
+   * glyphs and texts), so a view can skip re-rendering what didn't change
+   * (React.memo, Vue shallowRef, Svelte `immutable`). Values are identical
+   * either way; only object identity is kept. Kept per composite. Every pass
+   * (collision placement included) builds new objects before this runs, so a
+   * kept object is never changed afterwards.
    */
   private share(doc: CompositeDocument, layout: CompositeLayout): CompositeLayout {
-    const previous = this.lastChildren.get(doc) ?? new Map<string, { key: string; child: ChildLayout }>();
-    const next = new Map<string, { key: string; child: ChildLayout }>();
-    const children = layout.children.map((child) => {
-      const key = childKey(child);
-      const hit = previous.get(child.instance.id);
-      const same = hit && hit.key === key && hit.child.instance === child.instance && hit.child.layout === child.layout;
-      const kept = same ? hit.child : child;
-      next.set(child.instance.id, { key, child: kept });
-      return kept;
-    });
-    this.lastChildren.set(doc, next);
-    return { ...layout, children };
+    const previous = this.lastShared.get(doc);
+    const next: SharedLayouts = { children: new Map(), lines: new Map(), links: new Map(), hangers: new Map() };
+    const children = layout.children.map((child) =>
+      keep(
+        previous?.children,
+        next.children,
+        child.instance.id,
+        childKey(child),
+        child,
+        (old) => old.instance === child.instance && old.layout === child.layout
+      )
+    );
+    const lines = layout.lines.map((ln) =>
+      keep(previous?.lines, next.lines, ln.line.id, lineKey(ln), ln, (old) => old.line === ln.line)
+    );
+    const links = layout.links.map((link) =>
+      keep(previous?.links, next.links, link.connectionId, JSON.stringify(link), link, () => true)
+    );
+    const hangers = layout.hangers.map((h) =>
+      keep(previous?.hangers, next.hangers, `${h.instanceId}/${h.connectionId}`, JSON.stringify(h), h, () => true)
+    );
+    this.lastShared.set(doc, next);
+    return { ...layout, children, lines, links, hangers };
   }
 
   /**
@@ -1639,7 +1821,7 @@ export class CompositeLayoutEngine {
     const offsets = this.bundleOffsets(doc, resolver, linkPairs, routingDefault, obstacles);
 
     const lines: CompositeLineLayout[] = [];
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       const routed = this.routeFloatingLine(
         line,
         resolver,
@@ -1754,7 +1936,7 @@ export class CompositeLayoutEngine {
     };
 
     // Explicit lines: the two ends the router joins are the first and last anchor.
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       const anchors = line.vertices.filter((v): v is Extract<LineVertexJson, { kind: 'anchor' }> => v.kind === 'anchor');
       if (anchors.length < 2) continue;
       const a = anchors[0];
@@ -1968,7 +2150,7 @@ export class CompositeLayoutEngine {
     obstacles: Rect[]
   ): Map<string, number> {
     const members: BundleMember[] = [];
-    for (const line of doc.allLines()) {
+    for (const line of this.linesOf(doc)) {
       if (line.kind === 'demand' || !isOrthogonalRouting(line.routing ?? routingDefault)) continue;
       const first = line.vertices[0];
       const last = line.vertices[line.vertices.length - 1];

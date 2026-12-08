@@ -61,6 +61,12 @@ export interface ExportSvgOptions extends SnapshotSvgOptions {
 /** Mark an element (and its subtree) as editor chrome: the export skips it. */
 export const CHROME_ATTR = 'data-sld-chrome';
 
+/**
+ * A canvas's pan group (a translate while panning): the export treats its
+ * children as the drawing's top-level nodes and leaves the group itself out.
+ */
+export const VIEW_ATTR = 'data-sld-view';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
 const GEOMETRY: Record<string, string[]> = {
@@ -87,7 +93,8 @@ export function snapshotSvg(root: SVGSVGElement, options: SnapshotSvgOptions = {
   const rootCtm = safeInverse(root.getScreenCTM?.() ?? null);
   const body: string[] = [];
   const ctx: WalkContext = { toColor };
-  for (const child of Array.from(root.children)) {
+  const tops = Array.from(root.children).flatMap((c) => (c.hasAttribute(VIEW_ATTR) ? Array.from(c.children) : [c]));
+  for (const child of tops) {
     const before = body.length;
     walk(child, body, ctx);
     // Measure only the top-level nodes that made it into the export: a group's

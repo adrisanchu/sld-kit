@@ -205,14 +205,27 @@ export function createPanZoom(getSvgEl: () => SVGSVGElement | null, getContentBo
     animateTo(fit.vb, opts.durationMs ?? 450);
   }
 
-  /** Zoom about an anchor point, clamped to 0.1×–8× of the fit scale. */
+  /**
+   * Where a zoom from scale `from` toward `to` may go: within 0.1× of the
+   * whole-content fit scale and the larger of 8× that or 2 screen px per world
+   * unit (a large composite's fit is so small that 8× of it can't reach a
+   * single box). A view a fly took beyond a limit only ever moves back toward
+   * it: zooming out from deep in is an ordinary step, never a snap to the limit.
+   */
+  function clampZoom(from: number, to: number): number {
+    const min = fitScale * 0.1;
+    const max = Math.max(fitScale * 8, 2);
+    return to > from ? Math.min(to, Math.max(max, from)) : Math.max(to, Math.min(min, from));
+  }
+
+  /** Zoom about an anchor point, within the limits of {@link clampZoom}. */
   function zoomAbout(anchor: Point, factor: number) {
     const svgEl = getSvgEl();
     if (!svgEl) return;
     const rect = svgEl.getBoundingClientRect();
     const v = vb();
     const current = rect.width / v.w;
-    const target = Math.min(fitScale * 8, Math.max(fitScale * 0.1, current / factor));
+    const target = clampZoom(current, current / factor);
     const f = current / target;
     set({
       x: anchor.x - (anchor.x - v.x) * f,
@@ -318,7 +331,7 @@ export function createPanZoom(getSvgEl: () => SVGSVGElement | null, getContentBo
       const worldX = pinch.startVb.x + ((pinch.startMid.x - rect.left) / rect.width) * pinch.startVb.w;
       const worldY = pinch.startVb.y + ((pinch.startMid.y - rect.top) / rect.height) * pinch.startVb.h;
       const startScale = rect.width / pinch.startVb.w;
-      const target = Math.min(fitScale * 8, Math.max(fitScale * 0.1, (startScale * dist) / pinch.startDist));
+      const target = clampZoom(startScale, (startScale * dist) / pinch.startDist);
       const w = rect.width / target;
       const h = w * (pinch.startVb.h / pinch.startVb.w);
       set({

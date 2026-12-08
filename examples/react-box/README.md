@@ -20,7 +20,8 @@ pnpm --filter @sld-kit/core build     # adapters resolve core types from dist
 pnpm run dev:example:react-box        # Vite dev server on http://localhost:5176
 pnpm run build:example:react-box      # static SPA → examples/react-box/dist
 pnpm --filter @sld-kit-examples/react-box test   # headless SSR smoke test
-node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fictional sample batch as JSON files
+node examples/react-box/scripts/gen-sample-batch.mjs <dir> [seed] [--scale N]   # the fictional sample batch as JSON files (--scale 11: ~1,000)
+pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~100, ~300 and ~1,000 diagrams
 ```
 
 ## What it demonstrates
@@ -153,7 +154,9 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
     (its children resolved from the batch's diagrams).
   - The sample (`src/samples/sampleBatch.ts`) is about 100 fictional "NODE nn"
     diagrams over open sea near 0°N 0°E: a dense cluster, a looser ring, far
-    outliers, two-level sites and a few without a location.
+    outliers, two-level sites and a few without a location. **Large sample
+    (~1,000)** is the same grid grown ×11 (`sampleBatch(seed, { scale })`), to
+    try the app at scale.
 - **Detail spread** — the engine's `detailSpread` centres each detail drawing
   on its box and pushes overlapping drawings apart, so the box view stays
   compact while the detail view never overlaps. A drag in detail view starts
@@ -193,6 +196,24 @@ node examples/react-box/scripts/gen-sample-batch.mjs <dir>   # write the fiction
   spots (core `filterLayout`), and the lines touching them go too; a
   "Filtered · N of M" pill clears it. Tidy is off while filtering (it would move
   substations you can't see).
+
+- **At scale** — try **Import → Large sample (~1,000)**, and
+  `pnpm --filter @sld-kit-examples/react-box bench` for the numbers.
+  - **Detail view is for a small set**: with more than 100 substations shown,
+    the canvas stays in box view (core `maxDetailChildren`) and the box/detail
+    button says to filter. Filtered to 100 or fewer, detail view lays out only
+    those (core `visible`), so it opens in a blink.
+  - **Opening the substations in view**: on a big grid, zoom in until 25 or
+    fewer are in view and the same button offers to open them into their
+    drawings, pushing their neighbours apart (core `openableInView` +
+    `spreadExpanded`). They stay open while you navigate until you close them;
+    nothing opens on its own.
+  - **Labels by how crowded the view is** (the canvas's `declutter`): box names
+    and drawing titles always; line ratings and load labels up to 150 in view;
+    position, bar and feeder labels up to 30.
+  - The canvas pans without re-rendering, draws only what's near the view
+    (`cull`) and draws a tiny drawing as its frame (`lod`); the SVG export
+    always has everything.
 
 ## Floating-connector routing (in core)
 

@@ -38,6 +38,7 @@ import {
   TransformChildCommand,
   newId,
   tallyPositions,
+  DEFAULT_MAX_DETAIL_CHILDREN,
   bundleComposite,
   zipFiles,
   type BoxSection,
@@ -54,6 +55,9 @@ import {
   type Point,
   type Rect,
   type SearchHit,
+  openableInView,
+  childrenInView,
+  DEFAULT_OPEN_IN_VIEW,
   type FilterSelection
 } from '@sld-kit/core';
 import {
@@ -70,6 +74,7 @@ import {
   type ChildDecorView,
   type ColorMode,
   type CompositeCanvasHandle,
+  type ViewBox,
   type LabelMode
 } from '@sld-kit/react';
 import {
@@ -199,6 +204,14 @@ const TEXT_SCREEN_SIZE = { minPx: 11 };
 
 const NO_IDS: readonly string[] = [];
 
+/** The view grown by half its size on every side: where opened drawings may push their neighbours. */
+const aroundView = (v: Rect): Rect => ({
+  x: v.x - v.width / 2,
+  y: v.y - v.height / 2,
+  width: v.width * 2,
+  height: v.height * 2
+});
+
 /** Colour by position type: drawn positions take their type token (boxes and bars stay voltage-coded). */
 const BY_TYPE = () => null;
 const NEXT_LABEL_MODE: Record<LabelMode, LabelMode> = { all: 'topology', topology: 'none', none: 'all' };
@@ -265,8 +278,10 @@ export default function App() {
   const operating = tool === 'operate';
   // In box view an opened substation is expanded in place by the core layout
   // (its detail drawing, centred on its box); everything else stays a box.
-  const expanded = operating && composite.meta.boxMode && focusedId ? [focusedId] : [];
+  // Box view only (the engine ignores it in detail view).
+  const expanded = operating && focusedId ? [focusedId] : [];
   const expandedKey = expanded.join();
+
   // Detail view: the substations last dragged, which the spread must not push —
   // their neighbours make room instead, during the drag and after the drop (so
   // they stay where they were dropped). View state, like a selection.
@@ -275,11 +290,14 @@ export default function App() {
   // position changed (so `version` didn't move), and must lay out again.
   const [tidyTick, setTidyTick] = useState(0);
 
-  // `version` is the load-bearing dep: `composite` mutates in place.
+  // Box view of every substation: what search, the filter (its options and
+  // counts), drops and imports read, whichever view is shown. `version` is the
+  // load-bearing dep: `composite` mutates in place.
+  // Nothing is opened in it, so counting what's in view uses plain boxes.
   const fullLayout = useMemo(
-    () => engine.layout(composite, { expanded, fixed: dragFixed }),
+    () => engine.layout(composite, { boxMode: true, fixed: dragFixed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, expandedKey, dragFixed, tidyTick]
+    [engine, composite, version, dragFixed, tidyTick]
   );
 
   // ── Layer filter: view state, never saved ─────────────────────────────────
@@ -291,7 +309,64 @@ export default function App() {
   const [filter, setFilter] = useState<FilterSelection>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, FACETS, filter), [fullLayout, filter]);
-  const layout = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  // Detail view only for a small set (core's `maxDetailChildren`): with more
+  // substations shown, the canvas stays in box view and the toggle says why.
+  // It lays out only the shown substations, so a filtered subset is quick.
+  const shownCount = visibleIds?.size ?? fullLayout.children.length;
+  const detailAllowed = shownCount <= DEFAULT_MAX_DETAIL_CHILDREN;
+  const wantsDetail = !composite.meta.boxMode;
+  const detailLayout = useMemo(
+    () =>
+      wantsDetail && detailAllowed
+        ? engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, composite, version, wantsDetail, detailAllowed, visibleIds, dragFixed, tidyTick]
+  );
+  const shownBoxes = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+
+  // ── Opening the substations in view (box view of more than 100) ───────────
+  // Detail view is for a small set, so a big grid stays in box view. Zoomed in
+  // until few substations are in view (core `openableInView`: 25), the
+  // box/detail button offers to open those into their drawings, pushing their
+  // neighbours apart; they stay open while you navigate, until you close them.
+  // Nothing opens on its own: box view stays boxes at every zoom unless asked.
+  // Only substations around the view where they opened may move (`within`).
+  const [settledView, setSettledView] = useState<Rect | null>(null);
+  const settleView = useCallback((vb: ViewBox) => setSettledView({ x: vb.x, y: vb.y, width: vb.w, height: vb.h }), []);
+  const [opened, setOpened] = useState<{ ids: string[]; within: Rect | null }>({ ids: [], within: null });
+  const openable = useMemo(
+    () => (!detailAllowed && settledView ? openableInView(shownBoxes, settledView) : []),
+    [detailAllowed, shownBoxes, settledView]
+  );
+  const inViewCount = useMemo(
+    () => (settledView ? childrenInView(shownBoxes, settledView) : shownBoxes.children.length),
+    [shownBoxes, settledView]
+  );
+  // With 100 or fewer shown, the button is the plain box/detail toggle again.
+  useEffect(() => {
+    if (detailAllowed) setOpened((o) => (o.ids.length ? { ids: [], within: null } : o));
+  }, [detailAllowed]);
+  // Opened ones, and the substation opened in Operate.
+  const openIds = useMemo(() => [...new Set([...opened.ids, ...expanded])], [opened, expandedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openLayout = useMemo(
+    () =>
+      !detailLayout && openIds.length
+        ? filterLayout(
+            engine.layout(composite, {
+              boxMode: true,
+              expanded: openIds,
+              // Where the drawings opened (or, for Operate alone, the view now).
+              spreadExpanded: { within: opened.within ?? (settledView ? aroundView(settledView) : undefined) },
+              fixed: dragFixed
+            }),
+            visibleIds
+          )
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, visibleIds]
+  );
+  const layout = detailLayout ?? openLayout ?? shownBoxes;
   const filtering = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
@@ -408,7 +483,8 @@ export default function App() {
   // What the current drag's drop will do (box view; null when it lands clear).
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
 
-  const boxMode = !!composite.meta.boxMode;
+  // The view shown: detail only when asked for and allowed (see `detailAllowed`).
+  const boxMode = layout.boxMode ?? true;
   const autoFacing = !!composite.meta.autoFacing;
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
@@ -485,14 +561,17 @@ export default function App() {
       openConnections.has(el) ? SWITCH_OPEN_CONNECTION_FORMAT : undefined,
     [openConnections]
   );
+  // A line takes its first anchored substation's voltage colour (looked up by
+  // id: the canvas asks for every line on every render).
+  const childById = useMemo(() => new Map(layout.children.map((c) => [c.instance.id, c])), [layout]);
   const lineColorClass = useCallback(
     (ln: CompositeLineLayout) => {
       const a = ln.line.vertices.find((v) => v.kind === 'anchor');
       if (a?.kind !== 'anchor') return null;
-      const child = layout.children.find((c) => c.instance.id === a.instanceId);
+      const child = childById.get(a.instanceId);
       return child ? voltageClass(child.instance.resolved?.meta.voltageKv) : null;
     },
-    [layout]
+    [childById]
   );
 
   const chooseTool = useCallback((t: Tool) => {
@@ -632,7 +711,8 @@ export default function App() {
     // one undoable step for the moves and the lock.
     const toLock = children.filter((c) => !c.locked);
     const moves = toLock.flatMap((child) => {
-      const shown = layout.children.find((c) => c.instance.id === child.id)?.spreadOffset;
+      // Box view: a push from opened drawings is temporary, not where it lives.
+      const shown = boxMode ? undefined : layout.children.find((c) => c.instance.id === child.id)?.spreadOffset;
       if (!shown) return [];
       const before = { x: child.x, y: child.y, angleDeg: child.angleDeg };
       return [
@@ -648,7 +728,7 @@ export default function App() {
       true
     );
     run(moves.length ? new BatchCommand('Lock position', [...moves, lock]) : lock);
-  }, [selection, selectedLineId, composite, layout, run]);
+  }, [selection, selectedLineId, composite, layout, boxMode, run]);
   // A refused drag rattles the boxes' padlocks for a moment.
   const [shakeIds, setShakeIds] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -748,7 +828,7 @@ export default function App() {
         // Box view (nothing expanded): keep drops off the other boxes, hidden
         // ones included (they're still there, and come back with the filter).
         items:
-          boxMode && !fullLayout.children.some((c) => c.expanded)
+          boxMode && !layout.children.some((c) => c.expanded)
             ? fullLayout.children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }))
             : null,
         offset: { x: 0, y: 0 }
@@ -928,7 +1008,17 @@ export default function App() {
 
   const toggleBoxMode = () => {
     setFocusedId(null);
-    run(new SetBoxModeCommand(boxMode, !boxMode));
+    // A big grid: open (or close) the substations in view, as view state.
+    if (!detailAllowed) {
+      setOpened(
+        opened.ids.length || !settledView
+          ? { ids: [], within: null }
+          : { ids: openable, within: aroundView(settledView) }
+      );
+      return;
+    }
+    const box = !!composite.meta.boxMode;
+    run(new SetBoxModeCommand(box, !box));
   };
   const toggleAutoFacing = () => run(new SetAutoFacingCommand(autoFacing, !autoFacing));
   // Rounded vs sharp bends: `curved` routes exactly like `orthogonal`, only the
@@ -1174,10 +1264,13 @@ export default function App() {
     // shown: a box is small, so a lot of context keeps its neighbours in view
     // (it fills ~1/7 of the screen); a drawing (detail view, or a box opened in
     // place) is several times bigger and only needs a thin margin (~3/4).
-    const drawing = !boxMode || !!child?.expanded;
-    canvasRef.current?.flyTo(hit.bounds, { durationMs: 450, padding: drawing ? 0.15 : 1 });
+    // The frame shown (a drawing in detail view or opened; search reads the box view).
+    const shown = layout.children.find((c) => c.instance.id === hit.instanceId);
+    const drawing = !boxMode || !!shown?.expanded;
+    const target = shown?.worldBounds ?? hit.bounds;
+    canvasRef.current?.flyTo(target, { durationMs: 450, padding: drawing ? 0.15 : 1 });
     clearTimeout(beaconTimer.current ?? undefined);
-    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: hit.bounds }), 380);
+    beaconTimer.current = setTimeout(() => setBeacon({ key: Date.now(), bounds: target }), 380);
   };
 
   const exportSvg = async () => {
@@ -1197,6 +1290,7 @@ export default function App() {
   };
   const openComposite = (next: CompositeDocument) => {
     setComposite(next);
+    setOpened({ ids: [], within: null });
     setStack(new CommandStack<CompositeDocument>());
     setFocusedId(null);
     setSelectedChildId(null);
@@ -1288,6 +1382,7 @@ export default function App() {
         <div ref={canvasWrapRef} className="absolute inset-0">
           <CompositeCanvas
             ref={canvasRef}
+            onViewSettle={settleView}
             layout={layout}
             interactive
             boxMode={boxMode}
@@ -1453,8 +1548,23 @@ export default function App() {
           )}
 
           <Divider />
-          <ToolButton title={boxMode ? 'Show detail' : 'Show boxes'} onClick={toggleBoxMode}>
-            {boxMode ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
+          <ToolButton
+            title={
+              detailAllowed
+                ? boxMode
+                  ? 'Show detail'
+                  : 'Show boxes'
+                : opened.ids.length
+                  ? `Show boxes (close the ${opened.ids.length} open drawings)`
+                  : openable.length
+                    ? `Show detail of the ${openable.length} substations in view`
+                    : `Zoom in to ${DEFAULT_OPEN_IN_VIEW} or fewer substations to see their drawings (${inViewCount} in view), or filter to ${DEFAULT_MAX_DETAIL_CHILDREN} or fewer`
+            }
+            active={!detailAllowed && opened.ids.length > 0}
+            disabled={!detailAllowed && !opened.ids.length && !openable.length}
+            onClick={toggleBoxMode}
+          >
+            {boxMode && !opened.ids.length ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
           </ToolButton>
           <ToolButton
             title={

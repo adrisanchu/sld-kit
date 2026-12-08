@@ -80,7 +80,21 @@ export interface ChildDiagramViewProps {
    * content fades in. Default true; `prefers-reduced-motion` disables it.
    */
   animateMorph?: boolean;
+  /**
+   * Level of detail, chosen by the canvas from the zoom (see its `lod`):
+   * `outline` draws a drawing as its frame only (too small to make out),
+   * tinted like its box; `full` draws it. Boxes never outline. Default `full`.
+   */
+  lod?: ChildLod;
+  /**
+   * Draw a box's name and sub-label (default true). The canvas turns them off
+   * only when they'd be too small to be anything but a smudge.
+   */
+  showBoxTexts?: boolean;
 }
+
+/** See {@link ChildDiagramViewProps.lod}. */
+export type ChildLod = 'full' | 'outline';
 
 /**
  * Renders one placed child as a rigid whole inside its `Transform2D` group: the
@@ -116,7 +130,9 @@ export const ChildDiagramView = memo(function ChildDiagramView({
   onChildHover,
   onChildFocus,
   onElementActivate,
-  animateMorph = true
+  animateMorph = true,
+  lod = 'full',
+  showBoxTexts = true
 }: ChildDiagramViewProps) {
   useSldAnimations();
 
@@ -228,7 +244,9 @@ export const ChildDiagramView = memo(function ChildDiagramView({
           onAnimationEnd={() => setMorph(null)}
         />
       )}
-      <g key={morph ? `content:${morph.key}` : 'content'} className={morph ? 'sld-morph-in' : undefined} data-sld-anim>
+      {/* Keyed by what it shows, so a box ↔ detail flip mounts it once; the
+          morph only adds (then drops) the fade-in class, without a remount. */}
+      <g key={`content:${display}`} className={morph ? 'sld-morph-in' : undefined} data-sld-anim>
       {boxDisplay ? (
         // Grid-level box(es): a saturated, colour-filled rounded rect with the
         // name and bus id centred in the voltage colour — big and bold so the
@@ -254,30 +272,32 @@ export const ChildDiagramView = memo(function ChildDiagramView({
                   strokeWidth={box.strokeWidth}
                   className={colorClass ? undefined : 'fill-muted stroke-border'}
                 />
-                <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
-                  <text
-                    x={cx}
-                    y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
-                    textAnchor="middle"
-                    fontSize={box.nameFontSize}
-                    fill={textFill}
-                    className={`pointer-events-none select-none ${textClass}`}
-                  >
-                    {child.name}
-                  </text>
-                  {sub && (
+                {showBoxTexts && (
+                  <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
                     <text
                       x={cx}
-                      y={cy + box.idFontSize + 2}
+                      y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
                       textAnchor="middle"
-                      fontSize={box.idFontSize}
+                      fontSize={box.nameFontSize}
                       fill={textFill}
                       className={`pointer-events-none select-none ${textClass}`}
                     >
-                      {sub}
+                      {child.name}
                     </text>
-                  )}
-                </g>
+                    {sub && (
+                      <text
+                        x={cx}
+                        y={cy + box.idFontSize + 2}
+                        textAnchor="middle"
+                        fontSize={box.idFontSize}
+                        fill={textFill}
+                        className={`pointer-events-none select-none ${textClass}`}
+                      >
+                        {sub}
+                      </text>
+                    )}
+                  </g>
+                )}
               </g>
             );
           };
@@ -300,6 +320,22 @@ export const ChildDiagramView = memo(function ChildDiagramView({
             </g>
           );
         })()
+      ) : resolved && layout && lod === 'outline' ? (
+        // Too small to make out: the drawing's frame, tinted like its box.
+        <g className={colorClass ?? undefined}>
+          <rect
+            x={child.frame.x}
+            y={child.frame.y}
+            width={child.frame.width}
+            height={child.frame.height}
+            rx={8}
+            fill={colorClass ? 'var(--sld-pos)' : undefined}
+            fillOpacity={colorClass ? box.fillOpacity : undefined}
+            stroke={colorClass ? 'var(--sld-pos)' : undefined}
+            strokeWidth={box.strokeWidth}
+            className={colorClass ? 'sld-child-outline' : 'sld-child-outline fill-muted stroke-border'}
+          />
+        </g>
       ) : resolved && layout ? (
         <>
           {connectionItems.map(({ el, geo }) => (

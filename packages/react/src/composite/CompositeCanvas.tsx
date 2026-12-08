@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,15 +11,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  LEADER_DOT_RADIUS,
-  LEADER_OPACITY,
-  LEADER_STROKE_WIDTH,
   SLD_LAYOUT,
   connectionPath,
-  linkFormat,
-  hangerFormat,
-  linkNodeDots,
-  lineFormat,
   lineNameLayout,
   readableLineNameSize,
   readableTexts,
@@ -28,31 +22,72 @@ import {
   type CompositeLayout,
   type ChildLayout,
   type CompositeLineLayout,
-  type LineGlyph,
   type ExternalConnectionTip,
   type ExternalDirection,
   type Point,
   type Rect,
   type BoxSection,
-  type TextLeader,
-  childrenInRect
+  childrenInRect,
+  childrenInView,
+  declutterTexts,
+  type DeclutterThresholds,
+  type DeclutteredTexts
 } from '@sld-kit/core';
 import { createPanZoom, type ContentBounds, type ViewBox } from '../panzoom';
 import { useStore } from '../useStore';
 import { DEFAULT_POSITION_TOKENS, DEFAULT_CHILD_NOT_FOUND, type PositionTokens } from '../labels';
 import type { FormatResolver } from '../format';
 import { DEFAULT_VIEW_STYLE, type SldViewStyle } from '../style';
-import { ChildDiagramView } from './ChildDiagramView';
+import { ChildDiagramView, type ChildLod } from './ChildDiagramView';
 import { SelectionFrame } from './SelectionFrame';
 import { frameSpecs, hoverKey, type ChildHover, type FrameCorners } from './frameGeometry';
-import { SymbolGlyph } from './SymbolGlyph';
+import {
+  HangerItem,
+  HangerLabelItem,
+  LeadersItem,
+  LineHitItem,
+  LineItem,
+  LineLabelItem,
+  LineNameItem,
+  LinkItem
+} from './layerItems';
+import { cullBounds, cullRegion, cullSet, regionServes, type CullSet } from './cull';
 import { orthogonalizePolyline } from './routing';
 import { captureCanvas, type ExportSvgOptions } from '../snapshot';
 
-/** Centre a glyph box of `symbolSize` on a line adornment's anchor point. */
-function glyphBox(g: LineGlyph): Rect {
-  const s = SLD_LAYOUT.symbolSize;
-  return { x: g.at.x - s / 2, y: g.at.y - s / 2, width: s, height: s };
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+/**
+ * Above this many children, flipping the whole view box ↔ detail skips the
+ * morph: hundreds of simultaneous ghost outlines and fades cost more than they
+ * show. A single child expanding in place (Operate) always morphs.
+ */
+const MORPH_MAX_CHILDREN = 150;
+
+const viewBoxAttr = (vb: ViewBox) => `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
+
+/** Level of detail (see `lod`): below this many screen px, a drawing is drawn as its frame. */
+const LOD_DETAIL_MIN_PX = 12;
+/** …and a box's name below this many px tall is left out (it can only be a smudge). */
+const BOX_TEXT_MIN_PX = 2;
+const ALL_TEXTS: DeclutteredTexts = { lineTexts: true, elementLabels: true };
+
+/** Default culling buffer: half a view on every side of it (see `cull`). */
+const CULL_MARGIN = 0.5;
+const CULL_NOTHING: CullSet = { children: [], lines: [], links: [], hangers: [] };
+const allIndices = (n: number) => Array.from({ length: n }, (_, i) => i);
+const inRect = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+
+/** How long the view must stay still before the scale (and the zoom-aware texts) follow it. */
+const SCALE_SETTLE_MS = 120;
+
+/**
+ * Screen px per world unit, in steps of 1/16 of a doubling (about 4%): what
+ * the zoom-aware texts and `childDecor` follow. Stepping it means a pan never
+ * re-renders the canvas, and a zoom only when it crosses a step.
+ */
+function quantiseScale(px: number): number {
+  return px > 0 ? 2 ** (Math.round(Math.log2(px) * 16) / 16) : 0;
 }
 
 /** What a {@link CompositeCanvasProps.childDecor} function is told about the view. */
@@ -142,7 +177,9 @@ export interface CompositeCanvasProps {
   orthogonal?: boolean;
   /**
    * Box (grid-level) mode: render every child as a single box instead of its
-   * internals. Forwarded to each `ChildDiagramView`.
+   * internals. Forwarded to each `ChildDiagramView`. Defaults to the view the
+   * layout was laid out as (`layout.boxMode`: the core engine falls back to box
+   * view when too many children are shown for detail view).
    */
   boxMode?: boolean;
   /** Secondary line under each box name (e.g. an integer bus ID). Box mode only. */
@@ -228,11 +265,46 @@ export interface CompositeCanvasProps {
    */
   onMarquee?: (detail: { rect: Rect; ids: string[]; event: React.PointerEvent }) => void;
   /**
+   * Viewport culling (default on): draw only the children, lines, links and
+   * hanging ties that meet the view plus a buffer around it (`margin`, a
+   * fraction of the view's size on each side; default 0.5), like map tiles.
+   * The drawn set changes only when the view leaves that region or zooms far
+   * in, so a pan inside it costs no render. The SVG export and server
+   * rendering always draw everything. `false` draws everything always.
+   */
+  cull?: boolean | { margin?: number };
+  /**
+   * Level of detail (default on): a detail drawing whose larger side is under
+   * `detailMinPx` on screen (default 12) — too small to make out anything — is
+   * drawn as its frame only, tinted like its box. It follows the zoom once the
+   * view settles. The SVG export and server rendering always draw everything.
+   * `false` draws every drawing in full at every zoom.
+   */
+  lod?: false | { detailMinPx?: number };
+  /**
+   * Declutter by how crowded the view is (default on), like a map: a child's
+   * own name (box name and sub-label, drawing title) always shows; line
+   * ratings and names and hanging-tie labels show while at most `lineTexts`
+   * children are in view (default 150); the labels inside drawings (positions,
+   * bars, feeders) while at most `elementLabels` are (default 30). See core
+   * `declutterTexts`. It never shows a text the label toggles turned off, it
+   * follows the view once it settles, and the SVG export draws every text.
+   * `false` shows every text at any zoom.
+   */
+  declutter?: false | DeclutterThresholds;
+  /**
    * Called with the new viewBox after every pan, zoom, fly frame or resize —
    * for app chrome positioned over the canvas in screen px (a chip, a
    * popover) that must follow the view. Outside React's render; keep it cheap.
    */
   onViewBoxChange?: (viewBox: ViewBox) => void;
+  /**
+   * Called with the viewBox once the view settles (still for a moment after a
+   * pan, zoom or fly), and once at the start: for work that follows the view
+   * but shouldn't run on every frame — e.g. progressive detail (core
+   * `progressiveDetail`: open the boxes in view as it zooms in).
+   */
+  onViewSettle?: (viewBox: ViewBox) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
@@ -314,7 +386,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     snapTargets = [],
     draftPoints = [],
     orthogonal = false,
-    boxMode = false,
+    boxMode: boxModeProp,
     boxSubLabel,
     tokens = DEFAULT_POSITION_TOKENS,
     childColorClass = () => null,
@@ -341,6 +413,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     onMarquee,
     onLinkDown,
     onViewBoxChange,
+    onViewSettle,
+    cull = true,
+    lod = {},
+    declutter = {},
     onLineDown,
     onLineVertexDown,
     onLineVertexDelete,
@@ -351,6 +427,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   },
   ref
 ) {
+  const boxMode = boxModeProp ?? layout.boxMode ?? false;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextClick = useRef(false);
 
@@ -369,11 +446,139 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       ),
     []
   );
-  const viewBox = useStore(pz.viewBox);
-  // Pan/zoom notifications for app chrome positioned over the canvas.
+  // The view is written straight onto the DOM as it pans / zooms, not through
+  // React: a large composite would otherwise re-render on every frame. A pan
+  // only translates the content group (`data-sld-view`): the browser moves
+  // what it already drew, where a new viewBox makes it lay out every element
+  // again. A zoom writes the viewBox (`base`) and drops the translate. React
+  // only hears about the (stepped) scale, which zoom-aware texts and
+  // `childDecor` need.
+  const viewRef = useRef<SVGGElement | null>(null);
+  const baseRef = useRef(pz.viewBox.get());
+  const needsScale = !!(lineNameScreenSize || textScreenSize || childDecor || lod !== false);
+  const needsScaleRef = useRef(needsScale);
+  needsScaleRef.current = needsScale;
+  const [viewScale, setViewScale] = useState(0);
   const onViewBoxChangeRef = useRef(onViewBoxChange);
   onViewBoxChangeRef.current = onViewBoxChange;
-  useEffect(() => pz.viewBox.subscribe((vb) => onViewBoxChangeRef.current?.(vb)), [pz]);
+  const onViewSettleRef = useRef(onViewSettle);
+  onViewSettleRef.current = onViewSettle;
+  /** Show `vb` with a fresh viewBox (no translate): a zoom, and the export's clean view. */
+  const commitView = useCallback((vb: ViewBox) => {
+    baseRef.current = vb;
+    svgRef.current?.setAttribute('viewBox', viewBoxAttr(vb));
+    viewRef.current?.removeAttribute('transform');
+  }, []);
+  const exportingRef = useRef(false);
+
+  // Frame the content before the first view is drawn (and culled).
+  useIsoLayoutEffect(() => {
+    pz.zoomToFit();
+  }, [pz]);
+
+  // Viewport culling (see `cull`): the region drawn, in world units. `undefined`
+  // until the first view is known (in a browser, nothing is drawn until then,
+  // rather than everything once); `null` draws everything (culling off, or
+  // server rendering, which has no view).
+  const cullMargin = cull === false ? null : typeof cull === 'object' ? (cull.margin ?? CULL_MARGIN) : CULL_MARGIN;
+  const cullMarginRef = useRef(cullMargin);
+  cullMarginRef.current = cullMargin;
+  const [region, setRegion] = useState<Rect | null | undefined>(() =>
+    cullMargin !== null && typeof window !== 'undefined' ? undefined : null
+  );
+  const regionRef = useRef(region);
+  const recull = useCallback((vb: ViewBox) => {
+    const margin = cullMarginRef.current;
+    let next: Rect | null;
+    if (margin === null) next = null;
+    else {
+      const r = regionRef.current;
+      if (r && regionServes(r, vb, margin)) return;
+      next = cullRegion(vb, margin);
+    }
+    if (next === regionRef.current) return;
+    regionRef.current = next;
+    setRegion(next);
+  }, []);
+  // Turning culling on or off, or a new margin, redraws for the current view.
+  useIsoLayoutEffect(() => {
+    regionRef.current = undefined;
+    recull(pz.viewBox.get());
+  }, [cullMargin, recull, pz]);
+
+  // Decluttering (see `declutter`): which ranks of text the view shows, from
+  // how many children it holds. Every text on the server (no view).
+  const declutterRef = useRef(declutter);
+  declutterRef.current = declutter;
+  const declutterKey = declutter === false ? 'off' : `${declutter.lineTexts}/${declutter.elementLabels}`;
+  const [shownTexts, setShownTexts] = useState(ALL_TEXTS);
+  const declutterView = useCallback((vb: ViewBox) => {
+    const d = declutterRef.current;
+    const next =
+      d === false
+        ? ALL_TEXTS
+        : declutterTexts(childrenInView(layoutRef.current, { x: vb.x, y: vb.y, width: vb.w, height: vb.h }), d);
+    setShownTexts((prev) =>
+      prev.lineTexts === next.lineTexts && prev.elementLabels === next.elementLabels ? prev : next
+    );
+  }, []);
+  // A new layout (an import, a filter) or new thresholds can change the count without a view change.
+  useIsoLayoutEffect(() => {
+    declutterView(pz.viewBox.get());
+  }, [layout, declutterKey, declutterView, pz]);
+
+  useIsoLayoutEffect(() => {
+    const svg = svgRef.current;
+    // The element's size, tracked by a ResizeObserver: reading it after each
+    // view write would force a synchronous layout of every element.
+    let size = svg ? { w: svg.clientWidth, h: svg.clientHeight } : { w: 0, h: 0 };
+    // The scale and the decluttered texts follow once the view has settled (a
+    // wheel zoom, a fly), so a zoom frame is only the browser redrawing:
+    // re-placing every zoom-aware text on each step would double it. `now`
+    // skips the wait (first reading).
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const settled = (vb: ViewBox) => {
+      if (needsScaleRef.current) {
+        setViewScale(vb.w > 0 && vb.h > 0 ? quantiseScale(Math.min(size.w / vb.w, size.h / vb.h)) : 0);
+      }
+      declutterView(vb);
+      onViewSettleRef.current?.(vb);
+    };
+    const rescale = (vb: ViewBox, now = false) => {
+      clearTimeout(settle);
+      if (now) settled(vb);
+      else settle = setTimeout(() => settled(vb), SCALE_SETTLE_MS);
+    };
+    const apply = (vb: ViewBox) => {
+      const base = baseRef.current;
+      if (!exportingRef.current && vb.w === base.w && vb.h === base.h) {
+        // Same scale: a pan. Content at world p shows where p + (base − vb) would.
+        viewRef.current?.setAttribute('transform', `translate(${base.x - vb.x} ${base.y - vb.y})`);
+      } else commitView(vb);
+      recull(vb);
+      rescale(vb);
+      // Pan/zoom notifications for app chrome positioned over the canvas.
+      onViewBoxChangeRef.current?.(vb);
+    };
+    commitView(pz.viewBox.get());
+    recull(pz.viewBox.get());
+    rescale(pz.viewBox.get(), true);
+    const resize =
+      svg && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            size = { w: svg.clientWidth, h: svg.clientHeight };
+            rescale(pz.viewBox.get());
+          })
+        : null;
+    if (svg) resize?.observe(svg);
+    const unsubscribe = pz.viewBox.subscribe(apply);
+    return () => {
+      unsubscribe();
+      resize?.disconnect();
+      clearTimeout(settle);
+    };
+    // `needsScale` turning on needs a first reading.
+  }, [pz, needsScale, commitView, recull, declutterView]);
   const spaceDown = useStore(pz.spaceDown);
   const panning = useStore(pz.panning);
 
@@ -383,15 +588,16 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   // afterwards — and is skipped as `data-sld-chrome`.
   const [exporting, setExporting] = useState(false);
   const live = !exporting;
+  // The export snapshots a plain view: the viewBox itself, no pan translate.
+  exportingRef.current = exporting;
+  useIsoLayoutEffect(() => {
+    if (exporting) commitView(pz.viewBox.get());
+  }, [exporting, pz, commitView]);
 
   // ── Zoom-aware line names (opt-in) ────────────────────────────────────────
-  // Screen px per world unit from the live viewBox; the core re-places each name
-  // at the size that keeps it readable without outgrowing its line.
-  const viewPxPerUnit = (() => {
-    const rect =
-      lineNameScreenSize || textScreenSize || childDecor ? svgRef.current?.getBoundingClientRect() : undefined;
-    return rect && viewBox.w > 0 && viewBox.h > 0 ? Math.min(rect.width / viewBox.w, rect.height / viewBox.h) : 0;
-  })();
+  // Screen px per world unit (stepped, see `quantiseScale`); the core re-places
+  // each name at the size that keeps it readable without outgrowing its line.
+  const viewPxPerUnit = needsScale ? viewScale : 0;
   // The export draws texts at their layout size (0 = no zoom growth).
   const pxPerUnit = live ? viewPxPerUnit : 0;
   const minPx = lineNameScreenSize?.minPx;
@@ -487,10 +693,6 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     }),
     [pz]
   );
-
-  useEffect(() => {
-    pz.zoomToFit();
-  }, [pz]);
 
   // Keep the viewBox aspect in step with the element, so clicks map exactly
   // after a resize (see `syncAspect`).
@@ -704,6 +906,13 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     () => new Set(layout.children.filter((c) => c.expanded).map((c) => c.instance.id)),
     [layout]
   );
+  // Whether this render flips the whole view (box ↔ detail), for the morph limit.
+  const lastBoxMode = useRef(boxMode);
+  const viewFlips = lastBoxMode.current !== boxMode;
+  useEffect(() => {
+    lastBoxMode.current = boxMode;
+  }, [boxMode]);
+  const animateMorph = !viewFlips || layout.children.length <= MORPH_MAX_CHILDREN;
   const orderedChildren = useMemo(
     () => [...layout.children.filter((c) => !c.expanded), ...layout.children.filter((c) => c.expanded)],
     [layout]
@@ -723,10 +932,52 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     []
   );
 
+  // The memoised line / link / hanging-tie items get stable handlers, and only
+  // the children their format reads (`ends`), so an unchanged one skips a render.
+  const handlers = useRef({ handleLinkDown, handleLineDown });
+  handlers.current = { handleLinkDown, handleLineDown };
+  const linkDown = useCallback((id: string, e: React.PointerEvent) => handlers.current.handleLinkDown(id, e), []);
+  const lineDown = useCallback((id: string, e: React.PointerEvent) => handlers.current.handleLineDown(id, e), []);
+  const childById = useMemo(() => new Map(layout.children.map((c) => [c.instance.id, c])), [layout.children]);
+  const endsOf = (ids: string[]) => ids.flatMap((id) => childById.get(id) ?? []);
+  const lineEnds = (ln: CompositeLineLayout) =>
+    endsOf(ln.line.vertices.flatMap((v) => (v.kind === 'anchor' ? [v.instanceId] : [])));
+
+  // What's drawn (see `cull`): every item when exporting or not culling.
+  const bounds = useMemo(() => cullBounds(layout), [layout]);
+  const shown = useMemo(
+    () => (!live || region === null ? null : region === undefined ? CULL_NOTHING : cullSet(bounds, region)),
+    [bounds, region, live]
+  );
+  const lineIdx = shown ? shown.lines : allIndices(layout.lines.length);
+  const linkIdx = shown ? shown.links : allIndices(layout.links.length);
+  const hangerIdx = shown ? shown.hangers : allIndices(layout.hangers.length);
+  const drawnIds = shown ? new Set(shown.children.map((i) => layout.children[i].instance.id)) : null;
+  const drawnChildren = drawnIds ? orderedChildren.filter((c) => drawnIds.has(c.instance.id)) : orderedChildren;
+  const lineClasses: (string | null)[] = [];
+  for (const i of lineIdx) lineClasses[i] = lineColorClass(layout.lines[i]);
+
+  // Level of detail (see `lod`), from the settled zoom; everything when exporting.
+  const lodOn = lod !== false && live && viewPxPerUnit > 0;
+  // Decluttered texts (see `declutter`); every text when exporting.
+  const texts = live ? shownTexts : ALL_TEXTS;
+  const boxTexts = !lodOn || cs.boxNameFontSize * viewPxPerUnit >= BOX_TEXT_MIN_PX;
+  const detailMinPx = (lod !== false && lod.detailMinPx) || LOD_DETAIL_MIN_PX;
+  const childLod = (child: ChildLayout): ChildLod => {
+    if (!lodOn) return 'full';
+    const box =
+      boxMode &&
+      !!child.instance.resolved &&
+      !!child.layout &&
+      !child.expanded &&
+      !(explore && child.instance.id === focusedId);
+    return !box && Math.max(child.frame.width, child.frame.height) * viewPxPerUnit < detailMinPx ? 'outline' : 'full';
+  };
+
   // App decorations, asked once per render (they follow the zoom). Screen only:
   // kept as they are while exporting, and left out of the export as chrome.
   const decor = childDecor
-    ? orderedChildren.map((child) => ({
+    ? drawnChildren.map((child) => ({
         id: child.instance.id,
         ...(childDecor(child, { pxPerUnit: viewPxPerUnit }) ?? {})
       }))
@@ -739,7 +990,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     <svg
       ref={svgRef}
       className={`h-full w-full touch-none ${cursorClass}`}
-      viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+      viewBox={viewBoxAttr(baseRef.current)}
       onPointerDown={handlePointerDown}
       onPointerDownCapture={() => setPressed(true)}
       onPointerMove={handlePointerMove}
@@ -750,420 +1001,324 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       onClick={handleClick}
       onDoubleClick={handleDblClick}
     >
-      {/* Inter-diagram auto-links (dashed), underneath the children. A commissioning
+      {/* Everything drawn sits in the pan group (see `commitView`); the export flattens it. */}
+      <g ref={viewRef} data-sld-view>
+        {/* Inter-diagram auto-links (dashed), underneath the children. A commissioning
           overlay on the shared child connection restyles the tie-line; tagging it
           in either diagram is enough (see `linkFormat`). */}
-      {layout.links.map((link) => {
-        const lf = linkFormat(link, layout.children, fmt);
-        const pts = link.points.map((p) => `${p.x},${p.y}`).join(' ');
-        const selected = link.connectionId === shownLinkId;
-        return (
-          <g key={link.connectionId} data-state={selected ? 'selected' : undefined}>
-            {/* A `curved` link rounds its bends: a path, with dots on its ends only.
-                Selected: solid primary at the selected-line width. */}
-            <path
-              d={connectionPath(link.points, undefined, SLD_LAYOUT.hopRadius, link.cornerRadius)}
-              fill="none"
-              className={selected ? 'stroke-primary' : 'stroke-primary/70'}
-              style={!selected && lf?.stroke ? { stroke: lf.stroke } : undefined}
-              strokeWidth={
-                selected
-                  ? cs.lineSelectedStrokeWidth
-                  : (lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.linkStrokeWidth))
-              }
-              strokeDasharray={lf?.dashArray ?? cs.linkDashArray}
+        {linkIdx
+          .map((k) => layout.links[k])
+          .map((link) => (
+            <LinkItem
+              key={link.connectionId}
+              link={link}
+              ends={endsOf([link.a.instanceId, link.b.instanceId])}
+              formatResolver={fmt}
+              selected={link.connectionId === shownLinkId}
+              boxMode={boxMode}
+              style={style}
+              hitClass={interactive && !drawMode ? 'pointer-events-auto cursor-pointer' : undefined}
+              onDown={linkDown}
             />
-            {linkNodeDots(link).map((p, i) => (
-              <circle key={i} cx={p.x} cy={p.y} r={SLD_LAYOUT.nodeDotRadius} className="fill-primary/70" />
-            ))}
-            {/* Wide transparent hit target: select an auto-link to convert it to a manual line. */}
-            <polyline
-              points={pts}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={style.hitStrokeWidth}
-              className={interactive && !drawMode ? 'pointer-events-auto cursor-pointer' : undefined}
-              onPointerDown={(e) => handleLinkDown(link.connectionId, e)}
-            />
-          </g>
-        );
-      })}
+          ))}
 
-      {/* Manual lines, underneath the children — matches the SVG export. The kind
+        {/* Manual lines, underneath the children — matches the SVG export. The kind
           drives the stroke (cable → dashed) and any glyph (transformer circles,
           demand triangle); a `curved` line's rounded bends via `connectionPath`. */}
-      {layout.lines.map((ln) => {
-        const cls = lineColorClass(ln);
-        const lf = lineFormat(ln.line, layout.children, fmt);
-        const dash = lf?.dashArray ?? ln.dashArray;
-        // A line touching an expanded child re-routes (box perimeter ↔ drawing
-        // tip); keying on that remounts it with a short fade so the jump reads
-        // as part of the morph.
-        const reroute = ln.line.vertices.some((v) => v.kind === 'anchor' && expandedIds.has(v.instanceId));
-        return (
-          <g
-            key={`${ln.line.id}:${reroute ? 'x' : 'b'}`}
-            className={`${cls ?? 'text-primary'}${reroute ? ' sld-line-in' : ''}`}
-            data-sld-anim
-            style={cls ? { color: 'var(--sld-pos)' } : undefined}
-          >
-            <path
-              d={connectionPath(ln.points, undefined, SLD_LAYOUT.hopRadius, ln.cornerRadius)}
-              fill="none"
-              stroke={ln.line.id !== shownLineId && lf?.stroke ? lf.stroke : 'currentColor'}
-              strokeWidth={
-                ln.line.id === shownLineId
-                  ? cs.lineSelectedStrokeWidth
-                  : (lf?.strokeWidth ?? (boxMode ? cs.boxLineStrokeWidth : cs.lineStrokeWidth))
-              }
-              strokeDasharray={dash ?? undefined}
+        {lineIdx.map((i) => {
+          const ln = layout.lines[i];
+          // A line touching an expanded child re-routes (box perimeter ↔ drawing
+          // tip); keying on that remounts it with a short fade so the jump reads
+          // as part of the morph.
+          const reroute = ln.line.vertices.some((v) => v.kind === 'anchor' && expandedIds.has(v.instanceId));
+          return (
+            <LineItem
+              key={`${ln.line.id}:${reroute ? 'x' : 'b'}`}
+              ln={ln}
+              ends={lineEnds(ln)}
+              formatResolver={fmt}
+              colorClass={lineClasses[i]}
+              selected={ln.line.id === shownLineId}
+              reroute={reroute}
+              boxMode={boxMode}
+              style={style}
             />
-            {ln.glyph && <SymbolGlyph symbolKey={ln.glyph.key} box={glyphBox(ln.glyph)} style={style} />}
-            {ln.terminus && <SymbolGlyph symbolKey={ln.terminus.key} box={glyphBox(ln.terminus)} style={style} />}
-          </g>
-        );
-      })}
+          );
+        })}
 
-      {/* Box view: every tie to an asset that ends at a child (generator, load,
+        {/* Box view: every tie to an asset that ends at a child (generator, load,
           reactor, machine…) leaves its box — lead + asset glyph — unless a line or
           an auto-link takes it. Derived by the core layout, like the export. */}
-      {layout.hangers.map((h) => {
-        const hf = hangerFormat(h, layout.children, fmt);
-        return (
-          <g key={`hang:${h.instanceId}:${h.connectionId}`} className="pointer-events-none text-primary">
-            <polyline
-              points={h.points.map((p) => `${p.x},${p.y}`).join(' ')}
-              fill="none"
-              stroke={hf?.stroke ?? 'currentColor'}
-              strokeWidth={hf?.strokeWidth ?? cs.boxLineStrokeWidth}
-              strokeDasharray={hf?.dashArray ?? undefined}
+        {hangerIdx
+          .map((k) => layout.hangers[k])
+          .map((h) => (
+            <HangerItem
+              key={`hang:${h.instanceId}:${h.connectionId}`}
+              hanger={h}
+              ends={endsOf([h.instanceId])}
+              formatResolver={fmt}
+              style={style}
             />
-            <SymbolGlyph symbolKey={h.terminus.key} box={glyphBox(h.terminus)} style={style} />
-          </g>
-        );
-      })}
+          ))}
 
-      {/* Children in z-order — an expanded child last, so its drawing sits above
+        {/* Children in z-order — an expanded child last, so its drawing sits above
           the neighbouring boxes it may overlap. */}
-      {decor?.map(({ id, under }) =>
-        under ? (
-          <g key={`decor-under:${id}`} className="pointer-events-none" data-sld-chrome>
-            {under}
-          </g>
-        ) : null
-      )}
+        {decor?.map(({ id, under }) =>
+          under ? (
+            <g key={`decor-under:${id}`} className="pointer-events-none" data-sld-chrome>
+              {under}
+            </g>
+          ) : null
+        )}
 
-      {orderedChildren.map((child) => (
-        <ChildDiagramView
-          key={child.instance.id}
-          child={child}
-          // Not gated on `live`: `interactive` only sets cursors and handlers, and
-          // keeping it lets the memoised children skip both export re-renders.
-          interactive={interactive && !drawMode}
-          explore={explore}
-          focused={explore && child.instance.id === focusedId}
-          dimmed={live && explore && focusedId !== null && child.instance.id !== focusedId}
-          tokens={tokens}
-          colorClass={childColorClass(child)}
-          connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
-          positionColorClass={childPositionColorClass ? childPositionColorClass(child) : undefined}
-          formatResolver={formatResolver}
-          style={style}
-          showPositionLabels={showPositionLabels}
-          showBusBarLabels={showBusBarLabels}
-          showConnectionLabels={showConnectionLabels}
-          showChildNames={showChildNames}
-          boxMode={boxMode}
-          boxSubLabel={boxSubLabel}
-          notFoundLabel={notFoundLabel}
-          onChildDown={onChildDown ? childDown : undefined}
-          onChildHover={reportHover}
-          onChildFocus={onChildFocus ? childFocus : undefined}
-          onElementActivate={onElementActivate ? elementActivate : undefined}
-        />
-      ))}
-
-      {/* Callout leaders under the line texts (as in the export): a thin stroke
-          from a text the layout set away from its line, ending in a dot on it. */}
-      {layout.lines.map((ln, i) => {
-        const leaders = [lineLabels[i]?.leader, lineNames[i]?.leader].filter((l): l is TextLeader => !!l);
-        if (!leaders.length) return null;
-        const cls = lineColorClass(ln);
-        return (
-          <g
-            key={`leader:${ln.line.id}`}
-            className={`sld-line-leader pointer-events-none ${cls ?? 'text-primary'}`}
-            style={cls ? { color: 'var(--sld-pos)' } : undefined}
-          >
-            {leaders.map((l, k) => (
-              <g key={k}>
-                <polyline
-                  points={l.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={LEADER_STROKE_WIDTH}
-                  strokeOpacity={LEADER_OPACITY}
-                />
-                <circle cx={l.dot.x} cy={l.dot.y} r={LEADER_DOT_RADIUS} fill="currentColor" />
-              </g>
-            ))}
-          </g>
-        );
-      })}
-
-      {/* Line labels above the children (as in the export), tinted like their
-          line. Placement is computed by the core layout — rows + backing box. */}
-      {layout.lines.map((ln, i) => {
-        const label = lineLabels[i];
-        if (!label) return null;
-        const cls = lineColorClass(ln);
-        const { box, rows, textAnchor, fontSize } = label;
-        return (
-          <g
-            key={`label:${ln.line.id}`}
-            className={`pointer-events-none ${cls ?? 'text-primary'}`}
-            style={cls ? { color: 'var(--sld-pos)' } : undefined}
-          >
-            <rect
-              x={box.x}
-              y={box.y}
-              width={box.width}
-              height={box.height}
-              rx={2}
-              className="fill-background"
-              fillOpacity={0.9}
-            />
-            {rows.map((r, i) => (
-              <text
-                key={i}
-                x={r.x}
-                y={r.y}
-                textAnchor={textAnchor}
-                fontSize={fontSize}
-                fontWeight={700}
-                fill="currentColor"
-              >
-                {r.text}
-              </text>
-            ))}
-          </g>
-        );
-      })}
-
-      {/* Line names above the children (as in the export): always on, always
-          readable — the core layout resolves position, anchor and rotation
-          (re-placed per zoom when `lineNameScreenSize` is set). */}
-      {layout.lines.map((ln, i) => {
-        const nl = lineNames[i];
-        return nl ? (
-          <text
-            key={`name:${ln.line.id}`}
-            x={nl.x}
-            y={nl.y}
-            textAnchor={nl.textAnchor}
-            fontSize={nl.fontSize}
-            transform={nl.rotation ? `rotate(${nl.rotation} ${nl.x} ${nl.y})` : undefined}
-            className="sld-line-name pointer-events-none select-none fill-foreground"
-          >
-            {nl.text}
-          </text>
-        ) : null;
-      })}
-
-      {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
-      {layout.hangers.map((h, i) => {
-        const label = showConnectionLabels ? hangerLabels[i] : null;
-        return label ? (
-          <text
-            key={`hang-label:${h.instanceId}:${h.connectionId}`}
-            x={label.at.x}
-            y={label.at.y}
-            textAnchor={label.textAnchor}
-            fontSize={label.fontSize ?? SLD_LAYOUT.labelFontSize}
-            className="pointer-events-none fill-foreground"
-          >
-            {label.text}
-          </text>
-        ) : null;
-      })}
-
-      {/* App decorations above the children (e.g. badges), under the selection. */}
-      {decor?.map(({ id, over }) =>
-        over ? (
-          <g key={`decor-over:${id}`} className="pointer-events-none" data-sld-chrome>
-            {over}
-          </g>
-        ) : null
-      )}
-
-      {/* Selection (+ rotation) and hover chrome on top: one frame per child, its
-          state in `data-state`. Styleable through its classes and CSS variables
-          (see SelectionFrame); hide it with `.sld-selection { display: none }`.
-          Keyed by state so CSS entry animations replay on a state change. */}
-      {frameSpecs(selectedList, band ? null : shownHover, hoverFrame, bandIds).map((f) => {
-        const child = f.id === primaryId ? selectedChild : layout.children.find((c) => c.instance.id === f.id);
-        if (!child) return null;
-        return (
-          <SelectionFrame
-            key={`${f.id}:${f.state}`}
+        {drawnChildren.map((child) => (
+          <ChildDiagramView
+            key={child.instance.id}
             child={child}
-            state={f.state}
-            hovered={f.hovered}
-            section={f.section}
-            // A hovered section of a split box gets its own frame; the selection
-            // always frames the whole child.
-            frameCorners={
-              f.state === 'hover' && f.section ? (sectionWorldCorners(child, f.section) ?? undefined) : undefined
-            }
-            cornerStyle={selectionCorners}
-            // Only the primary carries the rotation handle.
-            rotateHandle={f.id === primaryId}
-            interactive={interactive && f.state === 'selected' && f.id === primaryId}
+            // Not gated on `live`: `interactive` only sets cursors and handlers, and
+            // keeping it lets the memoised children skip both export re-renders.
+            interactive={interactive && !drawMode}
+            explore={explore}
+            focused={explore && child.instance.id === focusedId}
+            dimmed={live && explore && focusedId !== null && child.instance.id !== focusedId}
+            tokens={tokens}
             colorClass={childColorClass(child)}
+            connectionColorClass={childConnectionColorClass ? childConnectionColorClass(child) : undefined}
+            positionColorClass={childPositionColorClass ? childPositionColorClass(child) : undefined}
+            formatResolver={formatResolver}
             style={style}
-            onRotateStart={f.state === 'selected' && f.id === primaryId ? onRotateStart : undefined}
-          />
-        );
-      })}
-
-      {/* Manual-line chrome on top: hit targets for selection. */}
-      {!drawMode &&
-        layout.lines.map((ln) => (
-          <polyline
-            key={`hit:${ln.line.id}`}
-            points={ln.points.map((p) => `${p.x},${p.y}`).join(' ')}
-            fill="none"
-            stroke="transparent"
-            strokeWidth={style.hitStrokeWidth}
-            className={interactive ? 'pointer-events-auto cursor-pointer' : undefined}
-            onPointerDown={(e) => handleLineDown(ln.line.id, e)}
+            showPositionLabels={showPositionLabels && texts.elementLabels}
+            showBusBarLabels={showBusBarLabels && texts.elementLabels}
+            showConnectionLabels={showConnectionLabels && texts.elementLabels}
+            showChildNames={showChildNames}
+            boxMode={boxMode}
+            boxSubLabel={boxSubLabel}
+            notFoundLabel={notFoundLabel}
+            animateMorph={animateMorph}
+            lod={childLod(child)}
+            showBoxTexts={boxTexts}
+            onChildDown={onChildDown ? childDown : undefined}
+            onChildHover={reportHover}
+            onChildFocus={onChildFocus ? childFocus : undefined}
+            onElementActivate={onElementActivate ? elementActivate : undefined}
           />
         ))}
 
-      {/* Bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to its
+        {/* Callout leaders under the line texts (as in the export): a thin stroke
+          from a text the layout set away from its line, ending in a dot on it. */}
+        {texts.lineTexts &&
+          lineIdx.map((i) => (
+            <LeadersItem
+              key={`leader:${layout.lines[i].line.id}`}
+              label={lineLabels[i]}
+              name={lineNames[i]}
+              colorClass={lineClasses[i]}
+            />
+          ))}
+
+        {/* Line labels above the children (as in the export), tinted like their
+          line. Placement is computed by the core layout — rows + backing box. */}
+        {lineIdx.map((i) => {
+          const label = texts.lineTexts ? lineLabels[i] : undefined;
+          return label ? (
+            <LineLabelItem key={`label:${layout.lines[i].line.id}`} label={label} colorClass={lineClasses[i]} />
+          ) : null;
+        })}
+
+        {/* Line names above the children (as in the export): always on, always
+          readable — the core layout resolves position, anchor and rotation
+          (re-placed per zoom when `lineNameScreenSize` is set). */}
+        {lineIdx.map((i) => {
+          const nl = texts.lineTexts ? lineNames[i] : undefined;
+          return nl ? <LineNameItem key={`name:${layout.lines[i].line.id}`} name={nl} /> : null;
+        })}
+
+        {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
+        {hangerIdx.map((i) => {
+          const h = layout.hangers[i];
+          const label = showConnectionLabels && texts.lineTexts ? hangerLabels[i] : null;
+          return label ? <HangerLabelItem key={`hang-label:${h.instanceId}:${h.connectionId}`} label={label} /> : null;
+        })}
+
+        {/* App decorations above the children (e.g. badges), under the selection. */}
+        {decor?.map(({ id, over }) =>
+          over ? (
+            <g key={`decor-over:${id}`} className="pointer-events-none" data-sld-chrome>
+              {over}
+            </g>
+          ) : null
+        )}
+
+        {/* Selection (+ rotation) and hover chrome on top: one frame per child, its
+          state in `data-state`. Styleable through its classes and CSS variables
+          (see SelectionFrame); hide it with `.sld-selection { display: none }`.
+          Keyed by state so CSS entry animations replay on a state change. */}
+        {frameSpecs(selectedList, band ? null : shownHover, hoverFrame, bandIds).map((f) => {
+          const child = f.id === primaryId ? selectedChild : layout.children.find((c) => c.instance.id === f.id);
+          if (!child) return null;
+          return (
+            <SelectionFrame
+              key={`${f.id}:${f.state}`}
+              child={child}
+              state={f.state}
+              hovered={f.hovered}
+              section={f.section}
+              // A hovered section of a split box gets its own frame; the selection
+              // always frames the whole child.
+              frameCorners={
+                f.state === 'hover' && f.section ? (sectionWorldCorners(child, f.section) ?? undefined) : undefined
+              }
+              cornerStyle={selectionCorners}
+              // Only the primary carries the rotation handle.
+              rotateHandle={f.id === primaryId}
+              interactive={interactive && f.state === 'selected' && f.id === primaryId}
+              colorClass={childColorClass(child)}
+              style={style}
+              onRotateStart={f.state === 'selected' && f.id === primaryId ? onRotateStart : undefined}
+            />
+          );
+        })}
+
+        {/* Manual-line chrome on top: hit targets for selection. */}
+        {!drawMode &&
+          lineIdx.map((i) => (
+            <LineHitItem
+              key={`hit:${layout.lines[i].line.id}`}
+              ln={layout.lines[i]}
+              strokeWidth={style.hitStrokeWidth}
+              className={interactive ? 'pointer-events-auto cursor-pointer' : undefined}
+              onDown={lineDown}
+            />
+          ))}
+
+        {/* Bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to its
           resolved world position; if some vertex didn't resolve we hide the handles
           rather than misplace them. */}
-      {selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length && (
-        <g data-sld-chrome>
-          {/* Hollow "add" handles at each segment midpoint: click-drag to insert
+        {selectedLine &&
+          interactive &&
+          !drawMode &&
+          selectedLine.points.length === selectedLine.line.vertices.length && (
+            <g data-sld-chrome>
+              {/* Hollow "add" handles at each segment midpoint: click-drag to insert
                 a new bend; the segment index maps to a vertex insert position. */}
-          {selectedLine.points.slice(0, -1).map((p, i) => {
-            const mid = {
-              x: (p.x + selectedLine.points[i + 1].x) / 2,
-              y: (p.y + selectedLine.points[i + 1].y) / 2
-            };
-            return (
-              <circle
-                key={`add:${i}`}
-                cx={mid.x}
-                cy={mid.y}
-                r={cs.addHandleRadius}
-                className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-                strokeWidth={cs.handleStrokeWidth}
-                strokeDasharray={cs.addHandleDashArray}
-                onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
-              >
-                <title>Click to add a bend</title>
-              </circle>
-            );
-          })}
+              {selectedLine.points.slice(0, -1).map((p, i) => {
+                const mid = {
+                  x: (p.x + selectedLine.points[i + 1].x) / 2,
+                  y: (p.y + selectedLine.points[i + 1].y) / 2
+                };
+                return (
+                  <circle
+                    key={`add:${i}`}
+                    cx={mid.x}
+                    cy={mid.y}
+                    r={cs.addHandleRadius}
+                    className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+                    strokeWidth={cs.handleStrokeWidth}
+                    strokeDasharray={cs.addHandleDashArray}
+                    onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+                  >
+                    <title>Click to add a bend</title>
+                  </circle>
+                );
+              })}
 
-          {/* Only free bend vertices are draggable; anchored ends follow their
+              {/* Only free bend vertices are draggable; anchored ends follow their
                 child. Drawn at the resolved point. Double-click removes. */}
-          {selectedLine.line.vertices.map((v, i) =>
-            v.kind === 'point' || v.kind === 'rel' ? (
-              <circle
-                key={`vtx:${i}`}
-                cx={selectedLine.points[i].x}
-                cy={selectedLine.points[i].y}
-                r={cs.vertexHandleRadius}
-                className="fill-background stroke-primary pointer-events-auto cursor-grab"
-                strokeWidth={cs.handleStrokeWidth}
-                onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
-                onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
-              >
-                <title>Drag to move · double-click to delete</title>
-              </circle>
-            ) : null
+              {selectedLine.line.vertices.map((v, i) =>
+                v.kind === 'point' || v.kind === 'rel' ? (
+                  <circle
+                    key={`vtx:${i}`}
+                    cx={selectedLine.points[i].x}
+                    cy={selectedLine.points[i].y}
+                    r={cs.vertexHandleRadius}
+                    className="fill-background stroke-primary pointer-events-auto cursor-grab"
+                    strokeWidth={cs.handleStrokeWidth}
+                    onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
+                    onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
+                  >
+                    <title>Drag to move · double-click to delete</title>
+                  </circle>
+                ) : null
+              )}
+            </g>
           )}
-        </g>
-      )}
 
-      {/* Box-mode feeder handles on the selected child: click one to override its
+        {/* Box-mode feeder handles on the selected child: click one to override its
           exit side (cycles clockwise). Only shown for the selected box so the
           canvas stays uncluttered; auto-facing needs no handle (it's derived). */}
-      {boxMode && interactive && !drawMode && selectedChild && selectedList.length <= 1 && onPortDirection && (
-        <g data-sld-chrome>
-          {snapTargets
-            .filter((t) => t.instanceId === selectedChild.instance.id)
-            .map((t) => (
+        {boxMode && interactive && !drawMode && selectedChild && selectedList.length <= 1 && onPortDirection && (
+          <g data-sld-chrome>
+            {snapTargets
+              .filter((t) => t.instanceId === selectedChild.instance.id)
+              .map((t) => (
+                <circle
+                  key={`pin:${t.connectionId}`}
+                  cx={t.point.x}
+                  cy={t.point.y}
+                  r={cs.snapHandleRadius}
+                  className="fill-background stroke-primary pointer-events-auto cursor-pointer"
+                  strokeWidth={cs.handleStrokeWidth}
+                  onPointerDown={(e) => handlePortDirection(t, selectedChild, e)}
+                >
+                  <title>Click to rotate this feeder's exit side</title>
+                </circle>
+              ))}
+          </g>
+        )}
+
+        {/* Draw-mode overlay: snap targets + in-progress polyline. */}
+        {drawMode && interactive && (
+          <g data-sld-chrome>
+            {(region ? snapTargets.filter((t) => inRect(t.point, region)) : snapTargets).map((t) => (
               <circle
-                key={`pin:${t.connectionId}`}
+                key={`snap:${t.instanceId}:${t.connectionId}`}
                 cx={t.point.x}
                 cy={t.point.y}
                 r={cs.snapHandleRadius}
-                className="fill-background stroke-primary pointer-events-auto cursor-pointer"
+                className="fill-background stroke-primary/60"
                 strokeWidth={cs.handleStrokeWidth}
-                onPointerDown={(e) => handlePortDirection(t, selectedChild, e)}
-              >
-                <title>Click to rotate this feeder's exit side</title>
-              </circle>
+              />
             ))}
-        </g>
-      )}
+            {draftPoints.length > 0 && (
+              <>
+                {draftPoints.length > 1 && (
+                  <path
+                    d={connectionPath(
+                      orthogonal ? orthogonalizePolyline(draftPoints) : draftPoints,
+                      undefined,
+                      SLD_LAYOUT.hopRadius
+                    )}
+                    fill="none"
+                    className="stroke-primary"
+                    strokeWidth={cs.draftStrokeWidth}
+                    strokeDasharray={cs.draftDashArray}
+                  />
+                )}
+                {draftPoints.map((p, i) => (
+                  <circle key={`draft:${i}`} cx={p.x} cy={p.y} r={cs.draftPointRadius} className="fill-primary" />
+                ))}
+              </>
+            )}
+          </g>
+        )}
 
-      {/* Draw-mode overlay: snap targets + in-progress polyline. */}
-      {drawMode && interactive && (
-        <g data-sld-chrome>
-          {snapTargets.map((t, i) => (
-            <circle
-              key={`snap:${i}`}
-              cx={t.point.x}
-              cy={t.point.y}
-              r={cs.snapHandleRadius}
-              className="fill-background stroke-primary/60"
-              strokeWidth={cs.handleStrokeWidth}
-            />
-          ))}
-          {draftPoints.length > 0 && (
-            <>
-              {draftPoints.length > 1 && (
-                <path
-                  d={connectionPath(
-                    orthogonal ? orthogonalizePolyline(draftPoints) : draftPoints,
-                    undefined,
-                    SLD_LAYOUT.hopRadius
-                  )}
-                  fill="none"
-                  className="stroke-primary"
-                  strokeWidth={cs.draftStrokeWidth}
-                  strokeDasharray={cs.draftDashArray}
-                />
-              )}
-              {draftPoints.map((p, i) => (
-                <circle key={`draft:${i}`} cx={p.x} cy={p.y} r={cs.draftPointRadius} className="fill-primary" />
-              ))}
-            </>
-          )}
-        </g>
-      )}
+        {/* Marquee band (screen-constant stroke). Style it through `.sld-marquee`. */}
+        {bandRect && (
+          <rect
+            x={bandRect.x}
+            y={bandRect.y}
+            width={bandRect.width}
+            height={bandRect.height}
+            className="sld-marquee pointer-events-none fill-primary/10 stroke-primary"
+            strokeWidth={1}
+            strokeDasharray="4 3"
+            vectorEffect="non-scaling-stroke"
+            data-sld-chrome
+          />
+        )}
 
-      {/* Marquee band (screen-constant stroke). Style it through `.sld-marquee`. */}
-      {bandRect && (
-        <rect
-          x={bandRect.x}
-          y={bandRect.y}
-          width={bandRect.width}
-          height={bandRect.height}
-          className="sld-marquee pointer-events-none fill-primary/10 stroke-primary"
-          strokeWidth={1}
-          strokeDasharray="4 3"
-          vectorEffect="non-scaling-stroke"
-          data-sld-chrome
-        />
-      )}
-
-      {children}
+        {children}
+      </g>
     </svg>
   );
 });

@@ -1,5 +1,6 @@
 import type { GeoLocation } from '../types';
 import type { Point, Rect } from '../layout/geometry';
+import { RectIndex } from './rectIndex';
 
 /**
  * Pure placement helpers for composite children: separate overlapping frames,
@@ -275,28 +276,101 @@ function collides(a: Rect, b: Rect, gap: number): boolean {
 function escapePinned(rects: Rect[], pinned: boolean[], gap: number): void {
   const fixedRects = rects.filter((_, i) => pinned[i]);
   if (!fixedRects.length) return;
+  // Large composites pin hundreds of frames (the frozen detail spread): look
+  // up only the pinned frames near each test instead of scanning them all.
+  const index = new RectIndex(fixedRects);
+  const hitsPinned = (r: Rect) => index.some(r, gap, (k) => collides(r, fixedRects[k], gap));
   rects.forEach((r, i) => {
-    if (pinned[i] || !fixedRects.some((f) => collides(r, f, gap))) return;
-    const xs = new Set([r.x]);
-    const ys = new Set([r.y]);
-    for (const f of fixedRects) {
-      xs.add(f.x - r.width - gap);
-      xs.add(f.x + f.width + gap);
-      ys.add(f.y - r.height - gap);
-      ys.add(f.y + f.height + gap);
-    }
-    const candidates: { x: number; y: number; dx: number; dy: number }[] = [];
-    for (const x of xs) for (const y of ys) candidates.push({ x, y, dx: Math.abs(x - r.x), dy: Math.abs(y - r.y) });
-    candidates.sort(
-      (a, b) => a.dx * a.dx + a.dy * a.dy - (b.dx * b.dx + b.dy * b.dy) || a.dy - b.dy || a.x - b.x || a.y - b.y
-    );
-    // Nearest first, so the search usually stops after a handful of checks.
-    const spot = candidates.find((c) => !fixedRects.some((f) => collides({ ...r, x: c.x, y: c.y }, f, gap)));
+    if (pinned[i] || !hitsPinned(r)) return;
+    const spot = nearestClear(r, fixedRects, gap, hitsPinned);
     if (spot) {
       r.x = spot.x;
       r.y = spot.y;
     }
   });
+}
+
+/**
+ * The candidate spots of {@link escapePinned}, nearest first, stopping at the
+ * first clear one. Candidates are every (x, y) from the two axes' sets, ordered
+ * by squared distance, then |dy|, then x, then y. Each axis is sorted by its
+ * own (distance, value), so that key only grows along either axis, and a
+ * best-first walk over the grid of pairs visits them in exactly that order
+ * without building all of them (there are (2n + 1)² for n pinned frames).
+ * Each cell is entered from one neighbour only (its left one, or the one above
+ * on the first column), so no cell is queued twice.
+ */
+function nearestClear(r: Rect, fixedRects: Rect[], gap: number, blocked: (r: Rect) => boolean): Point | null {
+  const xs = new Set([r.x]);
+  const ys = new Set([r.y]);
+  for (const f of fixedRects) {
+    xs.add(f.x - r.width - gap);
+    xs.add(f.x + f.width + gap);
+    ys.add(f.y - r.height - gap);
+    ys.add(f.y + f.height + gap);
+  }
+  const axis = (values: Set<number>, from: number) => {
+    const sorted = [...values].sort((a, b) => Math.abs(a - from) - Math.abs(b - from) || a - b);
+    return { v: Float64Array.from(sorted), d: Float64Array.from(sorted, (v) => Math.abs(v - from)) };
+  };
+  const ax = axis(xs, r.x);
+  const ay = axis(ys, r.y);
+  const ny = ay.v.length;
+  // Min-heap of cells (i * ny + j) by the candidates' order.
+  let heap = new Int32Array(64);
+  let size = 0;
+  const before = (p: number, q: number) => {
+    const i = (p / ny) | 0;
+    const j = p - i * ny;
+    const k = (q / ny) | 0;
+    const l = q - k * ny;
+    const dp = ax.d[i] * ax.d[i] + ay.d[j] * ay.d[j];
+    const dq = ax.d[k] * ax.d[k] + ay.d[l] * ay.d[l];
+    return dp - dq || ay.d[j] - ay.d[l] || ax.v[i] - ax.v[k] || ay.v[j] - ay.v[l];
+  };
+  const push = (cell: number) => {
+    if (size === heap.length) {
+      const grown = new Int32Array(size * 2);
+      grown.set(heap);
+      heap = grown;
+    }
+    let n = size++;
+    while (n > 0) {
+      const p = (n - 1) >> 1;
+      if (before(cell, heap[p]) >= 0) break;
+      heap[n] = heap[p];
+      n = p;
+    }
+    heap[n] = cell;
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap[--size];
+    let n = 0;
+    for (;;) {
+      const a = 2 * n + 1;
+      if (a >= size) break;
+      const m = a + 1 < size && before(heap[a + 1], heap[a]) < 0 ? a + 1 : a;
+      if (before(last, heap[m]) <= 0) break;
+      heap[n] = heap[m];
+      n = m;
+    }
+    heap[n] = last;
+    return top;
+  };
+  const probe = { ...r };
+  push(0);
+  while (size > 0) {
+    const cell = pop();
+    const i = (cell / ny) | 0;
+    const j = cell - i * ny;
+    probe.x = ax.v[i];
+    probe.y = ay.v[j];
+    if (!blocked(probe)) return { x: probe.x, y: probe.y };
+    if (j + 1 < ny) push(cell + 1);
+    if (j === 0 && i + 1 < ax.v.length) push(cell + ny);
+  }
+  return null;
 }
 
 /**

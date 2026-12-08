@@ -185,6 +185,7 @@ export {
 export { CompositeDocument, type CompositeMeta, type CompositeChange } from './composite/CompositeDocument';
 export {
   CompositeLayoutEngine,
+  DEFAULT_MAX_DETAIL_CHILDREN,
   BOX_CHILD_LAYOUT,
   labelFlipDeg,
   linkConnections,
@@ -270,6 +271,15 @@ export {
   type FacetOption,
   type FacetOptions
 } from './composite/filter';
+export {
+  childrenInView,
+  declutterTexts,
+  DEFAULT_DECLUTTER,
+  type DeclutterThresholds,
+  type DeclutteredTexts,
+  openableInView,
+  DEFAULT_OPEN_IN_VIEW
+} from './composite/declutter';
 export {
   removeOverlaps,
   findOverlaps,

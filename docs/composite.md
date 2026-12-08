@@ -564,12 +564,109 @@ no room for it, can stay overlapping until the next Tidy.
 
 ### Structural sharing
 
-`layout()` always hands back the same `ChildLayout` object for a child that
-came out the same as in the engine's previous layout of that composite (same
-instance and drawing, same placement). A child's drawing is reused until its
-document changes (the engine subscribes to each child document it draws).
-Renderers can skip unchanged children by identity: React `memo`, Vue
+`layout()` always hands back the same object for a child, line, auto-link or
+hanging tie that came out the same as in the engine's previous layout of that
+composite (a child: same instance and drawing, same placement; a line: same
+`CompositeLine`, same route, glyphs and texts). A child's drawing is reused
+until its document changes (the engine subscribes to each child document it
+draws). Renderers can skip unchanged items by identity: React `memo`, Vue
 `shallowRef`, Svelte `immutable`. Treat layouts as read-only.
+
+### Detail view is for a small set
+
+A detail view of hundreds of drawings is noise, not detail (and the most
+expensive layout there is). The engine lays out detail view only for at most
+`maxDetailChildren` shown children (option, default
+`DEFAULT_MAX_DETAIL_CHILDREN` = 100; `Infinity` lifts it). With more, the
+layout is the box view, flagged `detailLimited`, and `layout.boxMode` says
+which view it is (canvases default to it). **Behaviour change:** a composite
+with more than 100 children saved in detail view now opens as boxes.
+
+Two request options go with it:
+
+- **`visible`** — the children a view shows (e.g. a filter's
+  `visibleChildIds`). Detail view lays out **only** these: the rest take no
+  part in the spread or the routing, and lines touching them are left out (a
+  line still claims its feeders, so no auto-link replaces it). So detail of a
+  filtered subset of 20 out of 1,000 lays out in milliseconds. Box view lays
+  everything out; hide the rest in place with `filterLayout`, so nothing moves.
+- **`boxMode`** — lay out box or detail view for this pass, whatever
+  `meta.boxMode` says (a view choice, not an edit).
+
+### Opening the children in view
+
+A big grid stays in box view, but zoomed in on a few boxes the user can open
+those into their drawings — like places appearing on a map, but on request:
+
+- `openableInView(boxLayout, view, max = DEFAULT_OPEN_IN_VIEW)` (25) — the
+  children meeting the view, when there are at most `max`. Count on the plain
+  box layout (nothing opened): an opened drawing is bigger than its box.
+- Pass them as `expanded` with **`spreadExpanded: { within }`**: the opened
+  drawings push their neighbours apart, so nothing is covered. Only children
+  meeting `within` (e.g. the view grown a little) may move, so nothing far
+  away jumps; locked and `fixed` children never move; shifted neighbours stay
+  boxes. Memoised on its inputs, not frozen (the set changes as the view moves).
+
+react-box puts it on the box/detail button: with more than 100 shown, the
+button offers "Show detail of the 14 substations in view" once 25 or fewer are
+in view; they stay open while you navigate until you press it again. Nothing
+opens on its own, so a box view stays boxes at every zoom.
+
+### Decluttering
+
+Which texts a view shows depends on how crowded it is, not on how big a text
+is on screen, so a small composite keeps every label at any zoom (core
+`declutterTexts(childrenInView(layout, view), thresholds)`):
+
+| Text | Shown while |
+| --- | --- |
+| A child's own name (box name and sub-label, drawing title) | always |
+| Line ratings and names, hanging-tie labels | at most `lineTexts` children in view (150) |
+| Labels inside drawings (positions, bars, feeders) | at most `elementLabels` in view (30) |
+
+The canvases apply it (`declutter` prop) once the view settles; it never shows
+a text the label toggles turned off, and the SVG export draws every text.
+
+### Rendering at scale (canvas)
+
+Measured on the fictional sample grown ×11 (949 substations, 1,189 lines;
+`pnpm --filter @sld-kit-examples/react-box bench`, Node, react-box's engine):
+
+| | Before | Now |
+| --- | --- | --- |
+| First layout, box | 1.5 s | 0.58 s |
+| Drag frame, box | 48 ms | 25 ms |
+| Tidy | 1.5 s | 0.57 s |
+| Detail view | 5.8 s (all 949) | 18 ms (≤ 100 shown) |
+| Drag frame, detail | 4.8 s | 4 ms |
+| Open the substations in view | — | 78 ms (11 opened) |
+
+The core changes keep every layout identical (a fingerprint of every child,
+route and label checked at three sizes): a spatial index and a lazy nearest-spot
+search in the spread, reused router buffers and a typed heap, and the shared
+line layouts above.
+
+The React `CompositeCanvas` (Svelte: #54):
+
+- **Panning without React.** The view is written straight onto the DOM; a pan
+  only translates the content group (`data-sld-view`), which the browser moves
+  without laying out every element again (a viewBox change costs ~70 ms at 14k
+  elements, the translate ~0). A zoom writes the viewBox. The snapshot export
+  flattens the group, so exports are unchanged. `onViewBoxChange` reports every
+  change; `onViewSettle` the view once it settles.
+- **Viewport culling** (`cull`, on by default): only what meets the view plus
+  half a view on each side is drawn; the drawn set changes only when the view
+  leaves that region (or zooms far in). Panning inside it costs no render.
+- **Level of detail** (`lod`): a drawing under 12 px on screen is drawn as its
+  frame, tinted like its box.
+- **Decluttering** (`declutter`), above.
+- Each line, link and hanging tie is a memoised item; the box ↔ detail morph
+  mounts once and is skipped when a whole view of more than 150 children flips.
+- Zoom limits: 0.1× to max(8× the fit, 2 px per world unit), and a step only
+  moves toward a limit (flying deep in, then zooming out, is a normal step).
+
+The SVG export and server rendering always draw everything (no culling, no
+level of detail, every text), so an export is the same at any zoom.
 
 ## `Transform2D`
 
