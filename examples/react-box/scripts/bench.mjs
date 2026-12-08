@@ -1,8 +1,8 @@
 /**
  * How the box view scales: the fictional sample batch at a few sizes
  * (`sampleBatch` `scale`), through the app's own import and engine config.
- * Times the core layout (box and detail: first layout and one drag frame),
- * Tidy, and a server render of the canvas — its markup size and element count
+ * Times the core layout (box view; detail view of up to 100 shown, the most
+ * it lays out; opening the substations in view), Tidy, and a server render of the canvas — its markup size and element count
  * are a proxy for what the browser has to build and paint.
  *
  *   node scripts/bench.mjs [scale…]        default: 1 3 11 (~100, ~300, ~1,000 diagrams)
@@ -20,6 +20,8 @@ import {
   LayoutEngine,
   SLD_LAYOUT,
   TransformChildCommand,
+  DEFAULT_MAX_DETAIL_CHILDREN,
+  openableInView,
   tidyCommand
 } from '@sld-kit/core';
 import { CompositeCanvas } from '@sld-kit/react';
@@ -48,13 +50,13 @@ const time = (fn) => {
   return { value, ms: performance.now() - start };
 };
 
-/** Move one child a little (one drag frame), then lay out again. */
-function dragFrame(doc, engine, stack, dx) {
+/** Move one child a little (one drag frame), then lay out again (with `request`). */
+function dragFrame(doc, engine, stack, dx, request = {}, child = null) {
   const children = doc.allChildren();
-  const c = children[Math.floor(children.length / 2)];
+  const c = child ?? children[Math.floor(children.length / 2)];
   const before = { x: c.x, y: c.y, angleDeg: c.angleDeg };
   stack.execute(new TransformChildCommand('Move box', c.id, before, { ...before, x: c.x + dx }), doc);
-  return time(() => engine.layout(doc)).ms;
+  return time(() => engine.layout(doc, request)).ms;
 }
 
 function render(layout, boxMode) {
@@ -78,11 +80,26 @@ function run(scale) {
   const box = time(() => engine.layout(doc));
   const boxDrag = dragFrame(doc, engine, stack, 40);
   const boxHtml = render(box.value, true);
+
+  // Opening the substations in view (the box/detail button on a big grid):
+  // a view a few boxes wide around the middle one.
+  const mid = box.value.children[Math.floor(box.value.children.length / 2)].worldBounds;
+  const view = { x: mid.x - 900, y: mid.y - 500, width: 1800, height: 1000 };
+  const openIds = openableInView(box.value, view);
+  const within = { x: view.x - 900, y: view.y - 500, width: 3600, height: 2000 };
+  const opened = time(() => engine.layout(doc, { boxMode: true, expanded: openIds, spreadExpanded: { within } }));
+
   const tidy = time(() => tidyCommand(doc, engine)).ms;
 
-  doc.updateMeta({ boxMode: false });
-  const detail = time(() => engine.layout(doc));
-  const detailDrag = dragFrame(doc, engine, stack, 80);
+  // Detail view is for at most 100 shown substations (`maxDetailChildren`):
+  // the first 100, as a filter would show them.
+  const shown = doc
+    .allChildren()
+    .slice(0, DEFAULT_MAX_DETAIL_CHILDREN)
+    .map((c) => c.id);
+  const detailRequest = { boxMode: false, visible: shown };
+  const detail = time(() => engine.layout(doc, detailRequest));
+  const detailDrag = dragFrame(doc, engine, stack, 80, detailRequest, doc.getChild(shown[shown.length - 1]));
   const detailHtml = render(detail.value, false);
 
   return {
@@ -92,6 +109,9 @@ function run(scale) {
     box: box.ms,
     boxDrag,
     tidy,
+    opened: opened.ms,
+    openCount: openIds.length,
+    shownDetail: detail.value.children.length,
     detail: detail.ms,
     detailDrag,
     boxHtml,
@@ -111,8 +131,9 @@ const rows = [
   ['First layout, box', (r) => ms(r.box)],
   ['Drag frame, box', (r) => ms(r.boxDrag)],
   ['Tidy, box', (r) => ms(r.tidy)],
-  ['First layout, detail', (r) => ms(r.detail)],
-  ['Drag frame, detail', (r) => ms(r.detailDrag)],
+  ['Open the substations in view', (r) => `${ms(r.opened)} (${r.openCount})`],
+  ['First layout, detail (≤ 100 shown)', (r) => `${ms(r.detail)} (${r.shownDetail})`],
+  ['Drag frame, detail (≤ 100 shown)', (r) => ms(r.detailDrag)],
   [
     'Canvas render, box (SSR)',
     (r) => `${ms(r.boxHtml.ms)} · ${r.boxHtml.elements} el · ${Math.round(r.boxHtml.kb)} KB`

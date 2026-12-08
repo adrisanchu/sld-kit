@@ -30,7 +30,7 @@ import {
   buildDocument,
   bundleComposite,
   findOverlaps,
-  progressiveDetail,
+  openableInView,
   newId,
   unzipFiles,
   zipFiles,
@@ -240,13 +240,13 @@ const subsetIds = bigTarget.allChildren().slice(0, 20).map((c) => c.id);
 const subsetStart = performance.now();
 const bigSubset = bigEngine.layout(bigTarget, { boxMode: false, visible: subsetIds });
 const subsetMs = Math.round(performance.now() - subsetStart);
-// Progressive detail at scale: zoomed in around one substation (a view a few
-// boxes wide), the boxes in view open into their drawings and push their
+// Opening the substations in view at scale (the box/detail button, zoomed in
+// around one substation): they open into their drawings and push their
 // neighbours apart; nothing far away moves.
 const bigBoxes = bigEngine.layout(bigTarget, { boxMode: true });
 const centre = bigBoxes.children[500].worldBounds;
 const zoomView = { x: centre.x - 900, y: centre.y - 500, width: 1800, height: 1000 };
-const openIds = progressiveDetail(bigBoxes, zoomView, []);
+const openIds = openableInView(bigBoxes, zoomView);
 const within = { x: zoomView.x - 900, y: zoomView.y - 500, width: 3600, height: 2000 };
 const openStart = performance.now();
 const bigOpen = bigEngine.layout(bigTarget, { boxMode: true, expanded: openIds, spreadExpanded: { within } });
