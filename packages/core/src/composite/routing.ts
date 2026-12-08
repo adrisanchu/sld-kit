@@ -1,21 +1,8 @@
 import type { Point } from '../layout/geometry';
 
-/**
- * How a composite line's stored vertices are drawn between its endpoints. A
- * presentation choice layered over the logical path (the vertices are unchanged):
- *
- *  - `straight` — segments drawn as-is (the default; free-form polyline).
- *  - `orthogonal` — every segment rewritten to axis-aligned runs with an elbow
- *    (the box-diagram rule; see {@link orthogonalizePolyline}).
- *  - `curved` — routed exactly like `orthogonal`, then drawn with rounded
- *    (circular-arc) corners. The layout reports the radius as `cornerRadius`;
- *    the points stay the sharp orthogonal polyline.
- *
- * Open string like the other axes, but these three seed the model.
- */
-export type LineRouting = 'straight' | 'orthogonal' | 'curved' | (string & {});
-
-export const DEFAULT_LINE_ROUTING: LineRouting = 'straight';
+// The routing vocabulary is part of the composite JSON format (`@sld-kit/schema`).
+import { DEFAULT_LINE_ROUTING, type LineRouting } from '@sld-kit/schema';
+export { DEFAULT_LINE_ROUTING, type LineRouting };
 
 /**
  * Rewrite a polyline into axis-aligned (Manhattan) segments by inserting an

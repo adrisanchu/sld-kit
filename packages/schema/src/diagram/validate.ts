@@ -1,48 +1,45 @@
-import { EXTERNAL_ASSET_KINDS } from '../types';
-import type { ElementJson, Endpoint, GeoLocation, SldDocumentJson } from '../types';
+import { EXTERNAL_ASSET_KINDS } from './types';
+import type { ElementJson, Endpoint, GeoLocation, SldDocumentJson } from './types';
+import { SldParseError, type CheckResult } from '../errors';
 
+/** The single-diagram format version this package reads and writes. */
 export const SLD_SCHEMA_VERSION = 2;
 
 const EXTERNAL_ASSETS: readonly string[] = EXTERNAL_ASSET_KINDS;
 
-/**
- * Thrown by `Serializer.fromJSON` on malformed input, and collected (not
- * thrown) by `Serializer.check` / `SldDocument.validate`. Messages are English
- * and user-presentable — consumers that need localized copy should catch/wrap
- * at their import boundary.
- */
-export class SldParseError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'SldParseError';
-  }
-}
-
-/**
- * Thrown when an id is already taken: by `buildDocument` (every duplicate in
- * the spec, reported at once) and at runtime by `SldDocument.addElement` /
- * `CompositeDocument.addChild` / `addLine`, which reject the offending item and
- * leave the document unchanged. Extends `SldParseError`, so existing handlers
- * keep catching it; check `instanceof DuplicateIdError` to handle it
- * specifically, and read `ids` for the clashing id(s).
- */
-export class DuplicateIdError extends SldParseError {
-  constructor(
-    readonly ids: string[],
-    message = `Duplicate id: ${ids.join(', ')}`
-  ) {
-    super(message);
-    this.name = 'DuplicateIdError';
-  }
-}
-
+/** Upgrades a diagram's JSON by one version (see {@link registerDiagramMigration}). */
 export type Migration = (json: Record<string, unknown>) => Record<string, unknown>;
 
 const migrations = new Map<number, Migration>();
 
-/** Register a migration keyed by its FROM version (see `Serializer`). */
-export function registerMigration(fromVersion: number, migrate: Migration): void {
+/**
+ * Register a migration keyed by its FROM version: validation upgrades older
+ * documents step by step before checking them. The registry is process-wide.
+ */
+export function registerDiagramMigration(fromVersion: number, migrate: Migration): void {
   migrations.set(fromVersion, migrate);
+}
+
+/**
+ * Validate (and migrate) unknown input into a well-formed diagram JSON
+ * (defaults filled, opaque `data` passed through), throwing the first
+ * {@link SldParseError} on malformed data. Use {@link checkDiagram} to collect
+ * every problem instead.
+ */
+export function validateDiagram(input: unknown): SldDocumentJson {
+  const { errors, doc } = parseDocument(input);
+  if (!doc) throw errors[0];
+  return doc;
+}
+
+/**
+ * Non-throwing validation: `{ ok, errors }` with the full list of problems
+ * (English, user-presentable). Ideal for a fix-then-recheck loop — an editor
+ * surfacing every issue at once, or an LLM self-correcting generated JSON.
+ */
+export function checkDiagram(input: unknown): CheckResult {
+  const { errors } = parseDocument(input);
+  return { ok: errors.length === 0, errors };
 }
 
 /**
@@ -55,7 +52,7 @@ export function registerMigration(fromVersion: number, migrate: Migration): void
  * fatal (nothing more can be checked) and stop collection early; the rest
  * accumulate so a caller — or an LLM — sees the whole list in one pass.
  */
-export function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocumentJson } {
+function parseDocument(input: unknown): { errors: SldParseError[]; doc?: SldDocumentJson } {
   const errors: SldParseError[] = [];
   const fail = (msg: string) => errors.push(new SldParseError(msg));
 
@@ -285,7 +282,7 @@ function validateEndpoint(ep: unknown, connId: string, side: 'from' | 'to', fail
 // v1 → v2 is a pure widening: `tap` and `side` are both optional and derived
 // when absent, so nothing in existing documents needs rewriting. Registering
 // the identity migration lets the version bump upgrade v1 files on load.
-registerMigration(1, (json) => ({ ...json, version: 2 }));
+registerDiagramMigration(1, (json) => ({ ...json, version: 2 }));
 
 function isGeoLocation(v: unknown): v is GeoLocation {
   if (!v || typeof v !== 'object') return false;

@@ -45,6 +45,9 @@
     "prepublishOnly": "pnpm run build",
     "verify:pack": "pnpm run build && publint && attw --pack --ignore-rules cjs-resolves-to-esm"
   },
+  "dependencies": {
+    "@sld-kit/schema": "workspace:^"
+  },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
     "publint": "^0.3.0",

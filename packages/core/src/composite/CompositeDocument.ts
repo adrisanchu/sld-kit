@@ -4,33 +4,9 @@ import { CompositeLine, type CompositeLineKind, type LineNamePlacement, type Lin
 import type { LineRouting } from './routing';
 import { DiagramInstance, normalizeQuarterTurn, type LabelAnchor } from './DiagramInstance';
 import type { DocumentResolver } from './DocumentResolver';
-import { DuplicateIdError } from '../serialization/validate';
+import { DuplicateIdError, type CompositeMeta } from '@sld-kit/schema';
 
-export interface CompositeMeta {
-  id: string;
-  name: string;
-  createdAt: string;
-  updatedAt: string;
-  /**
-   * Persisted default render mode. `true` draws every child as a simplified
-   * box (name + id, coloured by voltage) instead of its full internals — the
-   * grid-level "box" view. Absent/false renders the detailed diagrams.
-   */
-  boxMode?: boolean;
-  /**
-   * Default drawing style for lines (and auto-links) that don't set their own
-   * `routing`. Absent → `straight`. The box view sets this to `orthogonal`.
-   */
-  defaultRouting?: LineRouting;
-  /**
-   * Auto-facing policy. When `true`, a feeder with a peer derives its exit side
-   * from the live box positions (the side that faces the peer) — a presentation
-   * policy recomputed every layout, so it re-derives during a drag for free.
-   * Absent/`false` → strict: feeders keep their authored (physical) direction.
-   * A manual pin (`DiagramInstance.portDirections`) still overrides it.
-   */
-  autoFacing?: boolean;
-}
+export type { CompositeMeta };
 
 export type CompositeChange =
   | { type: 'children'; ids: string[] }

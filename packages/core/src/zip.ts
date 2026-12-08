@@ -1,4 +1,4 @@
-import { SldParseError } from './serialization/validate';
+import { SldParseError } from '@sld-kit/schema';
 
 /**
  * A minimal, dependency-free ZIP writer and reader for text files: enough to

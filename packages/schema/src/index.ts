@@ -1,8 +1,24 @@
 /**
  * Public API of `@sld-kit/schema`: the SLD JSON format. Types, validators,
- * error codes and the JSON Schema files every implementation (in any
- * language) can check a document against. Zero runtime dependencies.
- *
- * The format code moves here from `@sld-kit/core` in the next step.
+ * error classes and (next to `dist/`) the JSON Schema files every
+ * implementation, in any language, can check a document against.
+ * Zero runtime dependencies.
  */
-export {};
+
+// ── Single diagram ───────────────────────────────────────────────────────────
+export * from './diagram/types';
+export {
+  SLD_SCHEMA_VERSION,
+  validateDiagram,
+  checkDiagram,
+  registerDiagramMigration,
+  type Migration
+} from './diagram/validate';
+
+// ── Composite ("diagram of diagrams") ────────────────────────────────────────
+export * from './composite/types';
+export { COMPOSITE_SCHEMA_VERSION, validateComposite, checkComposite } from './composite/validate';
+
+// ── Shared ───────────────────────────────────────────────────────────────────
+export { SldParseError, DuplicateIdError, type CheckResult } from './errors';
+export { detectDocumentKind, type DocumentKind } from './kind';

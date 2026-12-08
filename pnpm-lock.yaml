@@ -227,6 +227,10 @@ importers:
         version: 5.4.21(@types/node@22.20.1)(lightningcss@1.32.0)
 
   packages/core:
+    dependencies:
+      '@sld-kit/schema':
+        specifier: workspace:^
+        version: link:../schema
     devDependencies:
       '@arethetypeswrong/cli':
         specifier: ^0.18.4

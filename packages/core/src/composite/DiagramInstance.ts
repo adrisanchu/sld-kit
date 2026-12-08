@@ -2,12 +2,13 @@ import { SldDocument } from '../SldDocument';
 import { Connection } from '../elements/Connection';
 import { Serializer, SldParseError } from '../serialization/Serializer';
 import { newId } from '../ids';
-import type { ExternalDirection, LabelAnchor } from '../types';
+import { normalizeQuarterTurn, type DiagramInstanceJson, type ExternalDirection, type LabelAnchor } from '@sld-kit/schema';
 import type { DocumentResolver } from './DocumentResolver';
 
-// The name label's slot vocabulary lives in `types.ts` (shared with bus-bar
-// labels); re-exported here so existing imports keep working.
-export { LABEL_ANCHORS, type LabelAnchor } from '../types';
+// The name label's slot vocabulary and the instance's JSON shape live in
+// `@sld-kit/schema`; re-exported here so existing imports keep working.
+export { LABEL_ANCHORS, type LabelAnchor } from '@sld-kit/schema';
+export { normalizeQuarterTurn, type DiagramInstanceJson };
 
 const DEFAULT_LABEL_ANCHOR: LabelAnchor = 'top-left';
 
@@ -19,43 +20,6 @@ const DEFAULT_LABEL_ANCHOR: LabelAnchor = 'top-left';
 export interface LabelPlacement {
   anchor: LabelAnchor;
   direction: number;
-}
-
-/** Normalize any number to the nearest quarter turn in [0, 360): 0 | 90 | 180 | 270. */
-export function normalizeQuarterTurn(deg: number): number {
-  if (!Number.isFinite(deg)) return 0;
-  return (((Math.round(deg / 90) * 90) % 360) + 360) % 360;
-}
-
-export interface DiagramInstanceJson {
-  /** Instance id — unique within the composite (distinct from `libraryId`). */
-  id: string;
-  libraryId: string;
-  x: number;
-  y: number;
-  /** Rotation about the child's center, normalized to [0, 360). */
-  angleDeg: number;
-  /** Slot the name label snaps to on the child's frame (default `top-left`). */
-  labelAnchor?: LabelAnchor;
-  /**
-   * Extra rotation of the name label relative to the child, in quarter turns
-   * (0 | 90 | 180 | 270). Lets the name read along a different axis than the
-   * diagram (e.g. vertical). Default 0.
-   */
-  labelDirection?: number;
-  /**
-   * Per-feeder exit-direction overrides the *composition* owns, keyed by the
-   * child's connection id. A manual "pin" that shadows the feeder's authored
-   * (physical) direction — the highest-precedence input to
-   * {@link DiagramInstance.effectiveDirection}. Omitted when empty.
-   */
-  portDirections?: Record<string, ExternalDirection>;
-  /**
-   * The placement is locked: its stored position is exact in every view and no
-   * layout algorithm moves it (see {@link DiagramInstance.locked}). Omitted when
-   * unlocked, the default.
-   */
-  locked?: boolean;
 }
 
 /** Options for {@link DiagramInstance.of} — the readable way to place a child. */

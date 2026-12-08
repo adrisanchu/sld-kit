@@ -5,7 +5,7 @@ import { BusBar } from './elements/BusBar';
 import { Position } from './elements/Position';
 import { Connection } from './elements/Connection';
 import { elementFromJson } from './elements/factory';
-import { DuplicateIdError, parseDocument, SLD_SCHEMA_VERSION, type SldParseError } from './serialization/validate';
+import { DuplicateIdError, checkDiagram, SLD_SCHEMA_VERSION, type SldParseError } from '@sld-kit/schema';
 
 /**
  * Root aggregate of a diagram: meta + grid dimensions + element map.
@@ -76,7 +76,7 @@ export class SldDocument {
    * you want to check, e.g. before an export or a save.
    */
   validate(): SldParseError[] {
-    return parseDocument({
+    return checkDiagram({
       version: SLD_SCHEMA_VERSION,
       meta: this.meta,
       grid: this.grid,

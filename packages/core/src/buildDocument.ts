@@ -6,7 +6,7 @@ import { Connection } from './elements/Connection';
 import { element, external } from './elements/endpoints';
 import { nextPositionLabel, POSITION_LABEL_PREFIX } from './naming';
 import { autoWire } from './wiring';
-import { DuplicateIdError, SldParseError } from './serialization/validate';
+import { DuplicateIdError, SldParseError } from '@sld-kit/schema';
 import { cloneData } from './elements/Element';
 import { newId } from './ids';
 
