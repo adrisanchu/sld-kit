@@ -141,7 +141,9 @@ describe('buildDocument', () => {
 
     const doc = buildDocument({
       busbars: [{ label: 'BB1', row: 0 }],
-      bays: [{ col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'F', direction: 'down' } }] }]
+      bays: [
+        { col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'F', direction: 'down' } }] }
+      ]
     });
     expect(feederFor(doc, 'F')!.ext.direction).toBe('down');
   });
@@ -190,7 +192,10 @@ describe('buildDocument — explicit ids and data', () => {
         { id: 'bb-2', label: 'BB2', row: 3, data: { busId: 2 } }
       ],
       bays: [
-        { col: 0, positions: [{ id: 'p-up', type: 'line', row: 0, data: { tag: 'up' }, feeder: { asset: 'line', label: 'UP' } }] },
+        {
+          col: 0,
+          positions: [{ id: 'p-up', type: 'line', row: 0, data: { tag: 'up' }, feeder: { asset: 'line', label: 'UP' } }]
+        },
         { col: 1, positions: [{ id: 'cpl', type: 'coupler', row: 2 }] },
         { col: 2, positions: [{ id: 'p-dn', type: 'line', row: 4, feeder: { asset: 'line', label: 'DN' } }] }
       ]
@@ -221,7 +226,14 @@ describe('buildDocument — explicit ids and data', () => {
 describe('Duplicate ids', () => {
   const bay = (col: number, id?: string, feederId?: string) => ({
     col,
-    positions: [{ id, type: 'line' as const, row: 1, feeder: feederId ? { asset: 'line' as const, label: `F${col}`, id: feederId } : undefined }]
+    positions: [
+      {
+        id,
+        type: 'line' as const,
+        row: 1,
+        feeder: feederId ? { asset: 'line' as const, label: `F${col}`, id: feederId } : undefined
+      }
+    ]
   });
 
   it('buildDocument without ids or data still just works (the quick first draft)', () => {
@@ -271,7 +283,9 @@ describe('Duplicate ids', () => {
     const doc = new SldDocument(undefined, { rows: 2, cols: 1 });
     const stack = new CommandStack<SldDocument>();
     stack.execute(new AddElementCommand(BusBar.of({ id: 'bb', label: 'BB', row: 0 })), doc);
-    expect(() => stack.execute(new AddElementCommand(BusBar.of({ id: 'bb', label: 'BB', row: 1 })), doc)).toThrow(DuplicateIdError);
+    expect(() => stack.execute(new AddElementCommand(BusBar.of({ id: 'bb', label: 'BB', row: 1 })), doc)).toThrow(
+      DuplicateIdError
+    );
     expect(doc.all()).toHaveLength(1);
     stack.undo(doc); // undoes the first (successful) add, not the rejected one
     expect(doc.all()).toHaveLength(0);
@@ -281,7 +295,9 @@ describe('Duplicate ids', () => {
   it('composites reject duplicate child and line ids', () => {
     const doc = new CompositeDocument({ id: 'c', name: 'c' });
     doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'lib', x: 0, y: 0 }));
-    expect(() => doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'other', x: 9, y: 9 }))).toThrow(DuplicateIdError);
+    expect(() => doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'other', x: 9, y: 9 }))).toThrow(
+      DuplicateIdError
+    );
     expect(doc.getChild('a')!.libraryId).toBe('lib');
     const pts = [
       { kind: 'point' as const, x: 0, y: 0 },
@@ -306,7 +322,11 @@ describe('buildDocument — feeder tap/side and extra bars', () => {
         {
           col: 0,
           positions: [
-            { type: 'line', row: 1, feeder: { asset: 'line', label: 'UP', direction: 'up', tap: 'below', side: 'left' } },
+            {
+              type: 'line',
+              row: 1,
+              feeder: { asset: 'line', label: 'UP', direction: 'up', tap: 'below', side: 'left' }
+            },
             { type: 'central', row: 2 },
             { type: 'line', row: 3 }
           ]
@@ -351,7 +371,9 @@ describe('buildDocument — feeder tap/side and extra bars', () => {
     expect(feeder.data).not.toBe(data);
     data.ree.dates.push('mutated');
     expect((feeder.data as typeof data).ree.dates).toEqual(['2026-01-01']);
-    expect(Serializer.toJSON(doc).elements.find((e) => e.id === 'f')?.data).toEqual({ ree: { cod: 'L-1', dates: ['2026-01-01'] } });
+    expect(Serializer.toJSON(doc).elements.find((e) => e.id === 'f')?.data).toEqual({
+      ree: { cod: 'L-1', dates: ['2026-01-01'] }
+    });
   });
 
   it('rejects an unknown extra bar', () => {

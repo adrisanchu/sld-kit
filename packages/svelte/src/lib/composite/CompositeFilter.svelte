@@ -67,7 +67,13 @@
 <svelte:window on:pointerdown|capture={onWindowPointerdown} />
 
 <div bind:this={root} class="relative inline-flex">
-  <button type="button" title={L.button} aria-expanded={external ? undefined : open} class={btnClass} on:click={trigger}>
+  <button
+    type="button"
+    title={L.button}
+    aria-expanded={external ? undefined : open}
+    class={btnClass}
+    on:click={trigger}
+  >
     <span class="sr-only">{count ? `${L.button} · ${L.active(count)}` : L.button}</span>
     <ListFilter class="h-4 w-4" />
     {#if count > 0}

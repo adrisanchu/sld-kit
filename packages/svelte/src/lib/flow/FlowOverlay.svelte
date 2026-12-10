@@ -80,8 +80,7 @@
           stroke-linecap="round"
           stroke-opacity={it.dotOpacity}
           stroke-dasharray="0.01 {it.period}"
-          style="--flow-period: {it.period}px; animation-duration: {it.duration}s; animation-direction: {it.dir <
-          0
+          style="--flow-period: {it.period}px; animation-duration: {it.duration}s; animation-direction: {it.dir < 0
             ? 'reverse'
             : 'normal'};"
         />

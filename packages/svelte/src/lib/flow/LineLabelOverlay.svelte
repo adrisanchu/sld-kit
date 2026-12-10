@@ -68,8 +68,7 @@
     const off = lbl.offset ?? DEFAULT_OFFSET;
     const x = p.x + nx * off;
     const y = p.y + ny * off;
-    const angle =
-      typeof lbl.angle === 'number' ? lbl.angle : lbl.rotate === false ? 0 : perpendicularAngle(dx, dy);
+    const angle = typeof lbl.angle === 'number' ? lbl.angle : lbl.rotate === false ? 0 : perpendicularAngle(dx, dy);
     // Cheap text metrics (no DOM measure): enough to size the contrast pill.
     const w = lbl.text.length * fontSize * 0.6 + fontSize;
     const h = fontSize + fontSize * 0.5;

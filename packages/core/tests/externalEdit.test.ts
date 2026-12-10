@@ -160,6 +160,11 @@ describe('coupler position type', () => {
     new CommandStack().execute(new AddPositionCommand(new Position('c', 'C', 'coupler', 1, 1)), doc);
     const conns = doc.connectionsOf('c');
     expect(conns.some((c) => c.from.kind === 'external' || c.to.kind === 'external')).toBe(false);
-    expect(conns.flatMap((c) => c.elementIds()).filter((id) => id !== 'c').sort()).toEqual(['bb-1', 'bb-2']);
+    expect(
+      conns
+        .flatMap((c) => c.elementIds())
+        .filter((id) => id !== 'c')
+        .sort()
+    ).toEqual(['bb-1', 'bb-2']);
   });
 });

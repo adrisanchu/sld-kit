@@ -12,7 +12,11 @@
   export let y: number;
   export let labels: Partial<ExternalAssetPopoverLabels> = {};
 
-  $: L = { ...DEFAULT_EXTERNAL_ASSET_LABELS, ...labels, kinds: { ...DEFAULT_EXTERNAL_ASSET_LABELS.kinds, ...labels.kinds } };
+  $: L = {
+    ...DEFAULT_EXTERNAL_ASSET_LABELS,
+    ...labels,
+    kinds: { ...DEFAULT_EXTERNAL_ASSET_LABELS.kinds, ...labels.kinds }
+  };
 
   const dispatch = createEventDispatcher<{
     /** `branch` is set for a three-winding transformer: its third winding's label (empty → auto-named). */

@@ -1,7 +1,6 @@
 import type { LineRouting } from '@sld-kit/schema';
 import type { Point } from '../layout/geometry';
 
-
 /**
  * Rewrite a polyline into axis-aligned (Manhattan) segments by inserting an
  * elbow wherever two consecutive points are neither horizontally nor vertically
@@ -18,9 +17,10 @@ export function orthogonalizePolyline(points: Point[]): Point[] {
     const a = out[out.length - 1];
     const b = points[i];
     if (a.x !== b.x && a.y !== b.y) {
-      const elbow = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
-        ? { x: b.x, y: a.y } // horizontal run first
-        : { x: a.x, y: b.y }; // vertical run first
+      const elbow =
+        Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+          ? { x: b.x, y: a.y } // horizontal run first
+          : { x: a.x, y: b.y }; // vertical run first
       out.push(elbow);
     }
     // Skip an elbow that coincided with `b`.

@@ -59,9 +59,10 @@
       <Copy class="h-3.5 w-3.5" />
     {/if}
   </button>
-  <pre
-    class="h-full overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed"><code
-      class="hljs">{#if highlighted}{@html highlighted}{:else}{text}{/if}</code></pre>
+  <pre class="h-full overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed"><code
+      class="hljs"
+      >{#if highlighted}{@html highlighted}{:else}{text}{/if}</code
+    ></pre>
 </div>
 
 <style>

@@ -121,9 +121,7 @@
 
   // Display toggles (shared with the single-diagram editor, persisted).
   $: childColorClass = (child: ChildLayout): string | null =>
-    $sldEditorSettings.colorMode === 'by-voltage'
-      ? voltageToken(child.instance.resolved?.meta.voltageKv)
-      : null;
+    $sldEditorSettings.colorMode === 'by-voltage' ? voltageToken(child.instance.resolved?.meta.voltageKv) : null;
   // A manual line is a physical asset at one voltage: color it like a
   // connection when every anchored end shares the same voltage level.
   $: lineColorClass = (line: CompositeLineLayout): string | null => {
@@ -152,7 +150,8 @@
   function pickSearchHit(hit: SearchHit) {
     // Hidden by the filter: clear the facets that hide it first.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
-    if (child && hiddenIds?.has(hit.instanceId)) filter = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
+    if (child && hiddenIds?.has(hit.instanceId))
+      filter = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
@@ -465,7 +464,9 @@
     draftPoints = [...draftPoints, point];
     draftVertices = [
       ...draftVertices,
-      snap ? { kind: 'anchor', instanceId: snap.instanceId, connectionId: snap.connectionId } : { kind: 'point', x: point.x, y: point.y }
+      snap
+        ? { kind: 'anchor', instanceId: snap.instanceId, connectionId: snap.connectionId }
+        : { kind: 'point', x: point.x, y: point.y }
     ];
   }
 
@@ -576,9 +577,14 @@
     // A new bend is a free `point`, never an anchor, so the anchor chord is
     // unchanged by the insert — the pre-insert frame stays valid.
     const frame = frameFor(line.vertices, rl.points);
-    const inserted: LineVertexJson = frame ? { kind: 'rel', ...frame.toRel(point) } : { kind: 'point', x: point.x, y: point.y };
+    const inserted: LineVertexJson = frame
+      ? { kind: 'rel', ...frame.toRel(point) }
+      : { kind: 'point', x: point.x, y: point.y };
     const base = [...commitBefore.slice(0, index + 1), inserted, ...commitBefore.slice(index + 1)];
-    doc.setLineVertices(id, base.map((v) => ({ ...v }))); // transient insert
+    doc.setLineVertices(
+      id,
+      base.map((v) => ({ ...v }))
+    ); // transient insert
     lineDrag = {
       id,
       index: index + 1,

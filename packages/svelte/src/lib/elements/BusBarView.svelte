@@ -87,8 +87,7 @@
     />
   {/if}
   {#if selected || (hoverHalo && hovered && interactive)}
-    <Halo rect={geo.rect} state={selected ? 'selected' : 'hover'}
-      corners={haloCorners} {style} />
+    <Halo rect={geo.rect} state={selected ? 'selected' : 'hover'} corners={haloCorners} {style} />
   {/if}
   <rect
     x={geo.rect.x}

@@ -32,7 +32,6 @@ import { newId } from './ids';
  * Messages are English and user-presentable, like `SldParseError`'s.
  */
 
-
 /** Per-file outcome. `warning` = imported, with messages worth reading. */
 export type ImportStatus = 'imported' | 'warning' | 'error' | 'skipped';
 

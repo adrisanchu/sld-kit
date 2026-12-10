@@ -211,7 +211,12 @@ buildDocument({
     {
       col: 0,
       positions: [
-        { type: 'line', row: 0, bars: ['JBP1', 'JBP2'], feeder: { asset: 'line', label: 'NORTH 1', direction: 'up', tap: 'above' } }
+        {
+          type: 'line',
+          row: 0,
+          bars: ['JBP1', 'JBP2'],
+          feeder: { asset: 'line', label: 'NORTH 1', direction: 'up', tap: 'above' }
+        }
       ]
     }
   ]
@@ -251,7 +256,7 @@ an outer column widens that side of the canvas just enough to stay visible.
 When a properties dialog edits an existing external endpoint, rebuild it with
 `updateExternal(prev, { asset, label, direction?, side?, branchLabel? })`
 instead of by hand: it keeps a `transformer3w`'s branch id (and label, unless a
-new one is given), mints a branch when switching *to* `transformer3w`, and drops
+new one is given), mints a branch when switching _to_ `transformer3w`, and drops
 it when switching away — so the saved document always validates.
 
 ```ts
@@ -318,7 +323,8 @@ PowerPoint:
 
 ```ts
 // Consumer policy: dash + ghost anything the app considers "future".
-const byFuture = (el) => (getElementData<{ future?: boolean }>(el)?.future ? { dashArray: '6 3', fillOpacity: 0.45 } : undefined);
+const byFuture = (el) =>
+  getElementData<{ future?: boolean }>(el)?.future ? { dashArray: '6 3', fillOpacity: 0.45 } : undefined;
 
 const svg = new SvgExporter().export(doc, { theme: { resolveElementFormat: byFuture } });
 ```
@@ -348,7 +354,7 @@ it's absent, the bay is closed. Switching state is part of the electrical model
   position spec, and toggle it undoably with `UpdateElementCommand`
   (`{ ...before, state: 'open' }`).
 - **Default look:** open bays render faded and dashed, from the theme's
-  `switchOpenFormat` (default `SWITCH_OPEN_FORMAT`). Every connection *directly*
+  `switchOpenFormat` (default `SWITCH_OPEN_FORMAT`). Every connection _directly_
   touching an open bay renders grey and dashed: its stems to the bars, its
   feeder, and any composite link or line anchored to it. That comes from
   `switchOpenConnectionFormat` (default `SWITCH_OPEN_CONNECTION_FORMAT`).
@@ -589,10 +595,10 @@ import { tallyComposite } from '@sld-kit/core';
 const t = tallyComposite(composite, {
   category: (pos) => getElementData<{ status?: string }>(pos)?.status ?? 'existing'
 });
-t.total;               // every counted position
-t.byType.renewable;    // per type (t.types lists them in display order)
-t.cells.line?.future;  // the cross-tab
-t.unresolved;          // children left out (missing/corrupt → placeholder)
+t.total; // every counted position
+t.byType.renewable; // per type (t.types lists them in display order)
+t.cells.line?.future; // the cross-tab
+t.unresolved; // children left out (missing/corrupt → placeholder)
 ```
 
 - Every placed instance counts, so a library diagram placed twice is counted twice.
@@ -619,7 +625,7 @@ imported at once. Full rules in
   movable frame ends up overlapping a fixed one. `findOverlaps(rects, { gap })`
   only reports the pairs that overlap (e.g. to warn about two locked children
   that can't both keep their spot). `resolveDrop(rects, movedIds, { gap,
-  strategy })` says where a drop may land: the moved frames go as one rigid
+strategy })` says where a drop may land: the moved frames go as one rigid
   block, the rest hold still, and it returns the smallest offset that clears
   them (`'nudge'`, default) or `null` when the drop overlaps (`'reject'`).
 - **Detail spread.** `new CompositeLayoutEngine(…, { detailSpread: {} })`: in
@@ -643,7 +649,7 @@ imported at once. Full rules in
   over the name, library id and instance id by default, or any texts
   `fields(child)` returns. Best first (exact, field start, word start,
   anywhere); each hit carries its `bounds` for a `flyTo`. `matchRange(text,
-  query)` gives the span to highlight.
+query)` gives the span to highlight.
 - **Layer filter.** Show only the children whose properties match. A facet
   `{ key, label, value(child) }` is one property (the accessor is yours, so it
   can read `meta.data`); `DEFAULT_COMPOSITE_FACETS` covers voltage and
@@ -676,7 +682,7 @@ imported at once. Full rules in
   drawings; pass them as `expanded` with `spreadExpanded: { within }` and the
   drawings push their neighbours apart (only children meeting `within` move).
 - **Decluttering.** `declutterTexts(childrenInView(layout, view), { lineTexts,
-  elementLabels })` says which ranks of text a view shows, from how crowded it
+elementLabels })` says which ranks of text a view shows, from how crowded it
   is: children's own names always; line ratings, names and hanging-tie labels
   up to 150 in view; labels inside drawings up to 30.
 
@@ -711,7 +717,7 @@ self-correcting generated JSON), use the non-throwing validators that return the
 
 ```ts
 const { ok, errors } = Serializer.check(untrustedJson); // errors: SldParseError[]
-const liveErrors = doc.validate();                      // same rules, in-memory doc
+const liveErrors = doc.validate(); // same rules, in-memory doc
 const composite = CompositeSerializer.check(untrustedComposite); // same shape, for composites
 ```
 

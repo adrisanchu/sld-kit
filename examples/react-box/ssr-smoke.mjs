@@ -71,11 +71,29 @@ composite.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
 composite.addChild(DiagramInstance.of({ id: 'b', libraryId: 'b', x: 900, y: 0 }));
 composite.addChild(DiagramInstance.of({ id: 'c', libraryId: 'c', x: 0, y: 700 }));
 composite.addLine(
-  new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'a', connectionId: 'a-b' }, { kind: 'anchor', instanceId: 'b', connectionId: 'b-a' }], 'cable', undefined, {
-    capacity: [1500, 1200, 1100, 1300] // winter, spring, summer, autumn
-  })
+  new CompositeLine(
+    newId(),
+    [
+      { kind: 'anchor', instanceId: 'a', connectionId: 'a-b' },
+      { kind: 'anchor', instanceId: 'b', connectionId: 'b-a' }
+    ],
+    'cable',
+    undefined,
+    {
+      capacity: [1500, 1200, 1100, 1300] // winter, spring, summer, autumn
+    }
+  )
 );
-composite.addLine(new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'a', connectionId: 'a-c' }, { kind: 'anchor', instanceId: 'c', connectionId: 'c-a' }], 'transformer'));
+composite.addLine(
+  new CompositeLine(
+    newId(),
+    [
+      { kind: 'anchor', instanceId: 'a', connectionId: 'a-c' },
+      { kind: 'anchor', instanceId: 'c', connectionId: 'c-a' }
+    ],
+    'transformer'
+  )
+);
 composite.resolveChildren(resolver);
 
 // Consumer-side label resolver: format `line.data` into rows (core never reads it).
@@ -121,11 +139,22 @@ const namedDoc = new CompositeDocument({ id: 'nm', name: 'nm', boxMode: true, de
 namedDoc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
 namedDoc.addChild(DiagramInstance.of({ id: 'c', libraryId: 'c', x: 0, y: 700 }));
 namedDoc.addLine(
-  new CompositeLine('t-ac', [{ kind: 'anchor', instanceId: 'a', connectionId: 'a-c' }, { kind: 'anchor', instanceId: 'c', connectionId: 'c-a' }], 'line', undefined, undefined, 'TR Alpha-Gamma', {
-    along: 'middle',
-    side: 'above',
-    orientation: 'parallel'
-  })
+  new CompositeLine(
+    't-ac',
+    [
+      { kind: 'anchor', instanceId: 'a', connectionId: 'a-c' },
+      { kind: 'anchor', instanceId: 'c', connectionId: 'c-a' }
+    ],
+    'line',
+    undefined,
+    undefined,
+    'TR Alpha-Gamma',
+    {
+      along: 'middle',
+      side: 'above',
+      orientation: 'parallel'
+    }
+  )
 );
 namedDoc.resolveChildren(resolver);
 const namedLayout = new CompositeLayoutEngine().layout(namedDoc);
@@ -135,10 +164,25 @@ const namedSvg = new CompositeSvgExporter().export(namedDoc, { boxMode: true });
 // Auto-facing: with the policy on, a feeder derives its exit side from live box
 // positions, so moving a peer across a box flips which edge the tie leaves from.
 const alphaSideWithBetaAt = (betaX) => {
-  const doc = new CompositeDocument({ id: 'af', name: 'af', boxMode: true, defaultRouting: 'orthogonal', autoFacing: true });
+  const doc = new CompositeDocument({
+    id: 'af',
+    name: 'af',
+    boxMode: true,
+    defaultRouting: 'orthogonal',
+    autoFacing: true
+  });
   doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
   doc.addChild(DiagramInstance.of({ id: 'b', libraryId: 'b', x: betaX, y: 0 }));
-  doc.addLine(new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'a', connectionId: 'a-b' }, { kind: 'anchor', instanceId: 'b', connectionId: 'b-a' }], 'line'));
+  doc.addLine(
+    new CompositeLine(
+      newId(),
+      [
+        { kind: 'anchor', instanceId: 'a', connectionId: 'a-b' },
+        { kind: 'anchor', instanceId: 'b', connectionId: 'b-a' }
+      ],
+      'line'
+    )
+  );
   doc.resolveChildren(resolver);
   const l = new CompositeLayoutEngine().layout(doc);
   const al = l.children.find((c) => c.instance.id === 'a');
@@ -172,13 +216,14 @@ const splitSvg = new CompositeSvgExporter(splitEngine).export(fixture, { boxSubL
 // Detail view with the app's child engine: bars labelled by bus id, left of the bar.
 const detailFixture = buildBoxComposite();
 detailFixture.updateMeta({ boxMode: false });
-const detailEngine = new CompositeLayoutEngine(new LayoutEngine({ ...SLD_LAYOUT, busBarLabelAnchor: 'center-left' }, { busBarLabel: barBusIdLabel }));
+const detailEngine = new CompositeLayoutEngine(
+  new LayoutEngine({ ...SLD_LAYOUT, busBarLabelAnchor: 'center-left' }, { busBarLabel: barBusIdLabel })
+);
 const detailHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: detailEngine.layout(detailFixture) }));
 const detailSvg = new CompositeSvgExporter(detailEngine).export(detailFixture);
 // Detail spread (as the app runs it): the fixture's detail drawings never
 // overlap, while its box view keeps the stored, compact positions.
-const overlaps = (a, b) =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const anyOverlap = (children) =>
   children.some((a, i) => children.some((b, j) => j > i && overlaps(a.worldBounds, b.worldBounds)));
 const spreadEngine = new CompositeLayoutEngine(undefined, undefined, undefined, { detailSpread: {} });
@@ -206,7 +251,10 @@ const importTarget = buildBoxComposite();
 const importStack = new CommandStack();
 const importEngine = new CompositeLayoutEngine(undefined, undefined, undefined, { detailSpread: {} });
 const batch = readBatch(sampleBatch());
-const batchPositions = placeDiagrams(batch.diagrams, boxSizes(importEngine, batch.diagrams), { mode: 'geo', compaction: 0.6 });
+const batchPositions = placeDiagrams(batch.diagrams, boxSizes(importEngine, batch.diagrams), {
+  mode: 'geo',
+  compaction: 0.6
+});
 const childrenBefore = importTarget.allChildren().length;
 const linesBefore = importTarget.allLines().length;
 importStack.execute(
@@ -236,7 +284,10 @@ new CommandStack().execute(
   bigTarget
 );
 const bigAll = bigEngine.layout(bigTarget, { boxMode: false });
-const subsetIds = bigTarget.allChildren().slice(0, 20).map((c) => c.id);
+const subsetIds = bigTarget
+  .allChildren()
+  .slice(0, 20)
+  .map((c) => c.id);
 const subsetStart = performance.now();
 const bigSubset = bigEngine.layout(bigTarget, { boxMode: false, visible: subsetIds });
 const subsetMs = Math.round(performance.now() - subsetStart);
@@ -251,12 +302,17 @@ const within = { x: zoomView.x - 900, y: zoomView.y - 500, width: 3600, height: 
 const openStart = performance.now();
 const bigOpen = bigEngine.layout(bigTarget, { boxMode: true, expanded: openIds, spreadExpanded: { within } });
 const openMs = Math.round(performance.now() - openStart);
-const meetsRect = (r, w) => r.x <= w.x + w.width && w.x <= r.x + r.width && r.y <= w.y + w.height && w.y <= r.y + r.height;
+const meetsRect = (r, w) =>
+  r.x <= w.x + w.width && w.x <= r.x + r.width && r.y <= w.y + w.height && w.y <= r.y + r.height;
 const nearOpen = bigOpen.children.filter((c) => meetsRect(c.worldBounds, within));
 const openClash = findOverlaps(nearOpen.map((c) => ({ id: c.instance.id, rect: c.worldBounds })));
 const farStill = bigOpen.children
   .filter((c) => !meetsRect(bigBoxes.children.find((b) => b.instance.id === c.instance.id).worldBounds, within))
-  .every((c) => JSON.stringify(c.worldBounds) === JSON.stringify(bigBoxes.children.find((b) => b.instance.id === c.instance.id).worldBounds));
+  .every(
+    (c) =>
+      JSON.stringify(c.worldBounds) ===
+      JSON.stringify(bigBoxes.children.find((b) => b.instance.id === c.instance.id).worldBounds)
+  );
 // A batch holding a composite opens it, its children resolved from the batch
 // (relinked to the diagrams' fresh ids) and given the box view's defaults.
 const someDiagrams = sampleBatch().slice(0, 4);
@@ -307,7 +363,8 @@ const curvedLayout = splitEngine.layout(curvedFixture);
 const curvedHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: curvedLayout, boxMode: true, boxSubLabel }));
 const orthoBentHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: orthoBent, boxMode: true, boxSubLabel }));
 const curvedSvg = new CompositeSvgExporter(splitEngine).export(curvedFixture, { boxSubLabel });
-const sameRoute = tieOf(orthoBent).length > 2 && JSON.stringify(tieOf(curvedLayout)) === JSON.stringify(tieOf(orthoBent));
+const sameRoute =
+  tieOf(orthoBent).length > 2 && JSON.stringify(tieOf(curvedLayout)) === JSON.stringify(tieOf(orthoBent));
 // Switching state is core's first-class `Position.state`, changed through a
 // command as the app does (it notifies the document, so cached topology updates).
 const setState = (id, state) => {
@@ -333,7 +390,10 @@ const opStack = new CommandStack();
 const opBoxes = () => splitEngine.layout(operated).children.find((c) => c.instance.id === 'lib-charlie').boxes?.length;
 const toggleCoupler = (state) => {
   const before = operated.getChild('lib-charlie').resolved.getElement(COUPLER_ID).toJSON();
-  opStack.execute(new ChildDocumentCommand('lib-charlie', new UpdateElementCommand(before, { ...before, state })), operated);
+  opStack.execute(
+    new ChildDocumentCommand('lib-charlie', new UpdateElementCommand(before, { ...before, state })),
+    operated
+  );
 };
 let opNotified = 0;
 operated.subscribe(() => opNotified++);
@@ -358,33 +418,75 @@ const checks = [
   ['tints boxes by voltage class', html.includes('sld-volt-400') && html.includes('sld-volt-220')],
   ['draws a dashed cable', html.includes('stroke-dasharray="6 4"')],
   ['draws a transformer glyph backing', html.includes('fill-background')],
-  ['export is office-safe (no class/style/marker)', !svg.includes('class=') && !svg.includes('<style') && !svg.includes('<marker')],
+  [
+    'export is office-safe (no class/style/marker)',
+    !svg.includes('class=') && !svg.includes('<style') && !svg.includes('<marker')
+  ],
   ['export renders boxes', svg.includes('ALPHA') && svg.includes('#dcfce7')],
   ['draws stacked line labels', html.includes('>1500/1200<') && html.includes('>1100/1300<')],
-  ['formats a winter/summer-only capacity as one row', formatCapacity([150, undefined, 100, undefined]).join('|') === '150/100'],
+  [
+    'formats a winter/summer-only capacity as one row',
+    formatCapacity([150, undefined, 100, undefined]).join('|') === '150/100'
+  ],
   ['exports stacked line labels', svg.includes('>1500/1200<') && svg.includes('>1100/1300<')],
-  ['draws a named line\'s name, readable bottom→top', namedHtml.includes('class="sld-line-name') && namedHtml.includes('>TR Alpha-Gamma<') && namedLayout.lines[0].nameLabel?.rotation === -90],
-  ['exports the line name as office-safe rotated text', namedSvg.includes('>TR Alpha-Gamma</text>') && /rotate\(-90 /.test(namedSvg) && !namedSvg.includes('class=')],
+  [
+    "draws a named line's name, readable bottom→top",
+    namedHtml.includes('class="sld-line-name') &&
+      namedHtml.includes('>TR Alpha-Gamma<') &&
+      namedLayout.lines[0].nameLabel?.rotation === -90
+  ],
+  [
+    'exports the line name as office-safe rotated text',
+    namedSvg.includes('>TR Alpha-Gamma</text>') && /rotate\(-90 /.test(namedSvg) && !namedSvg.includes('class=')
+  ],
   ['an unnamed line draws no name', !html.includes('sld-line-name')],
   [
     'open coupler: two sections, feeders on their own bar',
-    openSections.length === 2 && sectionFeeders(openSections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3'
+    openSections.length === 2 &&
+      sectionFeeders(openSections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3'
   ],
-  ['open coupler: CHARLIE lays out as two boxes joined by a tie', splitChild.boxes?.length === 2 && splitChild.ties?.length === 1],
-  ['open coupler: each box shows its own bus id', splitHtml.includes('>39770<') && splitHtml.includes('>39771<') && !splitHtml.includes('39770 / 39771')],
-  ['open coupler: the export draws both boxes and a muted tie', splitSvg.includes('>39770<') && splitSvg.includes('>39771<') && splitSvg.includes('stroke-opacity="0.45"')],
-  ['closed coupler: one section with both bus ids', closedSections.length === 1 && sectionLabel(charlie) === '39770 / 39771'],
-  ['closed coupler: merges back into one box, "39770 / 39771"', mergedChild.boxes?.length === 1 && !mergedChild.ties?.length && mergedHtml.includes('>39770 / 39771<')],
+  [
+    'open coupler: CHARLIE lays out as two boxes joined by a tie',
+    splitChild.boxes?.length === 2 && splitChild.ties?.length === 1
+  ],
+  [
+    'open coupler: each box shows its own bus id',
+    splitHtml.includes('>39770<') && splitHtml.includes('>39771<') && !splitHtml.includes('39770 / 39771')
+  ],
+  [
+    'open coupler: the export draws both boxes and a muted tie',
+    splitSvg.includes('>39770<') && splitSvg.includes('>39771<') && splitSvg.includes('stroke-opacity="0.45"')
+  ],
+  [
+    'closed coupler: one section with both bus ids',
+    closedSections.length === 1 && sectionLabel(charlie) === '39770 / 39771'
+  ],
+  [
+    'closed coupler: merges back into one box, "39770 / 39771"',
+    mergedChild.boxes?.length === 1 && !mergedChild.ties?.length && mergedHtml.includes('>39770 / 39771<')
+  ],
   [
     'open bay: feeder stays on its bar, flagged de-energised',
     sectionFeeders(openBaySections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3' &&
       openBaySections[1].openConnectionIds.join() === 'charlie-delta'
   ],
-  ['open bay: its feeder is reported de-energised (greys its line)', openBayFeeders.has('charlie-delta') && openBayFeeders.size === 1],
-  ['detail bars show their bus id, left-anchored', /text-anchor="end"[^>]*>39771</.test(detailHtml) && !detailHtml.includes('>BB1<')],
-  ['detail export draws the open coupler with core\'s default open look', detailSvg.includes('stroke-dasharray="4 3"') && detailSvg.includes('fill-opacity="0.3"')],
-  ['detail export greys + dashes the open coupler\'s stems to both bars', (detailSvg.match(/<path[^>]*stroke="#94a3b8"[^>]*stroke-dasharray="4 3"/g) ?? []).length >= 2],
-  ['detail canvas greys the open coupler\'s stems too', detailHtml.includes('stroke="#94a3b8"')],
+  [
+    'open bay: its feeder is reported de-energised (greys its line)',
+    openBayFeeders.has('charlie-delta') && openBayFeeders.size === 1
+  ],
+  [
+    'detail bars show their bus id, left-anchored',
+    /text-anchor="end"[^>]*>39771</.test(detailHtml) && !detailHtml.includes('>BB1<')
+  ],
+  [
+    "detail export draws the open coupler with core's default open look",
+    detailSvg.includes('stroke-dasharray="4 3"') && detailSvg.includes('fill-opacity="0.3"')
+  ],
+  [
+    "detail export greys + dashes the open coupler's stems to both bars",
+    (detailSvg.match(/<path[^>]*stroke="#94a3b8"[^>]*stroke-dasharray="4 3"/g) ?? []).length >= 2
+  ],
+  ["detail canvas greys the open coupler's stems too", detailHtml.includes('stroke="#94a3b8"')],
   ['detail export shows bar bus ids', /text-anchor="end"[^>]*>39770</.test(detailSvg)],
   [
     'operate: closing the coupler via a composite command merges CHARLIE; undo splits it again',
@@ -398,10 +500,16 @@ const checks = [
       expandedHtml.includes('>DELTA<') && // neighbours still render as boxes
       !expandedHtml.includes('sld-morph-ghost') // no animation on first render / SSR
   ],
-  ['curved: same route as orthogonal, bends drawn as arcs on screen', sameRoute && / A 12 12 0 0 [01] /.test(curvedHtml) && !/ A 12 12 0 0 [01] /.test(orthoBentHtml)],
+  [
+    'curved: same route as orthogonal, bends drawn as arcs on screen',
+    sameRoute && / A 12 12 0 0 [01] /.test(curvedHtml) && !/ A 12 12 0 0 [01] /.test(orthoBentHtml)
+  ],
   [
     'curved: the export draws arcs and stays office-safe',
-    / A 12 12 0 0 [01] /.test(curvedSvg) && !curvedSvg.includes('<style') && !curvedSvg.includes('class=') && !curvedSvg.includes('currentColor')
+    / A 12 12 0 0 [01] /.test(curvedSvg) &&
+      !curvedSvg.includes('<style') &&
+      !curvedSvg.includes('class=') &&
+      !curvedSvg.includes('currentColor')
   ],
   ['auto-facing derives the exit side from live positions', facingRight === 'right' && facingLeft === 'left'],
   [
@@ -411,15 +519,22 @@ const checks = [
   ],
   [
     'split box view: a hovered section gets a frame through its own (world) corners',
-    sectionHoverHtml.includes(`points="${sectionWorldCorners(splitChild, splitChild.boxes[1].key).map((p) => `${p.x},${p.y}`).join(' ')}"`) &&
-      sectionHoverHtml.includes(`data-section="${splitChild.boxes[1].key}"`)
+    sectionHoverHtml.includes(
+      `points="${sectionWorldCorners(splitChild, splitChild.boxes[1].key)
+        .map((p) => `${p.x},${p.y}`)
+        .join(' ')}"`
+    ) && sectionHoverHtml.includes(`data-section="${splitChild.boxes[1].key}"`)
   ],
   ['detail spread: no detail drawings overlap', !anyOverlap(spreadDetail.children)],
   [
     'detail spread: the box view is untouched',
-    JSON.stringify(spreadBox.children.map((c) => c.worldBounds)) === JSON.stringify(plainBox.children.map((c) => c.worldBounds))
+    JSON.stringify(spreadBox.children.map((c) => c.worldBounds)) ===
+      JSON.stringify(plainBox.children.map((c) => c.worldBounds))
   ],
-  ['import: every sample file is valid', batch.results.length === batch.diagrams.length && batch.results.every((r) => r.status === 'imported')],
+  [
+    'import: every sample file is valid',
+    batch.results.length === batch.diagrams.length && batch.results.every((r) => r.status === 'imported')
+  ],
   ['import: every diagram lands on the canvas', importedBox.children.length === childrenBefore + batch.diagrams.length],
   ['import: shared feeder ids become lines', importedLines > 0 && importedBox.lines.length >= importedLines],
   ['import: no boxes overlap', !anyOverlap(importedBox.children)],
@@ -435,10 +550,25 @@ const checks = [
       opened.meta.boxMode === true &&
       opened.meta.defaultRouting === 'orthogonal'
   ],
-  ['export: the .zip reopens as the same grid (placement, locks, lines, drawings, switch states)', !!reopened && sameGrid(exported, reopened)],
-  ['at scale: detail view of everything falls back to the box view', bigAll.boxMode === true && bigAll.detailLimited === true && bigAll.children.length > 900],
-  [`at scale: detail view of a 20-substation subset lays out only those (${subsetMs} ms)`, bigSubset.boxMode === false && bigSubset.children.length === 20],
-  [`at scale: zoomed in, the ${openIds.length} substations in view open without covering a neighbour (${openMs} ms)`, openIds.length > 0 && openIds.length <= 25 && bigOpen.children.filter((c) => c.expanded).length === openIds.length && openClash.length === 0],
+  [
+    'export: the .zip reopens as the same grid (placement, locks, lines, drawings, switch states)',
+    !!reopened && sameGrid(exported, reopened)
+  ],
+  [
+    'at scale: detail view of everything falls back to the box view',
+    bigAll.boxMode === true && bigAll.detailLimited === true && bigAll.children.length > 900
+  ],
+  [
+    `at scale: detail view of a 20-substation subset lays out only those (${subsetMs} ms)`,
+    bigSubset.boxMode === false && bigSubset.children.length === 20
+  ],
+  [
+    `at scale: zoomed in, the ${openIds.length} substations in view open without covering a neighbour (${openMs} ms)`,
+    openIds.length > 0 &&
+      openIds.length <= 25 &&
+      bigOpen.children.filter((c) => c.expanded).length === openIds.length &&
+      openClash.length === 0
+  ],
   ['at scale: opening them moves nothing far away', farStill],
   ['lock: a locked child is marked data-locked (and only it)', count(lockedHtml, 'data-locked="true"') === 1],
   [
@@ -448,7 +578,10 @@ const checks = [
       lockedHtml.indexOf('data-decor="over"') > lockedHtml.indexOf('data-locked="true"')
   ],
   ['lock: the export draws nothing for it', !lockedSvg.includes('locked') && !lockedSvg.includes('decor')],
-  ['selection frame carries the child\'s colour class', selectedHtml.includes('class="sld-selection text-primary pointer-events-none sld-volt-400" data-state="selected"')]
+  [
+    "selection frame carries the child's colour class",
+    selectedHtml.includes('class="sld-selection text-primary pointer-events-none sld-volt-400" data-state="selected"')
+  ]
 ];
 
 let failed = 0;

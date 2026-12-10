@@ -165,8 +165,16 @@ describe('OrthogonalRouter — escape stems (ports inside their own diagram)', (
 describe('OrthogonalRouter — no small jogs', () => {
   it('caps the stubs of close facing ports instead of doubling back', () => {
     // 30px apart, offset 10: two 24px stubs would overshoot each other.
-    const pts = new OrthogonalRouter(undefined, 0).route(new Port({ x: 0, y: 0 }, 'right'), new Port({ x: 30, y: 10 }, 'left'));
-    expect(pts).toEqual([{ x: 0, y: 0 }, { x: 15, y: 0 }, { x: 15, y: 10 }, { x: 30, y: 10 }]);
+    const pts = new OrthogonalRouter(undefined, 0).route(
+      new Port({ x: 0, y: 0 }, 'right'),
+      new Port({ x: 30, y: 10 }, 'left')
+    );
+    expect(pts).toEqual([
+      { x: 0, y: 0 },
+      { x: 15, y: 0 },
+      { x: 15, y: 10 },
+      { x: 30, y: 10 }
+    ]);
   });
 
   it('never snaps a detail-view tip: the line stays on the arrow', () => {
@@ -184,7 +192,11 @@ describe('OrthogonalRouter — no small jogs', () => {
     const a = new Port({ x: 500, y: 300 }, 'up');
     const b = new Port({ x: 0, y: 0 }, 'right');
     const pts = new OrthogonalRouter().route(a, b, [box]);
-    expect(pts).toEqual([{ x: 500, y: 300 }, { x: 500, y: 0 }, { x: 0, y: 0 }]);
+    expect(pts).toEqual([
+      { x: 500, y: 300 },
+      { x: 500, y: 0 },
+      { x: 0, y: 0 }
+    ]);
     expect(crosses(pts, box)).toBe(false);
     // With straightening off, the 9px step is still there.
     const raw = new OrthogonalRouter(undefined, undefined, { minJog: 0 }).route(a, b, [box]);
@@ -255,7 +267,11 @@ describe('CompositeLayoutEngine — obstacle avoidance', () => {
     const doc = detailPair();
     const stems = (pts: Point[]) => pts.slice(1, -1); // drop the tip → stem-end segments
     // Without avoidance, the old route does cut through C's drawing…
-    const naive = new CompositeLayoutEngine(undefined, undefined, new OrthogonalRouter(undefined, undefined, { avoidObstacles: false })).layout(doc);
+    const naive = new CompositeLayoutEngine(
+      undefined,
+      undefined,
+      new OrthogonalRouter(undefined, undefined, { avoidObstacles: false })
+    ).layout(doc);
     expect(crosses(stems(naive.links[0].points), boxOf(naive, 'c'))).toBe(true);
     // …with it, only the straight stems at each end lie inside their own frame.
     const layout = new CompositeLayoutEngine().layout(doc);
@@ -345,14 +361,29 @@ describe('connectionPath — rounded corners', () => {
   });
 
   it('draws a jog shorter than two radii as one smooth S-curve', () => {
-    const z = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 8 }, { x: 200, y: 8 }];
+    const z = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 8 },
+      { x: 200, y: 8 }
+    ];
     expect(connectionPath(z, undefined, 6, 10)).toBe('M 0 0 L 90 0 C 100 0 100 8 110 8 L 200 8');
   });
 
   it('keeps arcs for a jog of two radii or more, and for a short U-turn', () => {
-    const z = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 20 }, { x: 200, y: 20 }];
+    const z = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 20 },
+      { x: 200, y: 20 }
+    ];
     expect(connectionPath(z, undefined, 6, 10)).toBe('M 0 0 L 90 0 A 10 10 0 0 1 100 10 A 10 10 0 0 0 110 20 L 200 20');
-    const u = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 8 }, { x: 0, y: 8 }];
+    const u = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 8 },
+      { x: 0, y: 8 }
+    ];
     expect(connectionPath(u, undefined, 6, 10)).toBe('M 0 0 L 96 0 A 4 4 0 0 1 100 4 A 4 4 0 0 1 96 8 L 0 8');
   });
 
@@ -392,7 +423,9 @@ describe('Parallel routes — staggered lanes', () => {
           ]
         : feeders.map((f, col) => ({
             col,
-            positions: [{ type: 'line' as const, row: 1, feeder: { asset: 'line' as const, label: f, direction, id: f } }]
+            positions: [
+              { type: 'line' as const, row: 1, feeder: { asset: 'line' as const, label: f, direction, id: f } }
+            ]
           }))
     });
   };
@@ -420,11 +453,18 @@ describe('Parallel routes — staggered lanes', () => {
         ['b', Serializer.toJSON(multi('b', bFeeders, axis === 'h' ? 'left' : 'up'))]
       ])
     );
-    const doc = new CompositeDocument({ id: 'p', name: 'p', boxMode: true, defaultRouting: opts.routing ?? 'orthogonal' });
+    const doc = new CompositeDocument({
+      id: 'p',
+      name: 'p',
+      boxMode: true,
+      defaultRouting: opts.routing ?? 'orthogonal'
+    });
     doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
     doc.addChild(
       DiagramInstance.of(
-        axis === 'h' ? { id: 'b', libraryId: 'b', x: 600, y: opts.dy ?? 200 } : { id: 'b', libraryId: 'b', x: opts.dx ?? 400, y: 500 }
+        axis === 'h'
+          ? { id: 'b', libraryId: 'b', x: 600, y: opts.dy ?? 200 }
+          : { id: 'b', libraryId: 'b', x: opts.dx ?? 400, y: 500 }
       )
     );
     for (const i of ids) {

@@ -53,7 +53,14 @@ export class OrthogonalRouter {
   route(a: Port, b: Port, obstacles: Rect[] = [], opts: RouteOptions = {}): Point[] {
     const { bAligned, a1, b1, mid } = this.plan(a, b, obstacles, opts.laneOffset ?? 0);
     const ends = [a1, b1];
-    const avoided = this.avoid(mid, SIDE_HEADING[a.side], b1, oppositeHeading(SIDE_HEADING[bAligned.side]), obstacles, ends);
+    const avoided = this.avoid(
+      mid,
+      SIDE_HEADING[a.side],
+      b1,
+      oppositeHeading(SIDE_HEADING[bAligned.side]),
+      obstacles,
+      ends
+    );
     return this.straighten(simplify([a.point, ...(avoided ?? mid), bAligned.point]), obstacles, ends);
   }
 
@@ -170,8 +177,10 @@ export class OrthogonalRouter {
    */
   private snapAligned(a: Port, b: Port): Port {
     if (a.axis !== b.axis || b.owner) return b;
-    if (a.axis === 'v' && Math.abs(a.point.x - b.point.x) <= this.alignTolerance) return new Port({ x: a.point.x, y: b.point.y }, b.side, b.owner);
-    if (a.axis === 'h' && Math.abs(a.point.y - b.point.y) <= this.alignTolerance) return new Port({ x: b.point.x, y: a.point.y }, b.side, b.owner);
+    if (a.axis === 'v' && Math.abs(a.point.x - b.point.x) <= this.alignTolerance)
+      return new Port({ x: a.point.x, y: b.point.y }, b.side, b.owner);
+    if (a.axis === 'h' && Math.abs(a.point.y - b.point.y) <= this.alignTolerance)
+      return new Port({ x: b.point.x, y: a.point.y }, b.side, b.owner);
     return b;
   }
 
@@ -201,11 +210,17 @@ export class OrthogonalRouter {
     const lane = (p: number, q: number) => clamp((p + q) / 2 + laneOffset, Math.min(p, q), Math.max(p, q));
     if (aAxis === 'h' && bAxis === 'h') {
       const midX = lane(a1.x, b1.x);
-      return [{ x: midX, y: a1.y }, { x: midX, y: b1.y }];
+      return [
+        { x: midX, y: a1.y },
+        { x: midX, y: b1.y }
+      ];
     }
     if (aAxis === 'v' && bAxis === 'v') {
       const midY = lane(a1.y, b1.y);
-      return [{ x: a1.x, y: midY }, { x: b1.x, y: midY }];
+      return [
+        { x: a1.x, y: midY },
+        { x: b1.x, y: midY }
+      ];
     }
     // Perpendicular exits meet at the corner that leaves `a` on its axis.
     return aAxis === 'h' ? [{ x: b1.x, y: a1.y }] : [{ x: a1.x, y: b1.y }];

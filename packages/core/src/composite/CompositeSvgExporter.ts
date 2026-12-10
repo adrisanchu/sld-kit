@@ -269,7 +269,14 @@ export class CompositeSvgExporter {
 
   private renderLineLabel(b: SvgBuilder, label: LineLabelLayout, theme: SldTheme): void {
     const { box } = label;
-    b.element('rect', { x: box.x, y: box.y, width: box.width, height: box.height, rx: 2, fill: theme.structure.background });
+    b.element('rect', {
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      rx: 2,
+      fill: theme.structure.background
+    });
     for (const row of label.rows) {
       b.textElement(
         'text',
@@ -318,7 +325,13 @@ export class CompositeSvgExporter {
       } else if (shape.type === 'circle') {
         b.element('circle', { cx: shape.cx, cy: shape.cy, r: shape.r, fill, 'stroke-width': shape.strokeWidth ?? 1.6 });
       } else {
-        b.element('line', { x1: shape.x1, y1: shape.y1, x2: shape.x2, y2: shape.y2, 'stroke-width': shape.strokeWidth ?? 1.6 });
+        b.element('line', {
+          x1: shape.x1,
+          y1: shape.y1,
+          x2: shape.x2,
+          y2: shape.y2,
+          'stroke-width': shape.strokeWidth ?? 1.6
+        });
       }
     }
     b.close();

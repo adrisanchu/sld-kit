@@ -116,10 +116,23 @@ describe('CompositeDocument.linesAt', () => {
 
     stack.undo(c);
     expect(c.getChild('a')).toBeDefined();
-    expect(c.allLines().map((l) => l.id).sort()).toEqual(['l1', 'l2']);
+    expect(
+      c
+        .allLines()
+        .map((l) => l.id)
+        .sort()
+    ).toEqual(['l1', 'l2']);
 
     // A fresh line added after undo still lands normally.
-    stack.execute(new AddLineCommand(new CompositeLine('l3', [{ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 1, y: 0 }])), c);
+    stack.execute(
+      new AddLineCommand(
+        new CompositeLine('l3', [
+          { kind: 'point', x: 0, y: 0 },
+          { kind: 'point', x: 1, y: 0 }
+        ])
+      ),
+      c
+    );
     expect(c.getLine('l3')).toBeDefined();
   });
 });

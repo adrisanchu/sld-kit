@@ -2,8 +2,8 @@
 
 This note explains the geometry behind "relative bends" on composite manual
 lines: what we store, the formulas that turn that back into pixels, why the
-first attempt (a *similarity* transform) made lines rotate, and why the second
-attempt (a *translation blend*) behaves the way you expect. It is deliberately
+first attempt (a _similarity_ transform) made lines rotate, and why the second
+attempt (a _translation blend_) behaves the way you expect. It is deliberately
 about the math, not the code.
 
 ---
@@ -20,7 +20,7 @@ to **A′** and **B′**, we want P to move to a sensible **P′** that keeps th
 looking like the one the user drew.
 
 The whole problem is: **choose a rule P′ = f(P, A, B, A′, B′)**. We do it by
-storing P *relative to A and B* (never as absolute pixels), then recomputing it
+storing P _relative to A and B_ (never as absolute pixels), then recomputing it
 from the current A and B every time the layout runs.
 
 All quantities are 2-D vectors. `·` is the dot product, `|v|` is length,
@@ -50,7 +50,7 @@ base = A + t·d                 the point on the chord directly "under" P
 ```
 
 Both methods use the **same** `t`. They differ only in how they remember the
-*sideways* part, `P − base`.
+_sideways_ part, `P − base`.
 
 ---
 
@@ -75,7 +75,7 @@ sideways term `n·perp(d′)`:
 - its **length** is `|n|·|d′|` — so if the chord gets longer, the sideways
   offset grows with it (scaling);
 - its **direction** is `perp(d′)` — so if the chord rotates by some angle θ, the
-  offset rotates by the *same* θ.
+  offset rotates by the _same_ θ.
 
 That is exactly the bug. Moving **one** endpoint tilts the chord, and the tilt
 drags every bend around with it. The user moves a diagram straight up and the
@@ -167,7 +167,7 @@ P′ = A′ + t·d′ + n·perp(d′)
    = (−10, 70)
 ```
 
-The bend jumped from x = 30 to x = **−10** — it slid *left*, even though nothing
+The bend jumped from x = 30 to x = **−10** — it slid _left_, even though nothing
 pushed it left. That sideways swing is the rotation artifact.
 
 **Method B** reconstructs:
@@ -190,7 +190,7 @@ because it sits at `t = 0.3`. Straight up, no swing.
 
 ### Same-delta move (both endpoints shift together)
 
-Shift *both* ends by `(20, −10)`:
+Shift _both_ ends by `(20, −10)`:
 
 ```
 A′ = (20, −10)     B′ = (120, −10)     d′ = (100, 0)  (chord unchanged)
@@ -201,8 +201,8 @@ Check:     P′ = P + (20,−10) = (30,40) + (20,−10) = (50, 30)  ✓
 
 The bend moved by exactly `(20, −10)` — the line translated rigidly, keeping its
 shape. (Here Method A happens to agree, because the chord didn't rotate or
-scale. The two methods only diverge when an endpoint move *changes the chord's
-angle or length*, as in the first example.)
+scale. The two methods only diverge when an endpoint move _changes the chord's
+angle or length_, as in the first example.)
 
 ---
 

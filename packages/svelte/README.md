@@ -294,7 +294,10 @@ layout, and the view, hit-testing and `exportSvg` all follow.
 
 ```svelte
 <script lang="ts">
-  const FACETS = [...DEFAULT_COMPOSITE_FACETS, { key: 'community', label: 'Community', value: (c) => c.instance.resolved?.meta.data?.community }];
+  const FACETS = [
+    ...DEFAULT_COMPOSITE_FACETS,
+    { key: 'community', label: 'Community', value: (c) => c.instance.resolved?.meta.data?.community }
+  ];
   let filter: FilterSelection = {};
   $: shown = filterLayout(layout, visibleChildIds(layout.children, FACETS, filter));
 </script>

@@ -247,174 +247,174 @@ export const ChildDiagramView = memo(function ChildDiagramView({
       {/* Keyed by what it shows, so a box ↔ detail flip mounts it once; the
           morph only adds (then drops) the fade-in class, without a remount. */}
       <g key={`content:${display}`} className={morph ? 'sld-morph-in' : undefined} data-sld-anim>
-      {boxDisplay ? (
-        // Grid-level box(es): a saturated, colour-filled rounded rect with the
-        // name and bus id centred in the voltage colour — big and bold so the
-        // grid reads from afar (the reference look). A child split into bus
-        // sections draws one box per section, joined by muted dashed ties.
-        (() => {
-          const textFill = colorClass ? 'var(--sld-pos)' : undefined;
-          const textClass = colorClass ? 'font-bold' : 'fill-foreground font-bold';
-          const renderBox = (frame: Rect, sub: string | null, key: string) => {
-            const cx = frame.x + frame.width / 2;
-            const cy = frame.y + frame.height / 2;
-            return (
-              <g key={key}>
-                <rect
-                  x={frame.x}
-                  y={frame.y}
-                  width={frame.width}
-                  height={frame.height}
-                  rx={8}
-                  fill={colorClass ? 'var(--sld-pos)' : undefined}
-                  fillOpacity={colorClass ? box.fillOpacity : undefined}
-                  stroke={colorClass ? 'var(--sld-pos)' : undefined}
-                  strokeWidth={box.strokeWidth}
-                  className={colorClass ? undefined : 'fill-muted stroke-border'}
-                />
-                {showBoxTexts && (
-                  <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
-                    <text
-                      x={cx}
-                      y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
-                      textAnchor="middle"
-                      fontSize={box.nameFontSize}
-                      fill={textFill}
-                      className={`pointer-events-none select-none ${textClass}`}
-                    >
-                      {child.name}
-                    </text>
-                    {sub && (
+        {boxDisplay ? (
+          // Grid-level box(es): a saturated, colour-filled rounded rect with the
+          // name and bus id centred in the voltage colour — big and bold so the
+          // grid reads from afar (the reference look). A child split into bus
+          // sections draws one box per section, joined by muted dashed ties.
+          (() => {
+            const textFill = colorClass ? 'var(--sld-pos)' : undefined;
+            const textClass = colorClass ? 'font-bold' : 'fill-foreground font-bold';
+            const renderBox = (frame: Rect, sub: string | null, key: string) => {
+              const cx = frame.x + frame.width / 2;
+              const cy = frame.y + frame.height / 2;
+              return (
+                <g key={key}>
+                  <rect
+                    x={frame.x}
+                    y={frame.y}
+                    width={frame.width}
+                    height={frame.height}
+                    rx={8}
+                    fill={colorClass ? 'var(--sld-pos)' : undefined}
+                    fillOpacity={colorClass ? box.fillOpacity : undefined}
+                    stroke={colorClass ? 'var(--sld-pos)' : undefined}
+                    strokeWidth={box.strokeWidth}
+                    className={colorClass ? undefined : 'fill-muted stroke-border'}
+                  />
+                  {showBoxTexts && (
+                    <g transform={labelAngleDeg ? `rotate(${labelAngleDeg} ${cx} ${cy})` : undefined}>
                       <text
                         x={cx}
-                        y={cy + box.idFontSize + 2}
+                        y={cy + (sub ? -3 : box.nameFontSize * 0.35)}
                         textAnchor="middle"
-                        fontSize={box.idFontSize}
+                        fontSize={box.nameFontSize}
                         fill={textFill}
                         className={`pointer-events-none select-none ${textClass}`}
                       >
-                        {sub}
+                        {child.name}
                       </text>
-                    )}
-                  </g>
-                )}
+                      {sub && (
+                        <text
+                          x={cx}
+                          y={cy + box.idFontSize + 2}
+                          textAnchor="middle"
+                          fontSize={box.idFontSize}
+                          fill={textFill}
+                          className={`pointer-events-none select-none ${textClass}`}
+                        >
+                          {sub}
+                        </text>
+                      )}
+                    </g>
+                  )}
+                </g>
+              );
+            };
+            return (
+              <g className={colorClass ?? undefined}>
+                {(child.ties ?? []).map((tie) => (
+                  <polyline
+                    key={`tie:${tie.a}:${tie.b}`}
+                    points={tie.points.map((p) => `${p.x},${p.y}`).join(' ')}
+                    fill="none"
+                    strokeWidth={box.strokeWidth}
+                    strokeDasharray="6 4"
+                    className="stroke-muted-foreground"
+                    strokeOpacity={0.6}
+                  />
+                ))}
+                {child.boxes
+                  ? child.boxes.map((b) => renderBox(b.frame, boxSubLabel?.(child, b.section) ?? null, b.key))
+                  : renderBox(child.frame, boxSubLabel?.(child) ?? null, 'box')}
               </g>
             );
-          };
-          return (
-            <g className={colorClass ?? undefined}>
-              {(child.ties ?? []).map((tie) => (
-                <polyline
-                  key={`tie:${tie.a}:${tie.b}`}
-                  points={tie.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                  fill="none"
-                  strokeWidth={box.strokeWidth}
-                  strokeDasharray="6 4"
-                  className="stroke-muted-foreground"
-                  strokeOpacity={0.6}
-                />
-              ))}
-              {child.boxes
-                ? child.boxes.map((b) => renderBox(b.frame, boxSubLabel?.(child, b.section) ?? null, b.key))
-                : renderBox(child.frame, boxSubLabel?.(child) ?? null, 'box')}
-            </g>
-          );
-        })()
-      ) : resolved && layout && lod === 'outline' ? (
-        // Too small to make out: the drawing's frame, tinted like its box.
-        <g className={colorClass ?? undefined}>
-          <rect
-            x={child.frame.x}
-            y={child.frame.y}
-            width={child.frame.width}
-            height={child.frame.height}
-            rx={8}
-            fill={colorClass ? 'var(--sld-pos)' : undefined}
-            fillOpacity={colorClass ? box.fillOpacity : undefined}
-            stroke={colorClass ? 'var(--sld-pos)' : undefined}
-            strokeWidth={box.strokeWidth}
-            className={colorClass ? 'sld-child-outline' : 'sld-child-outline fill-muted stroke-border'}
-          />
-        </g>
-      ) : resolved && layout ? (
-        <>
-          {connectionItems.map(({ el, geo }) => (
-            <ConnectionView
-              key={el.id}
-              conn={el}
-              geo={geo}
-              interactive={false}
-              labelAngleDeg={labelAngleDeg}
-              colorClass={connColor}
-              formatResolver={formatResolver}
-              doc={resolved}
-              style={style}
-              showLabel={showConnectionLabels}
+          })()
+        ) : resolved && layout && lod === 'outline' ? (
+          // Too small to make out: the drawing's frame, tinted like its box.
+          <g className={colorClass ?? undefined}>
+            <rect
+              x={child.frame.x}
+              y={child.frame.y}
+              width={child.frame.width}
+              height={child.frame.height}
+              rx={8}
+              fill={colorClass ? 'var(--sld-pos)' : undefined}
+              fillOpacity={colorClass ? box.fillOpacity : undefined}
+              stroke={colorClass ? 'var(--sld-pos)' : undefined}
+              strokeWidth={box.strokeWidth}
+              className={colorClass ? 'sld-child-outline' : 'sld-child-outline fill-muted stroke-border'}
             />
-          ))}
-          {busBarItems.map(({ el, geo }) => (
-            <BusBarView
-              key={el.id}
-              bar={el}
-              geo={geo}
-              interactive={false}
-              labelAngleDeg={labelAngleDeg}
-              colorClass={colorClass}
-              formatResolver={formatResolver}
-              style={style}
-              showLabel={showBusBarLabels}
+          </g>
+        ) : resolved && layout ? (
+          <>
+            {connectionItems.map(({ el, geo }) => (
+              <ConnectionView
+                key={el.id}
+                conn={el}
+                geo={geo}
+                interactive={false}
+                labelAngleDeg={labelAngleDeg}
+                colorClass={connColor}
+                formatResolver={formatResolver}
+                doc={resolved}
+                style={style}
+                showLabel={showConnectionLabels}
+              />
+            ))}
+            {busBarItems.map(({ el, geo }) => (
+              <BusBarView
+                key={el.id}
+                bar={el}
+                geo={geo}
+                interactive={false}
+                labelAngleDeg={labelAngleDeg}
+                colorClass={colorClass}
+                formatResolver={formatResolver}
+                style={style}
+                showLabel={showBusBarLabels}
+              />
+            ))}
+            {positionItems.map(({ el, geo }) => (
+              <PositionView
+                key={el.id}
+                pos={el}
+                geo={geo}
+                interactive={explore && focused}
+                labelAngleDeg={labelAngleDeg}
+                tokens={tokens}
+                colorClass={posColor}
+                formatResolver={formatResolver}
+                style={style}
+                showLabel={showPositionLabels}
+                onSelect={() => onElementActivate?.({ instanceId: instance.id, elementId: el.id })}
+              />
+            ))}
+          </>
+        ) : (
+          // Placeholder for a missing/corrupt child.
+          <>
+            <rect
+              x={child.frame.x}
+              y={child.frame.y}
+              width={child.frame.width}
+              height={child.frame.height}
+              rx="8"
+              fill="none"
+              className="stroke-muted-foreground"
+              strokeWidth="2"
+              strokeDasharray="8 6"
             />
-          ))}
-          {positionItems.map(({ el, geo }) => (
-            <PositionView
-              key={el.id}
-              pos={el}
-              geo={geo}
-              interactive={explore && focused}
-              labelAngleDeg={labelAngleDeg}
-              tokens={tokens}
-              colorClass={posColor}
-              formatResolver={formatResolver}
-              style={style}
-              showLabel={showPositionLabels}
-              onSelect={() => onElementActivate?.({ instanceId: instance.id, elementId: el.id })}
-            />
-          ))}
-        </>
-      ) : (
-        // Placeholder for a missing/corrupt child.
-        <>
-          <rect
-            x={child.frame.x}
-            y={child.frame.y}
-            width={child.frame.width}
-            height={child.frame.height}
-            rx="8"
-            fill="none"
-            className="stroke-muted-foreground"
-            strokeWidth="2"
-            strokeDasharray="8 6"
-          />
-          <text
-            x={child.frame.x + child.frame.width / 2}
-            y={child.frame.height / 2 - 8}
-            textAnchor="middle"
-            fontSize="16"
-            className="select-none fill-muted-foreground font-medium"
-          >
-            {notFoundLabel}
-          </text>
-          <text
-            x={child.frame.x + child.frame.width / 2}
-            y={child.frame.height / 2 + 14}
-            textAnchor="middle"
-            fontSize="13"
-            className="select-none fill-muted-foreground"
-          >
-            {instance.libraryId}
-          </text>
-        </>
-      )}
+            <text
+              x={child.frame.x + child.frame.width / 2}
+              y={child.frame.height / 2 - 8}
+              textAnchor="middle"
+              fontSize="16"
+              className="select-none fill-muted-foreground font-medium"
+            >
+              {notFoundLabel}
+            </text>
+            <text
+              x={child.frame.x + child.frame.width / 2}
+              y={child.frame.height / 2 + 14}
+              textAnchor="middle"
+              fontSize="13"
+              className="select-none fill-muted-foreground"
+            >
+              {instance.libraryId}
+            </text>
+          </>
+        )}
       </g>
 
       {/* Always-on diagram name at its chosen slot, larger + bold so it stands

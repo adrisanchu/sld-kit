@@ -55,11 +55,10 @@
           <span class="text-primary">as code.</span>
         </h1>
         <p class="mt-6 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-          <span class="font-mono text-foreground">@sld-kit</span> is a toolkit for building single-line
-          (electrical) diagrams: a headless document model, layout engine, undo/redo, JSON serialization
-          and office-safe SVG export — with
-          <span class="text-foreground">React</span> and <span class="text-foreground">Svelte</span> adapters for live
-          editing.
+          <span class="font-mono text-foreground">@sld-kit</span> is a toolkit for building single-line (electrical)
+          diagrams: a headless document model, layout engine, undo/redo, JSON serialization and office-safe SVG export —
+          with
+          <span class="text-foreground">React</span> and <span class="text-foreground">Svelte</span> adapters for live editing.
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
           <a
@@ -88,7 +87,9 @@
       <!-- Animated single-line diagram motif -->
       <div class="reveal reveal-2 relative">
         <div class="rounded-xl border bg-card/60 p-6 shadow-sm backdrop-blur-sm">
-          <div class="mb-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+          <div
+            class="mb-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+          >
             <span>substation · 400 kV</span><span>svg</span>
           </div>
           <svg viewBox="0 0 320 228" class="w-full" role="img" aria-label="Single-line diagram schematic">
@@ -98,7 +99,14 @@
 
             <!-- bays: vertical wire + two central nodes -->
             {#each [80, 160, 240] as x, i}
-              <line x1={x} y1={i % 2 != 0 ? "62" : "178"} x2={x} y2={i % 2 == 0  ? "62" : "178"} class="wire" style="animation-delay:{i * 0.4}s" />
+              <line
+                x1={x}
+                y1={i % 2 != 0 ? '62' : '178'}
+                x2={x}
+                y2={i % 2 == 0 ? '62' : '178'}
+                class="wire"
+                style="animation-delay:{i * 0.4}s"
+              />
               <rect x={x - 12} y="90" width="24" height="18" rx="3" class="node" />
               <rect x={x - 12} y="128" width="24" height="18" rx="3" class="node" />
             {/each}
@@ -150,8 +158,8 @@
       <div class="reveal">
         <InstallBox />
         <p class="mt-4 text-sm leading-relaxed text-muted-foreground">
-          Zero-dependency ESM core · Node ≥ 20. The snippet builds a diagram and exports an
-          office-safe SVG — no browser or framework required.
+          Zero-dependency ESM core · Node ≥ 20. The snippet builds a diagram and exports an office-safe SVG — no browser
+          or framework required.
         </p>
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <OpenInCodePen />
@@ -168,7 +176,9 @@
            block scrolls horizontally instead of overflowing the viewport. -->
       <div class="reveal reveal-2 min-w-0">
         <div class="overflow-hidden rounded-xl border bg-card/60 p-1 shadow-sm backdrop-blur-sm">
-          <div class="flex items-center justify-between px-3 py-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+          <div
+            class="flex items-center justify-between px-3 py-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+          >
             <span>quickstart · index.ts</span><span>@sld-kit/core</span>
           </div>
           <div class="h-[22rem] min-w-0">
@@ -183,7 +193,9 @@
   <section class="mx-auto max-w-6xl px-6 pb-16 pt-8">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-2">
       <p class="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">Adapters</p>
-      <p class="text-sm text-muted-foreground">One engine, native views. Same layout, same export — pick your framework.</p>
+      <p class="text-sm text-muted-foreground">
+        One engine, native views. Same layout, same export — pick your framework.
+      </p>
     </div>
     <AdapterBus />
   </section>
@@ -199,8 +211,8 @@
         <Code class="mb-4 h-6 w-6 text-primary" />
         <h3 class="text-lg font-semibold">API Showcase</h3>
         <p class="mt-2 flex-1 text-sm text-muted-foreground">
-          Edit real builder code and watch the generated JSON and exported SVG update live. Declarative,
-          explicit and theming examples.
+          Edit real builder code and watch the generated JSON and exported SVG update live. Declarative, explicit and
+          theming examples.
         </p>
         <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
           Open <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -214,8 +226,8 @@
         <PencilRuler class="mb-4 h-6 w-6 text-primary" />
         <h3 class="text-lg font-semibold">Live Editor</h3>
         <p class="mt-2 flex-1 text-sm text-muted-foreground">
-          A full editor built on the Svelte adapter: place bays, wire connections, undo/redo, theme and
-          export — including composite "diagram of diagrams".
+          A full editor built on the Svelte adapter: place bays, wire connections, undo/redo, theme and export —
+          including composite "diagram of diagrams".
         </p>
         <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
           Open <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -229,8 +241,8 @@
         <Zap class="mb-4 h-6 w-6 text-primary" />
         <h3 class="text-lg font-semibold">Power flow</h3>
         <p class="mt-2 flex-1 text-sm text-muted-foreground">
-          Operate a read-only grid: fly into a substation, open/close line switches, and watch the flow
-          animate and re-route — generic interaction + animation primitives driven by the opaque data channel.
+          Operate a read-only grid: fly into a substation, open/close line switches, and watch the flow animate and
+          re-route — generic interaction + animation primitives driven by the opaque data channel.
         </p>
         <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
           Open <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -246,7 +258,9 @@
       >
         <div class="mb-4 flex items-center justify-between">
           <Boxes class="h-6 w-6 text-primary" />
-          <span class="inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+          <span
+            class="inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+          >
             <svg viewBox="0 0 24 24" class="h-3 w-3" style="fill:#61DAFB" aria-hidden="true">
               <path d={FRAMEWORK_ICONS.react} />
             </svg>
@@ -255,8 +269,8 @@
         </div>
         <h3 class="text-lg font-semibold">Box view</h3>
         <p class="mt-2 flex-1 text-sm text-muted-foreground">
-          A grid-level SLD: substations as voltage-coloured boxes, lines by kind. Toggle box ↔ detail, drag,
-          draw and export. Best on desktop.
+          A grid-level SLD: substations as voltage-coloured boxes, lines by kind. Toggle box ↔ detail, drag, draw and
+          export. Best on desktop.
         </p>
         <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
           Open <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -281,9 +295,16 @@
   </section>
 
   <footer class="border-t">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-6 text-sm text-muted-foreground">
+    <div
+      class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-6 text-sm text-muted-foreground"
+    >
       <span class="font-mono text-xs">@sld-kit · 2026</span>
-      <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 hover:text-foreground">
+      <a
+        href={GITHUB_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1.5 hover:text-foreground"
+      >
         <Github class="h-4 w-4" /> adrisanchu/sld-kit
       </a>
     </div>

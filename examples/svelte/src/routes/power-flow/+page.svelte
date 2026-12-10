@@ -172,10 +172,10 @@
     <p class="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">Example 03</p>
     <h1 class="mt-1 text-xl font-semibold tracking-tight">Power flow</h1>
     <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
-      A read-only grid you can only <em>operate</em>. Click a substation to fly in, click a line switch to
-      open/close it, and watch the (toy) flow re-route. Animation and interaction are generic
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/svelte</code> primitives; the power-flow
-      meaning lives entirely in this example.
+      A read-only grid you can only <em>operate</em>. Click a substation to fly in, click a line switch to open/close
+      it, and watch the (toy) flow re-route. Animation and interaction are generic
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/svelte</code> primitives; the power-flow meaning
+      lives entirely in this example.
     </p>
   </header>
 
@@ -201,17 +201,24 @@
         <div>
           {#if focusedId}
             <Button variant="secondary" class="pointer-events-auto px-2 py-5" on:click={() => explorer?.blur()}>
-            ← Zoom out
+              ← Zoom out
             </Button>
           {/if}
         </div>
-        <div class="pointer-events-auto flex items-center gap-3 rounded-lg border bg-card/90 px-3 py-0.5 shadow-sm backdrop-blur">
+        <div
+          class="pointer-events-auto flex items-center gap-3 rounded-lg border bg-card/90 px-3 py-0.5 shadow-sm backdrop-blur"
+        >
           <div class="flex items-center gap-3 text-xs text-muted-foreground">
             <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-green-500"></span>≤70%</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-yellow-400"></span>70–90%</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-orange-500"></span>90–100%</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-yellow-400"></span>70–90%</span
+            >
+            <span class="flex items-center gap-1.5"
+              ><span class="h-2 w-2 rounded-full bg-orange-500"></span>90–100%</span
+            >
             <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-red-500"></span>&gt;100%</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-muted-foreground/40"></span>open</span>
+            <span class="flex items-center gap-1.5"
+              ><span class="h-2 w-2 rounded-full bg-muted-foreground/40"></span>open</span
+            >
           </div>
           <Button variant="outline" size="sm" class="text-xs" on:click={reset}>Reset</Button>
         </div>
@@ -230,7 +237,6 @@
         <Button variant="ghost" size="icon" class="h-8 w-8" title="Zoom to fit" on:click={() => explorer?.zoomToFit()}>
           <Maximize class="h-4 w-4" />
         </Button>
-        
       </div>
     {/if}
   </div>

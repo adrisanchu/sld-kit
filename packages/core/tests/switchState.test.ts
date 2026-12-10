@@ -28,7 +28,9 @@ const oneBay = (state?: 'open' | 'closed') => {
   doc.addElement(BusBar.of({ id: 'bb', label: 'BB', row: 0 }));
   doc.addElement(Position.of({ id: 'p', label: 'L1', type: 'line', row: 1, col: 0, state }));
   doc.addElement(Connection.of({ id: 'c-bus', from: element('p'), to: element('bb') }));
-  doc.addElement(Connection.of({ id: 'c-ext', from: element('p'), to: external({ asset: 'line', label: 'F', direction: 'down' }) }));
+  doc.addElement(
+    Connection.of({ id: 'c-ext', from: element('p'), to: external({ asset: 'line', label: 'F', direction: 'down' }) })
+  );
   return doc;
 };
 const pos = (doc: SldDocument) => doc.getElement('p') as Position;
@@ -117,7 +119,9 @@ describe('resolveFormat / default open look', () => {
     const svg = new SvgExporter().export(oneBay('open'));
     expect(svg.match(/stroke="#94a3b8"/g)!.length).toBe(2); // stem + feeder
     expect(svg).toContain('fill="#94a3b8"'); // the feeder's arrowhead
-    const custom = new SvgExporter().export(oneBay('open'), { theme: { switchOpenConnectionFormat: { stroke: '#123456' } } });
+    const custom = new SvgExporter().export(oneBay('open'), {
+      theme: { switchOpenConnectionFormat: { stroke: '#123456' } }
+    });
     expect(custom).toContain('stroke="#123456"');
     expect(new SvgExporter().export(oneBay('closed'))).not.toContain('#94a3b8');
   });

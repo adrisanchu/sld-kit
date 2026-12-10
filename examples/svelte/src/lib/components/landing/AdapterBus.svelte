@@ -105,7 +105,11 @@
           <ul class="mt-4 flex-1 space-y-1.5 text-sm">
             {#each bay.features as f (f.text)}
               <li class="flex gap-2 {f.pending ? 'text-muted-foreground/70' : 'text-muted-foreground'}">
-                <span class="mt-[7px] h-1.5 w-1.5 shrink-0 rotate-45 {f.pending ? 'border border-muted-foreground/60' : 'bg-primary'}"></span>
+                <span
+                  class="mt-[7px] h-1.5 w-1.5 shrink-0 rotate-45 {f.pending
+                    ? 'border border-muted-foreground/60'
+                    : 'bg-primary'}"
+                ></span>
                 <span class={f.accent ? 'font-medium text-foreground' : ''}>{f.text}</span>
               </li>
             {/each}
@@ -144,7 +148,9 @@
       <div class="mt-4 flex flex-1 flex-col rounded-xl border border-dashed p-5 md:mt-0">
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-2xl font-semibold tracking-tight">Anywhere else</h3>
-          <span class="rounded border border-dashed px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">core</span>
+          <span class="rounded border border-dashed px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+            >core</span
+          >
         </div>
         <p class="mt-0.5 font-mono text-xs text-primary">@sld-kit/core</p>
         <p class="mt-4 text-sm leading-relaxed text-muted-foreground">
@@ -217,7 +223,9 @@
 
   /* The bay a pointer is on draws a little more current. */
   .bay:hover {
-    box-shadow: 0 -2px 0 hsl(var(--primary)) inset, 0 4px 16px hsl(var(--foreground) / 0.06);
+    box-shadow:
+      0 -2px 0 hsl(var(--primary)) inset,
+      0 4px 16px hsl(var(--foreground) / 0.06);
   }
 
   @keyframes flow {

@@ -15,10 +15,7 @@ import { DiagramInstance } from './DiagramInstance';
 import type { DocumentResolver } from './DocumentResolver';
 
 export type CompositeChange =
-  | { type: 'children'; ids: string[] }
-  | { type: 'lines'; ids: string[] }
-  | { type: 'meta' }
-  | { type: 'replace' };
+  { type: 'children'; ids: string[] } | { type: 'lines'; ids: string[] } | { type: 'meta' } | { type: 'replace' };
 
 /**
  * Root aggregate of a composite ("diagram of diagrams"): meta + an ordered map

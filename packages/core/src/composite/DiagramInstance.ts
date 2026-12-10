@@ -11,7 +11,6 @@ import { Serializer } from '../serialization/Serializer';
 import { newId } from '../ids';
 import type { DocumentResolver } from './DocumentResolver';
 
-
 const DEFAULT_LABEL_ANCHOR: LabelAnchor = 'top-left';
 
 /**
@@ -141,10 +140,7 @@ export class DiagramInstance {
    * physical direction. `null` means all three are absent (implicit authored), so
    * the resolver falls back to the layout-derived arrow angle.
    */
-  effectiveDirection(
-    connectionId: string,
-    opts: { facing?: ExternalDirection | null } = {}
-  ): ExternalDirection | null {
+  effectiveDirection(connectionId: string, opts: { facing?: ExternalDirection | null } = {}): ExternalDirection | null {
     return this.portDirections[connectionId] ?? opts.facing ?? this.authoredDirection(connectionId);
   }
 

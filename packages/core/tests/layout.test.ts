@@ -69,7 +69,10 @@ describe('LayoutEngine — bus bar labels', () => {
     const doc = buildSouth400();
     const base = new LayoutEngine().layout(doc);
     const long = 'A VERY LONG BUS BAR NAME';
-    const left = new LayoutEngine({ ...SLD_LAYOUT, busBarLabelAnchor: 'center-left' }, { busBarLabel: () => long }).layout(doc);
+    const left = new LayoutEngine(
+      { ...SLD_LAYOUT, busBarLabelAnchor: 'center-left' },
+      { busBarLabel: () => long }
+    ).layout(doc);
     const geo = barGeo(left, 'bb-1');
     expect(geo.textAnchor).toBe('end');
     expect(geo.labelAt.x).toBeLessThan(geo.rect.x);
@@ -92,7 +95,12 @@ describe('vertical feeder label overflow', () => {
     doc.addElement(new Connection('w1', '', element('p'), element('b1')));
     doc.addElement(new Connection('w2', '', element('p'), element('b2')));
     doc.addElement(
-      new Connection('f', '', element('p', 'below'), external({ asset: 'line', label, direction: 'down', side: 'left' }))
+      new Connection(
+        'f',
+        '',
+        element('p', 'below'),
+        external({ asset: 'line', label, direction: 'down', side: 'left' })
+      )
     );
     return doc;
   }

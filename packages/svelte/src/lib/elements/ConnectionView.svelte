@@ -51,7 +51,11 @@
   $: pathD = connectionPath(geo.points, geo.hops, SLD_LAYOUT.hopRadius);
   $: label = conn.from.kind === 'external' ? conn.from.label : conn.to.kind === 'external' ? conn.to.label : conn.label;
   $: branchLabel =
-    conn.from.kind === 'external' ? conn.from.branch?.label : conn.to.kind === 'external' ? conn.to.branch?.label : undefined;
+    conn.from.kind === 'external'
+      ? conn.from.branch?.label
+      : conn.to.kind === 'external'
+        ? conn.to.branch?.label
+        : undefined;
   $: symbolDef = geo.symbol ? symbols.get(geo.symbol.key) : undefined;
   $: symbolScale =
     geo.symbol && symbolDef

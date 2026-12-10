@@ -134,7 +134,9 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
-<div class="absolute inset-x-2 bottom-4 z-10 min-[420px]:inset-x-auto min-[420px]:left-1/2 min-[420px]:-translate-x-1/2">
+<div
+  class="absolute inset-x-2 bottom-4 z-10 min-[420px]:inset-x-auto min-[420px]:left-1/2 min-[420px]:-translate-x-1/2"
+>
   {#if showExport}
     <div class="absolute bottom-full right-0 z-20 mb-2" transition:slide={{ axis: 'y', duration: 200 }}>
       <ExportFlyout
@@ -165,7 +167,11 @@
       </button>
 
       <!-- Export (JSON / SVG) -->
-      <button title={L.export} class="{btnBase} {showExport ? btnActive : btnIdle}" on:click={() => (showExport = !showExport)}>
+      <button
+        title={L.export}
+        class="{btnBase} {showExport ? btnActive : btnIdle}"
+        on:click={() => (showExport = !showExport)}
+      >
         <span class="sr-only">{L.export}</span>
         <Download class="h-4 w-4" />
       </button>

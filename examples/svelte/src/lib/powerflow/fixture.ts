@@ -117,16 +117,44 @@ export function buildPowerFlowDemo(): { composite: CompositeDocument; resolver: 
   // at each station's rotation, no follow-up SetChildLabelCommand needed.
   const composite = new CompositeDocument({ id: PF_COMPOSITE_ID, name: 'Power Flow — demo grid' });
   composite.addChild(
-    DiagramInstance.of({ id: 'inst-a', libraryId: 'pf-a', x: 0, y: 0, angleDeg: 90, label: { anchor: 'center-left', direction: 90 } })
+    DiagramInstance.of({
+      id: 'inst-a',
+      libraryId: 'pf-a',
+      x: 0,
+      y: 0,
+      angleDeg: 90,
+      label: { anchor: 'center-left', direction: 90 }
+    })
   );
   composite.addChild(
-    DiagramInstance.of({ id: 'inst-b', libraryId: 'pf-b', x: 800, y: 500, angleDeg: 0, label: { anchor: 'bottom-center', direction: 0 } })
+    DiagramInstance.of({
+      id: 'inst-b',
+      libraryId: 'pf-b',
+      x: 800,
+      y: 500,
+      angleDeg: 0,
+      label: { anchor: 'bottom-center', direction: 0 }
+    })
   );
   composite.addChild(
-    DiagramInstance.of({ id: 'inst-c', libraryId: 'pf-c', x: 1400, y: -300, angleDeg: 270, label: { anchor: 'center-left', direction: 90 } })
+    DiagramInstance.of({
+      id: 'inst-c',
+      libraryId: 'pf-c',
+      x: 1400,
+      y: -300,
+      angleDeg: 270,
+      label: { anchor: 'center-left', direction: 90 }
+    })
   );
   composite.addChild(
-    DiagramInstance.of({ id: 'inst-d', libraryId: 'pf-d', x: 500, y: -600, angleDeg: 180, label: { anchor: 'bottom-center', direction: 0 } })
+    DiagramInstance.of({
+      id: 'inst-d',
+      libraryId: 'pf-d',
+      x: 500,
+      y: -600,
+      angleDeg: 180,
+      label: { anchor: 'bottom-center', direction: 0 }
+    })
   );
 
   return { composite, resolver };

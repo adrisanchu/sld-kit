@@ -221,8 +221,7 @@
         <Label for="sld-id">Identifier</Label>
         <Input id="sld-id" bind:value={elId} placeholder="e.g. cn-atp1-400-220" />
         <p class="text-xs text-muted-foreground">
-          Unique within the diagram. Two diagrams sharing the same identifier become connected in the
-          composite model.
+          Unique within the diagram. Two diagrams sharing the same identifier become connected in the composite model.
         </p>
       </div>
 

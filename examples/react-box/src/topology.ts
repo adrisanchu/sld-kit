@@ -17,7 +17,14 @@
  *
  * Self-contained (no relative imports) so the headless smoke test can import it.
  */
-import { effectiveState, type BoxSection, type BoxSectionSplit, type DiagramInstance, type SldDocument, type SldElement } from '@sld-kit/core';
+import {
+  effectiveState,
+  type BoxSection,
+  type BoxSectionSplit,
+  type DiagramInstance,
+  type SldDocument,
+  type SldElement
+} from '@sld-kit/core';
 
 /** Data a busbar carries (the integer bus number shown in the box). */
 interface BusBarData {
@@ -158,7 +165,8 @@ export function busTopology(doc: SldDocument): BusTopology {
       }
     }
     for (let i = 0; i < touched.length; i++) {
-      for (let j = i + 1; j < touched.length; j++) ties.push({ a: touched[i].key, b: touched[j].key, elementId: pos.id });
+      for (let j = i + 1; j < touched.length; j++)
+        ties.push({ a: touched[i].key, b: touched[j].key, elementId: pos.id });
     }
   }
   return { sections, ties };
@@ -172,7 +180,6 @@ export function barBusIdLabel(bar: SldElement): string | null {
   const busId = (bar.data as BusBarData | undefined)?.busId;
   return busId != null ? String(busId) : null;
 }
-
 
 /** What the app stores in a core `BoxSection.data`: the section's bus numbers. */
 export interface SectionData {
@@ -189,14 +196,20 @@ export function boxSplit(instance: DiagramInstance): BoxSectionSplit | null {
   if (!doc) return null;
   const { sections, ties } = cachedTopology(doc);
   return {
-    sections: sections.map((s) => ({ key: s.key, connectionIds: s.connectionIds, data: { busIds: s.busIds } satisfies SectionData })),
+    sections: sections.map((s) => ({
+      key: s.key,
+      connectionIds: s.connectionIds,
+      data: { busIds: s.busIds } satisfies SectionData
+    })),
     ties: ties.map(({ a, b }) => ({ a, b }))
   };
 }
 
 /** A box's sub-label: its section's bus numbers (`39770`), or all of them (`39770 / 39771`) for an unsplit child. */
 export function sectionLabel(doc: SldDocument | null | undefined, section?: BoxSection): string | null {
-  const ids = (section?.data as SectionData | undefined)?.busIds ?? (doc ? cachedTopology(doc).sections.flatMap((s) => s.busIds) : []);
+  const ids =
+    (section?.data as SectionData | undefined)?.busIds ??
+    (doc ? cachedTopology(doc).sections.flatMap((s) => s.busIds) : []);
   return ids.length ? ids.join(' / ') : null;
 }
 
