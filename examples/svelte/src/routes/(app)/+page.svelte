@@ -16,7 +16,7 @@
   import { FRAMEWORK_ICONS } from '$lib/components/landing/frameworkIcons';
   import CodeBlock from '$lib/components/showcase/CodeBlock.svelte';
   // Single-sourced from the runnable Node example so the two never drift.
-  import quickstart from '../../../node/index.ts?raw';
+  import quickstart from '../../../../node/index.ts?raw';
 
   const props = [
     {
