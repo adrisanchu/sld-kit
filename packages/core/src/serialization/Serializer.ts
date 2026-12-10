@@ -1,17 +1,14 @@
 import {
-  SLD_SCHEMA_VERSION,
-  SldParseError,
-  DuplicateIdError,
   checkDiagram,
   registerDiagramMigration,
+  SLD_SCHEMA_VERSION,
+  SldParseError,
   validateDiagram,
   type Migration,
   type SldDocumentJson
 } from '@sld-kit/schema';
 import { SldDocument } from '../SldDocument';
 import { elementFromJson } from '../elements/factory';
-
-export { SLD_SCHEMA_VERSION, SldParseError, DuplicateIdError };
 
 /**
  * JSON (de)serialization of diagrams. The format itself (its types,

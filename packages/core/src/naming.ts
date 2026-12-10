@@ -1,4 +1,4 @@
-import type { ExternalAssetKind, PositionType } from './types';
+import type { ExternalAssetKind, PositionType } from '@sld-kit/schema';
 import { SldDocument } from './SldDocument';
 
 /**

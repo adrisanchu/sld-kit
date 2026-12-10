@@ -4,7 +4,7 @@
  * framework; all styling is injected via `SldTheme`.
  */
 
-export * from './types';
+export type { Cell, DocumentChange } from './types';
 export { newId } from './ids';
 export { SLD_LAYOUT, type SldLayoutConfig, type BusBarLabelAnchor } from './layout';
 export {
@@ -51,8 +51,6 @@ export { nextPositionLabel, nextExternalLabel, POSITION_LABEL_PREFIX, EXTERNAL_L
 export {
   ImportPlan,
   planImport,
-  detectDocumentKind,
-  type DocumentKind,
   type ImportStatus,
   type ImportInput,
   type ImportResult,
@@ -94,7 +92,7 @@ export {
   type LaneRemovalBlocker
 } from './commands/commands';
 
-export { Serializer, SldParseError, DuplicateIdError, SLD_SCHEMA_VERSION } from './serialization/Serializer';
+export { Serializer } from './serialization/Serializer';
 
 export { SymbolRegistry, type SymbolDef, type SymbolShape } from './symbols/SymbolRegistry';
 export { registerDefaultSymbols, createDefaultSymbolRegistry } from './symbols/defaults';
@@ -105,39 +103,9 @@ export { SvgExporter, type SvgExportOptions } from './export/SvgExporter';
 // ── Composite ("diagram of diagrams") ────────────────────────────────────────
 export { Transform2D } from './layout/Transform2D';
 export { type DocumentResolver, MapResolver } from './composite/DocumentResolver';
-export {
-  DiagramInstance,
-  LABEL_ANCHORS,
-  normalizeQuarterTurn,
-  type DiagramInstanceJson,
-  type DiagramInstanceOptions,
-  type LabelAnchor,
-  type LabelPlacement
-} from './composite/DiagramInstance';
-export {
-  CompositeLine,
-  DEFAULT_LINE_KIND,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  LINE_NAME_ORIENTATIONS,
-  LINE_NAME_ALONGS,
-  LINE_NAME_SIDES,
-  type LineNameOrientation,
-  type LineNameAlong,
-  type LineNameSide,
-  type LineNamePlacement,
-  type LineName,
-  type LinkEnds,
-  type CompositeLineKind,
-  type CompositeLineJson,
-  type LineVertexJson
-} from './composite/CompositeLine';
-export {
-  orthogonalizePolyline,
-  routePolyline,
-  isOrthogonalRouting,
-  DEFAULT_LINE_ROUTING,
-  type LineRouting
-} from './composite/routing';
+export { DiagramInstance, type DiagramInstanceOptions, type LabelPlacement } from './composite/DiagramInstance';
+export { CompositeLine, type LineName, type LinkEnds } from './composite/CompositeLine';
+export { orthogonalizePolyline, routePolyline, isOrthogonalRouting } from './composite/routing';
 export { chordFrame, type ChordFrame, type RelCoord } from './composite/lineFrame';
 // Floating-connector box router (promoted from the react-box example).
 export { Port, SIDE_VECTORS, sideAxis, sideFromAngle, rotateSide, facingSide, type BoxSide } from './composite/ports';
@@ -182,7 +150,7 @@ export {
   LEADER_DOT_RADIUS,
   DETAIL_SPREAD_GAP
 } from './composite/layout-constants';
-export { CompositeDocument, type CompositeMeta, type CompositeChange } from './composite/CompositeDocument';
+export { CompositeDocument, type CompositeChange } from './composite/CompositeDocument';
 export {
   CompositeLayoutEngine,
   DEFAULT_MAX_DETAIL_CHILDREN,
@@ -228,11 +196,7 @@ export {
   type CompositeLayout
 } from './composite/CompositeLayoutEngine';
 export { type TextSlot } from './composite/labelCollisions';
-export {
-  CompositeSerializer,
-  COMPOSITE_SCHEMA_VERSION,
-  type CompositeDocumentJson
-} from './composite/CompositeSerializer';
+export { CompositeSerializer } from './composite/CompositeSerializer';
 export { CompositeSvgExporter, type CompositeSvgExportOptions } from './composite/CompositeSvgExporter';
 export {
   BOX_SECTION_GAP,

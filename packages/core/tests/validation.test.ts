@@ -1,15 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  Serializer,
-  CompositeSerializer,
-  SldParseError,
-  SldDocument,
-  BusBar,
-  Position,
-  Connection,
-  element,
-  external
-} from '../src';
+import { SldParseError } from '@sld-kit/schema';
+import { Serializer, CompositeSerializer, SldDocument, BusBar, Position, Connection, element, external } from '../src';
 import { buildSouth400 } from './fixtures';
 
 describe('Serializer.check (non-throwing, all errors)', () => {

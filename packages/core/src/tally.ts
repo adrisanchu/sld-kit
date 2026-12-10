@@ -1,6 +1,6 @@
+import { DEFAULT_POSITION_TYPES } from '@sld-kit/schema';
 import type { SldDocument } from './SldDocument';
 import type { Position } from './elements/Position';
-import { DEFAULT_POSITION_TYPES } from './types';
 
 /**
  * How `tallyPositions` buckets positions on its second (category) axis.

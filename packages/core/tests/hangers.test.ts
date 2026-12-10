@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalAssetKind } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeLayoutEngine,
@@ -7,8 +8,7 @@ import {
   DiagramInstance,
   MapResolver,
   Serializer,
-  buildDocument,
-  type ExternalAssetKind
+  buildDocument
 } from '../src';
 
 /** A one-bar child whose bays each feed one asset (feeder id = `${id}-${asset}`). */

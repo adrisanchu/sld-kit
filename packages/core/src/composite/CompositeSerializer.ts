@@ -1,6 +1,6 @@
 import {
-  COMPOSITE_SCHEMA_VERSION,
   checkComposite,
+  COMPOSITE_SCHEMA_VERSION,
   normalizeQuarterTurn,
   validateComposite,
   type CompositeDocumentJson,
@@ -9,10 +9,6 @@ import {
 import { CompositeDocument } from './CompositeDocument';
 import { CompositeLine } from './CompositeLine';
 import { DiagramInstance } from './DiagramInstance';
-
-// The composite JSON format (its types, version and validation) lives in
-// `@sld-kit/schema`; re-exported here so existing imports keep working.
-export { COMPOSITE_SCHEMA_VERSION, type CompositeDocumentJson };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const normalizeAngle = (a: number) => round2(((a % 360) + 360) % 360);

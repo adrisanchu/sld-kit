@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   CommandStack,
   CompositeDocument,
@@ -10,8 +11,7 @@ import {
   Serializer,
   buildDocument,
   childrenInRect,
-  removeChildrenCommand,
-  type ExternalDirection
+  removeChildrenCommand
 } from '../src';
 
 const sub = (id: string, feeders: Record<string, ExternalDirection>) =>

@@ -1,4 +1,4 @@
-import type { LabelAnchor } from './types';
+import type { LabelAnchor } from '@sld-kit/schema';
 
 /**
  * Fixed spacing constants used by the LayoutEngine to map matrix slots to

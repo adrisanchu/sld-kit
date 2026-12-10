@@ -1,4 +1,4 @@
-import type { SldDocumentJson } from '../types';
+import type { SldDocumentJson } from '@sld-kit/schema';
 
 /**
  * How a composite finds the library JSON of one of its children. A consumer

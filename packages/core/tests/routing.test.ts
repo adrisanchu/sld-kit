@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { LineRouting } from '@sld-kit/schema';
 import {
   BOX_SIZE,
   CURVE_RADIUS,
@@ -17,7 +18,6 @@ import {
   buildDocument,
   connectionPath,
   linkNodeDots,
-  type LineRouting,
   type Point,
   type Rect
 } from '../src';

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { SldDocumentJson } from '@sld-kit/schema';
 import {
   tallyPositions,
   tallyComposite,
@@ -8,8 +9,7 @@ import {
   Serializer,
   SldDocument,
   Position,
-  newId,
-  type SldDocumentJson
+  newId
 } from '../src';
 import { buildSouth400, buildSouth220, SOUTH_400_ID, SOUTH_220_ID } from './fixtures';
 

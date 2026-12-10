@@ -1,8 +1,6 @@
+import type { LineRouting } from '@sld-kit/schema';
 import type { Point } from '../layout/geometry';
 
-// The routing vocabulary is part of the composite JSON format (`@sld-kit/schema`).
-import { DEFAULT_LINE_ROUTING, type LineRouting } from '@sld-kit/schema';
-export { DEFAULT_LINE_ROUTING, type LineRouting };
 
 /**
  * Rewrite a polyline into axis-aligned (Manhattan) segments by inserting an

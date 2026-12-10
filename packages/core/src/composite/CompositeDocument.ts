@@ -1,12 +1,18 @@
+import {
+  DuplicateIdError,
+  normalizeQuarterTurn,
+  type CompositeLineKind,
+  type CompositeMeta,
+  type ExternalDirection,
+  type LabelAnchor,
+  type LineNamePlacement,
+  type LineRouting,
+  type LineVertexJson
+} from '@sld-kit/schema';
 import { newId } from '../ids';
-import type { ExternalDirection } from '../types';
-import { CompositeLine, type CompositeLineKind, type LineNamePlacement, type LineVertexJson } from './CompositeLine';
-import type { LineRouting } from './routing';
-import { DiagramInstance, normalizeQuarterTurn, type LabelAnchor } from './DiagramInstance';
+import { CompositeLine } from './CompositeLine';
+import { DiagramInstance } from './DiagramInstance';
 import type { DocumentResolver } from './DocumentResolver';
-import { DuplicateIdError, type CompositeMeta } from '@sld-kit/schema';
-
-export type { CompositeMeta };
 
 export type CompositeChange =
   | { type: 'children'; ids: string[] }

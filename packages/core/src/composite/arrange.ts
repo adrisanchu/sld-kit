@@ -1,4 +1,4 @@
-import type { GeoLocation } from '../types';
+import type { GeoLocation } from '@sld-kit/schema';
 import type { Point, Rect } from '../layout/geometry';
 import { RectIndex } from './rectIndex';
 

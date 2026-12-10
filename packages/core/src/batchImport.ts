@@ -1,6 +1,11 @@
-import { detectDocumentKind, type DocumentKind, type SldDocumentJson } from '@sld-kit/schema';
+import {
+  detectDocumentKind,
+  type CompositeDocumentJson,
+  type DocumentKind,
+  type SldDocumentJson
+} from '@sld-kit/schema';
 import { Serializer } from './serialization/Serializer';
-import { CompositeSerializer, type CompositeDocumentJson } from './composite/CompositeSerializer';
+import { CompositeSerializer } from './composite/CompositeSerializer';
 import { newId } from './ids';
 
 /**
@@ -27,8 +32,6 @@ import { newId } from './ids';
  * Messages are English and user-presentable, like `SldParseError`'s.
  */
 
-// Document kinds are part of the format (`@sld-kit/schema`); re-exported for existing imports.
-export { detectDocumentKind, type DocumentKind };
 
 /** Per-file outcome. `warning` = imported, with messages worth reading. */
 export type ImportStatus = 'imported' | 'warning' | 'error' | 'skipped';

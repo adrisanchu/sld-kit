@@ -19,6 +19,7 @@
  * Kept in `tests/` (not shipped) because this is demo content, not library
  * code. Uses only the public `@sld-kit/core` surface via `../src`.
  */
+import type { ExternalAssetKind, ExternalDirection } from '@sld-kit/schema';
 import {
   SldDocument,
   BusBar,
@@ -30,9 +31,7 @@ import {
   buildDocument,
   element,
   external,
-  newId,
-  type ExternalAssetKind,
-  type ExternalDirection
+  newId
 } from '../src';
 
 export const SOUTH_400_ID = 'south-400';

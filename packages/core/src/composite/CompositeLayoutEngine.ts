@@ -1,24 +1,27 @@
+import {
+  DEFAULT_LINE_NAME_PLACEMENT,
+  normalizeQuarterTurn,
+  type CompositeLineKind,
+  type ExternalDirection,
+  type LabelAnchor,
+  type LineNamePlacement,
+  type LineNameSide,
+  type LineRouting,
+  type LineVertexJson
+} from '@sld-kit/schema';
 import { Connection } from '../elements/Connection';
 import { connectionForExternalId, externalBranch } from '../elements/branch';
 import { SldDocument } from '../SldDocument';
 import { Serializer } from '../serialization/Serializer';
-import type { ExternalDirection } from '../types';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
 import { LayoutEngine, type DiagramLayout } from '../layout/LayoutEngine';
 import { Transform2D } from '../layout/Transform2D';
 import type { Point, Rect } from '../layout/geometry';
 import { CompositeDocument } from './CompositeDocument';
-import {
-  CompositeLine,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  type CompositeLineKind,
-  type LineNamePlacement,
-  type LineNameSide,
-  type LineVertexJson
-} from './CompositeLine';
-import { isOrthogonalRouting, routePolyline, type LineRouting } from './routing';
+import { CompositeLine } from './CompositeLine';
+import { isOrthogonalRouting, routePolyline } from './routing';
 import { chordFrame } from './lineFrame';
-import { DiagramInstance, normalizeQuarterTurn, type LabelAnchor } from './DiagramInstance';
+import { DiagramInstance } from './DiagramInstance';
 import { OrthogonalRouter } from './OrthogonalRouter';
 import { laneOffsets, sideKey, type BundleMember } from './bundles';
 import { PortResolver, feederKey } from './PortResolver';

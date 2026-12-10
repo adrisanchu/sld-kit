@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   BusBar,
   Connection,
@@ -11,7 +12,6 @@ import {
   external,
   type ConnectionGeometry,
   type DiagramLayout,
-  type ExternalDirection,
   type PositionGeometry
 } from '../src';
 import { buildSouth220 } from './fixtures';

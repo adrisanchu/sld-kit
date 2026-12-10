@@ -1,16 +1,16 @@
+import type {
+  CompositeLineJson,
+  CompositeLineKind,
+  DiagramInstanceJson,
+  ExternalDirection,
+  LineRouting,
+  LineVertexJson
+} from '@sld-kit/schema';
 import type { Command } from '../commands/Command';
 import type { SldDocument } from '../SldDocument';
-import type { ExternalDirection } from '../types';
 import { CompositeDocument } from './CompositeDocument';
-import {
-  CompositeLine,
-  type CompositeLineJson,
-  type CompositeLineKind,
-  type LineName,
-  type LineVertexJson
-} from './CompositeLine';
-import { DiagramInstance, type DiagramInstanceJson, type LabelPlacement } from './DiagramInstance';
-import type { LineRouting } from './routing';
+import { CompositeLine, type LineName } from './CompositeLine';
+import { DiagramInstance, type LabelPlacement } from './DiagramInstance';
 
 export type { LabelPlacement };
 

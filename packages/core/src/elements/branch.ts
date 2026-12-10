@@ -1,4 +1,4 @@
-import type { ExternalBranch } from '../types';
+import type { ExternalBranch } from '@sld-kit/schema';
 import type { SldDocument } from '../SldDocument';
 import { Connection } from './Connection';
 

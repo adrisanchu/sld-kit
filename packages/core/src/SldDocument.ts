@@ -1,11 +1,21 @@
-import type { Cell, DocumentChange, DocumentMeta, ElementId, ElementJson, GridDims, SldDocumentJson } from './types';
+import {
+  checkDiagram,
+  DuplicateIdError,
+  SLD_SCHEMA_VERSION,
+  type DocumentMeta,
+  type ElementId,
+  type ElementJson,
+  type GridDims,
+  type SldDocumentJson,
+  type SldParseError
+} from '@sld-kit/schema';
+import type { Cell, DocumentChange } from './types';
 import { newId } from './ids';
 import { SldElement } from './elements/Element';
 import { BusBar } from './elements/BusBar';
 import { Position } from './elements/Position';
 import { Connection } from './elements/Connection';
 import { elementFromJson } from './elements/factory';
-import { DuplicateIdError, checkDiagram, SLD_SCHEMA_VERSION, type SldParseError } from '@sld-kit/schema';
 
 /**
  * Root aggregate of a diagram: meta + grid dimensions + element map.

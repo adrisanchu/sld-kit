@@ -1,4 +1,4 @@
-import type { ElementId, ElementJson, ElementKind } from '../types';
+import type { ElementId, ElementJson, ElementKind } from '@sld-kit/schema';
 
 /**
  * Base class for every diagram element. Elements reference each other only

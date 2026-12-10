@@ -1,4 +1,4 @@
-import type { ElementJson } from '../types';
+import type { ElementJson } from '@sld-kit/schema';
 import { SldElement } from './Element';
 import { BusBar } from './BusBar';
 import { Position } from './Position';

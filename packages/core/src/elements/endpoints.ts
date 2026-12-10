@@ -5,7 +5,7 @@ import type {
   ExternalBranch,
   ExternalDirection,
   ExternalEndpoint
-} from '../types';
+} from '@sld-kit/schema';
 import { newId } from '../ids';
 
 /**

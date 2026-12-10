@@ -1,14 +1,16 @@
+import {
+  normalizeQuarterTurn,
+  SldParseError,
+  type DiagramInstanceJson,
+  type ExternalDirection,
+  type LabelAnchor
+} from '@sld-kit/schema';
 import { SldDocument } from '../SldDocument';
 import { Connection } from '../elements/Connection';
-import { Serializer, SldParseError } from '../serialization/Serializer';
+import { Serializer } from '../serialization/Serializer';
 import { newId } from '../ids';
-import { normalizeQuarterTurn, type DiagramInstanceJson, type ExternalDirection, type LabelAnchor } from '@sld-kit/schema';
 import type { DocumentResolver } from './DocumentResolver';
 
-// The name label's slot vocabulary and the instance's JSON shape live in
-// `@sld-kit/schema`; re-exported here so existing imports keep working.
-export { LABEL_ANCHORS, type LabelAnchor } from '@sld-kit/schema';
-export { normalizeQuarterTurn, type DiagramInstanceJson };
 
 const DEFAULT_LABEL_ANCHOR: LabelAnchor = 'top-left';
 

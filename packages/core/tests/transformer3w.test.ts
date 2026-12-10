@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { DuplicateIdError, SldParseError, type ExternalDirection } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeLayoutEngine,
@@ -6,16 +7,13 @@ import {
   CompositeSvgExporter,
   Connection,
   DiagramInstance,
-  DuplicateIdError,
   LayoutEngine,
   MapResolver,
   Serializer,
-  SldParseError,
   SvgExporter,
   buildDocument,
   connectionForExternalId,
   linkFormat,
-  type ExternalDirection,
   type SldDocument
 } from '../src';
 

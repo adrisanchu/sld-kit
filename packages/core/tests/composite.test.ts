@@ -1,8 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
+  COMPOSITE_SCHEMA_VERSION,
+  DEFAULT_LINE_NAME_PLACEMENT,
+  LABEL_ANCHORS,
+  LINE_NAME_ALONGS,
+  LINE_NAME_ORIENTATIONS,
+  LINE_NAME_SIDES,
+  type ExternalDirection,
+  type LineNamePlacement,
+  type SldDocumentJson
+} from '@sld-kit/schema';
+import {
   Serializer,
   CompositeSerializer,
-  COMPOSITE_SCHEMA_VERSION,
   CompositeLayoutEngine,
   CompositeSvgExporter,
   OrthogonalRouter,
@@ -22,10 +32,6 @@ import {
   SetLineDataCommand,
   SetLineNameCommand,
   RemoveLineCommand,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  LINE_NAME_ORIENTATIONS,
-  LINE_NAME_ALONGS,
-  LINE_NAME_SIDES,
   LINE_NAME_OFFSET,
   placeLineName,
   readableAngle,
@@ -38,7 +44,6 @@ import {
   LINE_NAME_FONT_SIZE,
   LINE_NAME_MAX_LINE_FRACTION,
   LINE_NAME_MIN_SCALE,
-  type LineNamePlacement,
   SetBoxModeCommand,
   SetPortDirectionCommand,
   SetAutoFacingCommand,
@@ -47,8 +52,6 @@ import {
   DiagramInstance,
   buildDocument,
   newId,
-  type ExternalDirection,
-  LABEL_ANCHORS,
   resolveNameLabelLayout,
   MapResolver,
   Transform2D,
@@ -56,7 +59,6 @@ import {
   lineConnections,
   CompositeDocument,
   type SldElement,
-  type SldDocumentJson,
   type CompositeLayout,
   type BoxSectionsResolver,
   type Point

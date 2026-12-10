@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SldParseError } from '@sld-kit/schema';
 import {
   BusBar,
   CommandStack,
@@ -6,7 +7,6 @@ import {
   Position,
   Serializer,
   SldDocument,
-  SldParseError,
   SvgExporter,
   SWITCH_OPEN_FORMAT,
   SWITCH_OPEN_CONNECTION_FORMAT,

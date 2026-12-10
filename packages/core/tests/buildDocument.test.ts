@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { DuplicateIdError, SldParseError, type Endpoint } from '@sld-kit/schema';
 import {
   buildDocument,
   Serializer,
-  SldParseError,
-  DuplicateIdError,
   SldDocument,
   BusBar,
   Position,
@@ -11,8 +10,7 @@ import {
   CommandStack,
   CompositeDocument,
   CompositeLine,
-  DiagramInstance,
-  type Endpoint
+  DiagramInstance
 } from '../src';
 
 const isExternal = (e: Endpoint): e is Extract<Endpoint, { kind: 'external' }> => e.kind === 'external';

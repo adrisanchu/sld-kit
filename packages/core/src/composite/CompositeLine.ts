@@ -1,37 +1,14 @@
 import {
   DEFAULT_LINE_KIND,
   DEFAULT_LINE_NAME_PLACEMENT,
-  LINE_NAME_ALONGS,
-  LINE_NAME_ORIENTATIONS,
-  LINE_NAME_SIDES,
   type CompositeLineJson,
   type CompositeLineKind,
-  type LineNameAlong,
-  type LineNameOrientation,
   type LineNamePlacement,
-  type LineNameSide,
   type LineRouting,
   type LineVertexJson
 } from '@sld-kit/schema';
 import { newId } from '../ids';
 import { cloneData } from '../elements/Element';
-
-// The line's JSON shapes live in `@sld-kit/schema`; re-exported here so
-// existing imports keep working until the 0.25.0 cut-over.
-export {
-  DEFAULT_LINE_KIND,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  LINE_NAME_ALONGS,
-  LINE_NAME_ORIENTATIONS,
-  LINE_NAME_SIDES,
-  type CompositeLineJson,
-  type CompositeLineKind,
-  type LineNameAlong,
-  type LineNameOrientation,
-  type LineNamePlacement,
-  type LineNameSide,
-  type LineVertexJson
-};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 

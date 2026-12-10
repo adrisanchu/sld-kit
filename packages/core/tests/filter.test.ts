@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeLayoutEngine,
@@ -18,8 +19,7 @@ import {
   filterLayout,
   isFilterActive,
   visibleChildIds,
-  type CompositeFacet,
-  type ExternalDirection
+  type CompositeFacet
 } from '../src';
 
 type Tags = { community?: string; status?: string; groups?: string[] };

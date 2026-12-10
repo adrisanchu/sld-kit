@@ -1,4 +1,5 @@
-import type { Cell, ElementId, Endpoint, ExternalDirection } from '../types';
+import type { ElementId, Endpoint, ExternalDirection } from '@sld-kit/schema';
+import type { Cell } from '../types';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
 import type { Point, Rect } from './geometry';
 import { SldDocument } from '../SldDocument';
