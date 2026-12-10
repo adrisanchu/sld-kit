@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { DuplicateIdError, SldParseError, type ExternalDirection } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeLayoutEngine,
@@ -6,16 +7,13 @@ import {
   CompositeSvgExporter,
   Connection,
   DiagramInstance,
-  DuplicateIdError,
   LayoutEngine,
   MapResolver,
   Serializer,
-  SldParseError,
   SvgExporter,
   buildDocument,
   connectionForExternalId,
   linkFormat,
-  type ExternalDirection,
   type SldDocument
 } from '../src';
 
@@ -163,9 +161,13 @@ describe('three-winding transformer: buildDocument', () => {
     // …and a branch on a two-winding asset.
     const onLine = {
       busbars: [{ label: 'BB1', row: 1 }],
-      bays: [{ col: 0, positions: [{ type: 'x', row: 0, feeder: { asset: 'line', label: 'A', branch: { label: 'B' } } }] }]
+      bays: [
+        { col: 0, positions: [{ type: 'x', row: 0, feeder: { asset: 'line', label: 'A', branch: { label: 'B' } } }] }
+      ]
     };
-    expect(() => buildDocument(onLine as Parameters<typeof buildDocument>[0])).toThrow(/only a three-winding transformer/);
+    expect(() => buildDocument(onLine as Parameters<typeof buildDocument>[0])).toThrow(
+      /only a three-winding transformer/
+    );
   });
 
   it('types the variant: branch required on transformer3w, refused elsewhere', () => {

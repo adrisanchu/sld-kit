@@ -6,8 +6,10 @@ serialization, and PowerPoint-safe SVG export — and nothing else. There are no
 colors baked into geometry, no UI strings, no framework imports. Bring your own
 renderer (Svelte, React, plain DOM) and your own theme.
 
-- **Zero runtime dependencies.** Pure TypeScript: hand-rolled validation,
-  geometry, and SVG building.
+- **No third-party runtime dependencies.** Pure TypeScript geometry and SVG
+  building. Its one dependency is [`@sld-kit/schema`](../schema), the JSON
+  format itself (types, validation, JSON Schema): installed with it and
+  re-exported, so you import from core only.
 - **ESM-only**, ships bundled types. Node ≥ 20.
 - **Deterministic export.** The exporter and the live view share one
   `LayoutEngine`, so the geometry you see is the geometry you export. (To export
@@ -19,6 +21,12 @@ renderer (Svelte, React, plain DOM) and your own theme.
 ```bash
 npm install @sld-kit/core
 ```
+
+Import everything from `@sld-kit/core`: the engine, and the file format it
+re-exports (the JSON types, validators and error codes, defined in
+[`@sld-kit/schema`](../schema), which comes along as a dependency). Reach for
+`@sld-kit/schema` directly only in tools that need the format without the engine
+(e.g. validating uploads on a server); see [The JSON format](#the-json-format-sld-kitschema).
 
 Prefer to run something first? The [`examples/node`](../../examples/node) folder is a
 copy-paste quickstart (build a diagram → export an SVG) you can run in seconds.
@@ -203,7 +211,12 @@ buildDocument({
     {
       col: 0,
       positions: [
-        { type: 'line', row: 0, bars: ['JBP1', 'JBP2'], feeder: { asset: 'line', label: 'NORTH 1', direction: 'up', tap: 'above' } }
+        {
+          type: 'line',
+          row: 0,
+          bars: ['JBP1', 'JBP2'],
+          feeder: { asset: 'line', label: 'NORTH 1', direction: 'up', tap: 'above' }
+        }
       ]
     }
   ]
@@ -243,7 +256,7 @@ an outer column widens that side of the canvas just enough to stay visible.
 When a properties dialog edits an existing external endpoint, rebuild it with
 `updateExternal(prev, { asset, label, direction?, side?, branchLabel? })`
 instead of by hand: it keeps a `transformer3w`'s branch id (and label, unless a
-new one is given), mints a branch when switching *to* `transformer3w`, and drops
+new one is given), mints a branch when switching _to_ `transformer3w`, and drops
 it when switching away — so the saved document always validates.
 
 ```ts
@@ -310,7 +323,8 @@ PowerPoint:
 
 ```ts
 // Consumer policy: dash + ghost anything the app considers "future".
-const byFuture = (el) => (getElementData<{ future?: boolean }>(el)?.future ? { dashArray: '6 3', fillOpacity: 0.45 } : undefined);
+const byFuture = (el) =>
+  getElementData<{ future?: boolean }>(el)?.future ? { dashArray: '6 3', fillOpacity: 0.45 } : undefined;
 
 const svg = new SvgExporter().export(doc, { theme: { resolveElementFormat: byFuture } });
 ```
@@ -340,7 +354,7 @@ it's absent, the bay is closed. Switching state is part of the electrical model
   position spec, and toggle it undoably with `UpdateElementCommand`
   (`{ ...before, state: 'open' }`).
 - **Default look:** open bays render faded and dashed, from the theme's
-  `switchOpenFormat` (default `SWITCH_OPEN_FORMAT`). Every connection *directly*
+  `switchOpenFormat` (default `SWITCH_OPEN_FORMAT`). Every connection _directly_
   touching an open bay renders grey and dashed: its stems to the bars, its
   feeder, and any composite link or line anchored to it. That comes from
   `switchOpenConnectionFormat` (default `SWITCH_OPEN_CONNECTION_FORMAT`).
@@ -581,10 +595,10 @@ import { tallyComposite } from '@sld-kit/core';
 const t = tallyComposite(composite, {
   category: (pos) => getElementData<{ status?: string }>(pos)?.status ?? 'existing'
 });
-t.total;               // every counted position
-t.byType.renewable;    // per type (t.types lists them in display order)
-t.cells.line?.future;  // the cross-tab
-t.unresolved;          // children left out (missing/corrupt → placeholder)
+t.total; // every counted position
+t.byType.renewable; // per type (t.types lists them in display order)
+t.cells.line?.future; // the cross-tab
+t.unresolved; // children left out (missing/corrupt → placeholder)
 ```
 
 - Every placed instance counts, so a library diagram placed twice is counted twice.
@@ -611,7 +625,7 @@ imported at once. Full rules in
   movable frame ends up overlapping a fixed one. `findOverlaps(rects, { gap })`
   only reports the pairs that overlap (e.g. to warn about two locked children
   that can't both keep their spot). `resolveDrop(rects, movedIds, { gap,
-  strategy })` says where a drop may land: the moved frames go as one rigid
+strategy })` says where a drop may land: the moved frames go as one rigid
   block, the rest hold still, and it returns the smallest offset that clears
   them (`'nudge'`, default) or `null` when the drop overlaps (`'reject'`).
 - **Detail spread.** `new CompositeLayoutEngine(…, { detailSpread: {} })`: in
@@ -635,7 +649,7 @@ imported at once. Full rules in
   over the name, library id and instance id by default, or any texts
   `fields(child)` returns. Best first (exact, field start, word start,
   anywhere); each hit carries its `bounds` for a `flyTo`. `matchRange(text,
-  query)` gives the span to highlight.
+query)` gives the span to highlight.
 - **Layer filter.** Show only the children whose properties match. A facet
   `{ key, label, value(child) }` is one property (the accessor is yours, so it
   can read `meta.data`); `DEFAULT_COMPOSITE_FACETS` covers voltage and
@@ -668,7 +682,7 @@ imported at once. Full rules in
   drawings; pass them as `expanded` with `spreadExpanded: { within }` and the
   drawings push their neighbours apart (only children meeting `within` move).
 - **Decluttering.** `declutterTexts(childrenInView(layout, view), { lineTexts,
-  elementLabels })` says which ranks of text a view shows, from how crowded it
+elementLabels })` says which ranks of text a view shows, from how crowded it
   is: children's own names always; line ratings, names and hanging-tie labels
   up to 150 in view; labels inside drawings up to 30.
 
@@ -681,8 +695,18 @@ Measurements and the canvas side (culling, level of detail, panning) are in
 
 ## Serialization & compatibility
 
+The JSON format is defined by [`@sld-kit/schema`](../schema) (its types, its
+JSON Schema files, usable from any language, and its validation rules) and
+re-exported by core. `Serializer` (diagrams) and `CompositeSerializer`
+(composites) are the bridge between that JSON and core's live documents: they
+validate through the schema, then build an `SldDocument` / `CompositeDocument`,
+and write them back.
+
 `Serializer` validates and (if needed) migrates unknown input, throwing an
-English `SldParseError` with a user-presentable message on malformed data. The
+English `SldParseError` with a user-presentable message on malformed data. Each
+error also carries a stable `code` (e.g. `D090`, see schema's rule catalogue)
+and a JSON Pointer `path` to the offending value, so an app can localize the
+message or highlight the field. The
 current schema is **version 2**; v1 documents upgrade transparently on load. The
 `data` field and `meta.location` are additive and optional, so the schema stays
 at v2 and every existing document loads unchanged.
@@ -693,7 +717,7 @@ self-correcting generated JSON), use the non-throwing validators that return the
 
 ```ts
 const { ok, errors } = Serializer.check(untrustedJson); // errors: SldParseError[]
-const liveErrors = doc.validate();                      // same rules, in-memory doc
+const liveErrors = doc.validate(); // same rules, in-memory doc
 const composite = CompositeSerializer.check(untrustedComposite); // same shape, for composites
 ```
 
@@ -765,6 +789,23 @@ and stored otherwise; names are UTF-8 and checksums are verified on read.
 Auto-routed bends are recomputed on reopen. Details in
 [`docs/composite.md`](../../docs/composite.md#a-composite-with-its-diagrams-zip).
 
+## The JSON format (`@sld-kit/schema`)
+
+Since 0.25.0 the file format is defined in its own zero-dependency package,
+[`@sld-kit/schema`](../schema), so tools in any language can share it: JSON
+Schema files, a rule catalogue with stable error codes, and a conformance suite.
+Core depends on it and **re-exports all of it**, so nothing changes for app
+code: `SldDocumentJson`, `SldParseError`, `DEFAULT_POSITION_TYPES` and every
+other format name still import from `@sld-kit/core`, along with the new ones
+(`checkDiagram`, `DIAGRAM_RULES`, …).
+
+```ts
+import { Serializer, SldParseError, type SldDocumentJson } from '@sld-kit/core'; // app code
+import { checkDiagram } from '@sld-kit/schema'; // a tool that needs only the format
+```
+
+Files are unchanged: every v1/v2 document loads and saves exactly as before.
+
 ## API surface
 
 Everything is exported from the package root: document + elements
@@ -772,7 +813,8 @@ Everything is exported from the package root: document + elements
 options factory — and the `element` / `external` endpoint helpers), `Grid`,
 `LayoutEngine`,
 the `CommandStack` and command classes (plus `BatchCommand`, which groups several into one undo step), the batch-authoring helpers `autoWire`
-and `buildDocument`, `Serializer` / `SldParseError`,
+and `buildDocument`, `Serializer` / `SldParseError` (and the rest of the JSON
+format, re-exported from `@sld-kit/schema`),
 `SvgExporter` / `SvgBuilder`, the `SymbolRegistry` and default symbols, the
 theme (`SldTheme`, `DEFAULT_THEME`, `resolveTheme`, `positionColors`, and the
 generic formatting seam `ElementFormat` / `elementFormat` / `firstFormat`),

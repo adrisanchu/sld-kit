@@ -1,4 +1,5 @@
-import type { Cell, ElementId } from './types';
+import type { ElementId } from '@sld-kit/schema';
+import type { Cell } from './types';
 import { SldDocument } from './SldDocument';
 import { Position } from './elements/Position';
 

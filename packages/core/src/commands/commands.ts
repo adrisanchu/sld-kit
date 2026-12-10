@@ -1,5 +1,5 @@
+import type { ConnectionJson, ElementId, ElementJson, SldDocumentJson } from '@sld-kit/schema';
 import type { Command } from './Command';
-import type { ElementId, ElementJson, ConnectionJson, SldDocumentJson } from '../types';
 import { Grid, type MovePlan } from '../Grid';
 import { SldDocument } from '../SldDocument';
 import { SldElement } from '../elements/Element';

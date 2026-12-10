@@ -1,42 +1,21 @@
+import {
+  DuplicateIdError,
+  normalizeQuarterTurn,
+  type CompositeLineKind,
+  type CompositeMeta,
+  type ExternalDirection,
+  type LabelAnchor,
+  type LineNamePlacement,
+  type LineRouting,
+  type LineVertexJson
+} from '@sld-kit/schema';
 import { newId } from '../ids';
-import type { ExternalDirection } from '../types';
-import { CompositeLine, type CompositeLineKind, type LineNamePlacement, type LineVertexJson } from './CompositeLine';
-import type { LineRouting } from './routing';
-import { DiagramInstance, normalizeQuarterTurn, type LabelAnchor } from './DiagramInstance';
+import { CompositeLine } from './CompositeLine';
+import { DiagramInstance } from './DiagramInstance';
 import type { DocumentResolver } from './DocumentResolver';
-import { DuplicateIdError } from '../serialization/validate';
-
-export interface CompositeMeta {
-  id: string;
-  name: string;
-  createdAt: string;
-  updatedAt: string;
-  /**
-   * Persisted default render mode. `true` draws every child as a simplified
-   * box (name + id, coloured by voltage) instead of its full internals — the
-   * grid-level "box" view. Absent/false renders the detailed diagrams.
-   */
-  boxMode?: boolean;
-  /**
-   * Default drawing style for lines (and auto-links) that don't set their own
-   * `routing`. Absent → `straight`. The box view sets this to `orthogonal`.
-   */
-  defaultRouting?: LineRouting;
-  /**
-   * Auto-facing policy. When `true`, a feeder with a peer derives its exit side
-   * from the live box positions (the side that faces the peer) — a presentation
-   * policy recomputed every layout, so it re-derives during a drag for free.
-   * Absent/`false` → strict: feeders keep their authored (physical) direction.
-   * A manual pin (`DiagramInstance.portDirections`) still overrides it.
-   */
-  autoFacing?: boolean;
-}
 
 export type CompositeChange =
-  | { type: 'children'; ids: string[] }
-  | { type: 'lines'; ids: string[] }
-  | { type: 'meta' }
-  | { type: 'replace' };
+  { type: 'children'; ids: string[] } | { type: 'lines'; ids: string[] } | { type: 'meta' } | { type: 'replace' };
 
 /**
  * Root aggregate of a composite ("diagram of diagrams"): meta + an ordered map
@@ -117,7 +96,9 @@ export class CompositeDocument {
 
   /** Add a child. Throws {@link DuplicateIdError} if its id is taken, leaving the composite unchanged. */
   addChild(inst: DiagramInstance): void {
-    if (this.children.has(inst.id)) throw new DuplicateIdError([inst.id], `Duplicate child id: ${inst.id}`);
+    if (this.children.has(inst.id)) {
+      throw new DuplicateIdError([inst.id], `Duplicate child id: ${inst.id}`, { code: 'C022' });
+    }
     this.children.set(inst.id, inst);
     this.emit({ type: 'children', ids: [inst.id] });
   }
@@ -184,7 +165,9 @@ export class CompositeDocument {
 
   /** Add a line. Throws {@link DuplicateIdError} if its id is taken, leaving the composite unchanged. */
   addLine(line: CompositeLine): void {
-    if (this.lines.has(line.id)) throw new DuplicateIdError([line.id], `Duplicate line id: ${line.id}`);
+    if (this.lines.has(line.id)) {
+      throw new DuplicateIdError([line.id], `Duplicate line id: ${line.id}`, { code: 'C042' });
+    }
     this.lines.set(line.id, line);
     this.emit({ type: 'lines', ids: [line.id] });
   }

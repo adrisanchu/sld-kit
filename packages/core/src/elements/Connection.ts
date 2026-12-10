@@ -1,6 +1,6 @@
+import type { ConnectionJson, ElementId, Endpoint } from '@sld-kit/schema';
 import { SldElement, cloneData } from './Element';
 import { newId } from '../ids';
-import type { ConnectionJson, ElementId, Endpoint } from '../types';
 
 function cloneEndpoint(e: Endpoint): Endpoint {
   return { ...e };

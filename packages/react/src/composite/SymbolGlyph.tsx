@@ -33,9 +33,7 @@ export function SymbolGlyph({ symbolKey, box, style = DEFAULT_VIEW_STYLE, backin
   const scale = Math.min(box.width / def.size[0], box.height / def.size[1]);
   return (
     <>
-      {backing && (
-        <rect x={box.x} y={box.y} width={box.width} height={box.height} className="fill-background" />
-      )}
+      {backing && <rect x={box.x} y={box.y} width={box.width} height={box.height} className="fill-background" />}
       <g transform={`translate(${box.x} ${box.y}) scale(${scale})`} stroke="currentColor" fill="none">
         {def.shapes.map((shape, i) =>
           shape.type === 'path' ? (

@@ -70,7 +70,14 @@ export function layoutSectionBoxes(
     if (!ba || !bb || ba === bb) continue;
     const [left, right] = ba.frame.x < bb.frame.x ? [ba, bb] : [bb, ba];
     const y = size.height / 2;
-    ties.push({ a, b, points: [{ x: left.frame.x + left.frame.width, y }, { x: right.frame.x, y }] });
+    ties.push({
+      a,
+      b,
+      points: [
+        { x: left.frame.x + left.frame.width, y },
+        { x: right.frame.x, y }
+      ]
+    });
   }
   const width = boxes.length * size.width + (boxes.length - 1) * BOX_SECTION_GAP;
   return { boxes, ties, frame: { x: 0, y: 0, width, height: size.height } };

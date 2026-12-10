@@ -22,11 +22,16 @@ does not extend the single-diagram path, so it carries zero risk to it.
   ```ts
   composite.addChild(
     DiagramInstance.of({
-      id: 'inst-a', libraryId: 'south-400', x: 0, y: 0, angleDeg: 90,
+      id: 'inst-a',
+      libraryId: 'south-400',
+      x: 0,
+      y: 0,
+      angleDeg: 90,
       label: { anchor: 'center-left', direction: 90 }
     })
   );
   ```
+
 - **`DocumentResolver`** — how a composite finds a child's JSON by `libraryId`.
   Your app implements it over its store; `MapResolver` is provided for tests and
   demos. A resolver that returns a `kind: 'composite'` document is treated as
@@ -63,7 +68,7 @@ that snap.
 Auto-routed lines (`orthogonal` and `curved`) keep out of every child box. If the
 router's L/Z would cut through a box, a minimal-bend orthogonal search
 (`composite/avoid.ts`) detours around all boxes, inflated by `OBSTACLE_CLEARANCE`.
-In detail view a line ends at an arrow tip *inside* its own diagram, so each end
+In detail view a line ends at an arrow tip _inside_ its own diagram, so each end
 first leaves that diagram with a straight **escape stem** (out to the frame edge plus
 the clearance, `Port.owner`). The diagram then stays an obstacle, so the route never
 cuts back through the drawings it connects. Only diagrams that overlap so much that
@@ -122,6 +127,7 @@ options:
 
 A box view can also open one substation **in place**:
 `engine.layout(doc, { expanded: [instanceId] })`.
+
 - The expanded child gets its full detail drawing, centred on where its box
   sits (`ChildLayout.expanded`), and its feeders attach at the drawing's tips.
 - Every other child stays a box.
@@ -196,7 +202,7 @@ auto-links_ as one `BatchCommand` for large imports.
 ## Line names
 
 A tie-line is an entity in its own right: the connection id two children share
-is the line's identity, and each child only labels *its* end with the far
+is the line's identity, and each child only labels _its_ end with the far
 substation ("WEST 1", "SOUTH 1"). To show the line's own name (e.g.
 `L-400 kV West-South 1`), set **`CompositeLine.name`**. The core layout places
 it (`CompositeLineLayout.nameLabel`: text, anchor point, `textAnchor`,
@@ -332,7 +338,7 @@ per character, erring wide), so the checks are conservative.
   name (`{ name?, placement? }` snapshots; an absent name clears it), undoable
   like `SetChildLabelCommand`.
 - **Naming an auto-link** materializes it: `CompositeLine.fromLink(link, { name,
-  namePlacement })` builds a straight line anchored at both shared feeders, with
+namePlacement })` builds a straight line anchored at both shared feeders, with
   id = the shared connection id. Adding it with `AddLineCommand` is one undo
   step. It suppresses and visually replaces the auto-link (the same chord), and
   deleting it brings the unnamed auto-link back. An editor falls back to a fresh
@@ -490,7 +496,7 @@ document, not a command, nothing to undo.
   filter. `isFilterActive` / `activeFilterCount` (e.g. for a badge).
 - **Options.** `facetOptions(children, facets, selection)` lists each facet's
   values in natural order (`"132 kV"` before `"400 kV"`, none last), each with
-  how many children it would show given the *other* facets' picks, and whether
+  how many children it would show given the _other_ facets' picks, and whether
   it's picked. A picked value stays listed even when nothing has it any more.
 - **Visibility.** `visibleChildIds(children, facets, selection)` is the set to
   show, or `null` when nothing filters. `facetsHiding(child, facets, selection)`
@@ -618,11 +624,11 @@ Which texts a view shows depends on how crowded it is, not on how big a text
 is on screen, so a small composite keeps every label at any zoom (core
 `declutterTexts(childrenInView(layout, view), thresholds)`):
 
-| Text | Shown while |
-| --- | --- |
-| A child's own name (box name and sub-label, drawing title) | always |
-| Line ratings and names, hanging-tie labels | at most `lineTexts` children in view (150) |
-| Labels inside drawings (positions, bars, feeders) | at most `elementLabels` in view (30) |
+| Text                                                       | Shown while                                |
+| ---------------------------------------------------------- | ------------------------------------------ |
+| A child's own name (box name and sub-label, drawing title) | always                                     |
+| Line ratings and names, hanging-tie labels                 | at most `lineTexts` children in view (150) |
+| Labels inside drawings (positions, bars, feeders)          | at most `elementLabels` in view (30)       |
 
 The canvases apply it (`declutter` prop) once the view settles; it never shows
 a text the label toggles turned off, and the SVG export draws every text.
@@ -632,14 +638,14 @@ a text the label toggles turned off, and the SVG export draws every text.
 Measured on the fictional sample grown ×11 (949 substations, 1,189 lines;
 `pnpm --filter @sld-kit-examples/react-box bench`, Node, react-box's engine):
 
-| | Before | Now |
-| --- | --- | --- |
-| First layout, box | 1.5 s | 0.58 s |
-| Drag frame, box | 48 ms | 25 ms |
-| Tidy | 1.5 s | 0.57 s |
-| Detail view | 5.8 s (all 949) | 18 ms (≤ 100 shown) |
-| Drag frame, detail | 4.8 s | 4 ms |
-| Open the substations in view | — | 78 ms (11 opened) |
+|                              | Before          | Now                 |
+| ---------------------------- | --------------- | ------------------- |
+| First layout, box            | 1.5 s           | 0.58 s              |
+| Drag frame, box              | 48 ms           | 25 ms               |
+| Tidy                         | 1.5 s           | 0.57 s              |
+| Detail view                  | 5.8 s (all 949) | 18 ms (≤ 100 shown) |
+| Drag frame, detail           | 4.8 s           | 4 ms                |
+| Open the substations in view | —               | 78 ms (11 opened)   |
 
 The core changes keep every layout identical (a fingerprint of every child,
 route and label checked at three sizes): a spatial index and a lazy nearest-spot
@@ -699,7 +705,7 @@ so it rides every move and rotation:
   `{vertical}-{horizontal}` (`top-left`, `top-center`, `top-right`,
   `center-left`, `center-right`, `bottom-left`, `bottom-center`,
   `bottom-right` — `center-center` is omitted). Slots are semantic to the
-  child's *own* frame, so "top-left" stays the diagram's own top-left corner
+  child's _own_ frame, so "top-left" stays the diagram's own top-left corner
   whatever its `angleDeg`. Default `top-left`.
 - **`DiagramInstance.labelDirection`** — an extra quarter-turn rotation
   (0/90/180/270) of the label relative to the child, so the name can read along
@@ -713,7 +719,7 @@ child's transform group and additionally rotated by `rotation` about its anchor.
 
 Because the frame and label rotate together, keeping the label **inside** the
 frame is a purely local problem: the anchor is pinned to the slot's edge and the
-`text-anchor` is chosen so the text grows *into* the frame rather than out of the
+`text-anchor` is chosen so the text grows _into_ the frame rather than out of the
 corner — at any `rotation`, including when the readability flip would otherwise
 sweep it out. (A very long name may still overflow the far edge, exactly as a
 horizontal element label does.)

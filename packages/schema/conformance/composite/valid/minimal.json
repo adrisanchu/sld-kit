@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "kind": "composite",
+  "meta": {
+    "id": "minimal-composite",
+    "name": "Minimal"
+  },
+  "children": []
+}

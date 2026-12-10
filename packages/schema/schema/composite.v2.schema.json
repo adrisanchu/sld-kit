@@ -1,0 +1,218 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://adrisanchu.github.io/sld-kit/schema/composite/v2.json",
+  "title": "SLD composite (format v2)",
+  "description": "A composite (\"diagram of diagrams\"): several SLD diagrams placed on one canvas by reference (`libraryId`), plus manual lines between them. This schema checks structure; rules that need the whole document (unique ids) are listed at https://adrisanchu.github.io/sld-kit/docs/schema/rules/",
+  "type": "object",
+  "properties": {
+    "version": { "type": "integer", "description": "Format version (currently 2).", "const": 2 },
+    "kind": { "type": "string", "const": "composite" },
+    "meta": { "$ref": "#/definitions/CompositeMeta" },
+    "children": { "type": "array", "items": { "$ref": "#/definitions/DiagramInstanceJson" } },
+    "lines": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/CompositeLineJson" },
+      "description": "Manual lines. Optional on read (default `[]`); writers emit it."
+    }
+  },
+  "required": ["version", "kind", "meta", "children"],
+  "definitions": {
+    "CompositeLineJson": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Line id — unique within the composite (namespaced separately from children).",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/definitions/CompositeLineKind",
+          "description": "Functional type; drives stroke style + glyph. Default `line`."
+        },
+        "routing": {
+          "$ref": "#/definitions/LineRouting",
+          "description": "Drawing style for the stored vertices. Absent → the composite's `meta.defaultRouting` (itself defaulting to `straight`). See  `LineRouting` ."
+        },
+        "vertices": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/LineVertexJson" },
+          "description": "Ordered vertices of the polyline; at least two.",
+          "minItems": 2
+        },
+        "data": {
+          "description": "Opaque consumer-owned metadata (e.g. ratings from an electrical model), mirroring an element's `data`: roundtripped (deep-copied) but never read by the library. Must be structured-cloneable."
+        },
+        "name": {
+          "type": "string",
+          "description": "The line's own name (e.g. `L-400 kV West-South 1`), drawn along the line by the layout. Absent → no name label. Never empty."
+        },
+        "namePlacement": {
+          "$ref": "#/definitions/LineNamePlacement",
+          "description": "Where the name sits; absent →  `DEFAULT_LINE_NAME_PLACEMENT` . Ignored without `name`."
+        }
+      },
+      "required": ["id", "vertices"],
+      "description": "A manually drawn line between diagrams (an auto-link needs no line: shared connection ids link by themselves)."
+    },
+    "CompositeLineKind": {
+      "type": "string",
+      "description": "The functional type of a composite line — drives its stroke style and any structural glyph the layout places on it. Open string, mirroring `PositionType`: the five defaults seed autocompletion, but any non-empty string is accepted and renders as a plain solid line.\n\n - `line` — overhead line: a plain solid stroke (the default).  - `cable` — underground cable: a dashed stroke.  - `transformer` — a solid stroke with the two-circle transformer glyph at    its midpoint.  - `transformer3w` — the same, with the three-circle three-winding    transformer glyph.  - `demand` — a solid stroke ending in a filled triangle (a simplified    distribution demand) at its free (non-anchored) end.",
+      "minLength": 1,
+      "examples": ["line", "cable", "transformer", "transformer3w", "demand"]
+    },
+    "CompositeMeta": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "description": "Display name; may be empty." },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it."
+        },
+        "boxMode": {
+          "type": "boolean",
+          "description": "Persisted default render mode. `true` draws every child as a simplified box (name + id, coloured by voltage) instead of its full internals — the grid-level \"box\" view. Absent/false renders the detailed diagrams."
+        },
+        "defaultRouting": {
+          "$ref": "#/definitions/LineRouting",
+          "description": "Default drawing style for lines (and auto-links) that don't set their own `routing`. Absent → `straight`. The box view sets this to `orthogonal`."
+        },
+        "autoFacing": {
+          "type": "boolean",
+          "description": "Auto-facing policy. When `true`, a feeder with a peer derives its exit side from the live box positions (the side that faces the peer) — a presentation policy recomputed every layout, so it re-derives during a drag for free. Absent/`false` → strict: feeders keep their authored (physical) direction. A manual pin (`DiagramInstanceJson.portDirections`) still overrides it."
+        }
+      },
+      "required": ["id", "name"]
+    },
+    "DiagramInstanceJson": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Instance id — unique within the composite (distinct from `libraryId`).",
+          "minLength": 1
+        },
+        "libraryId": {
+          "type": "string",
+          "description": "The placed diagram's `meta.id`. May name a missing diagram (drawn as a placeholder).",
+          "minLength": 1
+        },
+        "x": {
+          "type": "number",
+          "description": "Placement in composite world units (pixels at the default layout config)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Placement in composite world units (pixels at the default layout config)."
+        },
+        "angleDeg": { "type": "number", "description": "Rotation about the child's center, normalized to [0, 360)." },
+        "labelAnchor": {
+          "$ref": "#/definitions/LabelAnchor",
+          "description": "Slot the name label snaps to on the child's frame (default `top-left`)."
+        },
+        "labelDirection": {
+          "type": "number",
+          "description": "Extra rotation of the name label relative to the child, in quarter turns (0 | 90 | 180 | 270). Lets the name read along a different axis than the diagram (e.g. vertical). Default 0."
+        },
+        "portDirections": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/ExternalDirection" },
+          "description": "Per-feeder exit-direction overrides the *composition* owns, keyed by the child's connection id. A manual \"pin\" that shadows the feeder's authored (physical) direction — the highest-precedence input when resolving which way a feeder leaves. Omitted when empty."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "The placement is locked: its stored position is exact in every view and no layout algorithm moves it. Omitted when unlocked, the default."
+        }
+      },
+      "required": ["id", "libraryId", "x", "y", "angleDeg"],
+      "description": "One placed diagram: a reference to a library diagram plus a rigid transform."
+    },
+    "ExternalDirection": {
+      "type": "string",
+      "enum": ["up", "down", "left", "right"],
+      "description": "Which direction an external arrow leaves the diagram."
+    },
+    "LabelAnchor": {
+      "type": "string",
+      "enum": [
+        "top-left",
+        "top-center",
+        "top-right",
+        "center-left",
+        "center-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right"
+      ],
+      "description": "One of eight discrete label slots, named `{vertical}-{horizontal}` relative to the labelled element's *own* frame (top = its top edge). Shared label vocabulary across the library: a composite child's name label snaps to any of them (so it rides with the child's rotation — \"top-left\" stays the diagram's own top-left corner whatever its `angleDeg`), and a bus bar's label uses a subset (see `BusBarLabelAnchor`). (`center-center` is intentionally omitted — a label over the element's body.)"
+    },
+    "LineNameAlong": {
+      "type": "string",
+      "enum": ["start", "middle", "end"],
+      "description": "Where along the line its name sits, in reading order (left→right, bottom→top)."
+    },
+    "LineNameOrientation": {
+      "type": "string",
+      "enum": ["parallel", "perpendicular", "horizontal"],
+      "description": "How a line's name reads relative to the line it labels:  - `parallel` — along the segment it sits on, a small gap off the stroke;  - `perpendicular` — across the segment, growing away from the line;  - `horizontal` — never rotated, placed beside the line. Rotated text is always flipped to read left→right (bottom→top when vertical)."
+    },
+    "LineNamePlacement": {
+      "type": "object",
+      "properties": {
+        "along": { "$ref": "#/definitions/LineNameAlong" },
+        "side": { "$ref": "#/definitions/LineNameSide" },
+        "orientation": { "$ref": "#/definitions/LineNameOrientation" }
+      },
+      "required": ["along", "side", "orientation"],
+      "description": "Slot + orientation of a line's name label — the line analogue of a child's label placement. Measured in the line's *reading* frame, never in vertex order, so swapping the two diagrams it joins keeps the label where it was visually and still readable."
+    },
+    "LineNameSide": {
+      "type": "string",
+      "enum": ["above", "below"],
+      "description": "Which side of the line its name sits on, relative to the reading direction."
+    },
+    "LineRouting": {
+      "type": "string",
+      "description": "How a composite line's stored vertices are drawn between its endpoints. A presentation choice layered over the logical path (the vertices are unchanged):\n\n - `straight` — segments drawn as-is (the default; free-form polyline).  - `orthogonal` — every segment rewritten to axis-aligned runs with an elbow    (the box-diagram rule).  - `curved` — routed exactly like `orthogonal`, then drawn with rounded    (circular-arc) corners.\n\nOpen string like the other axes, but these three seed the model.",
+      "minLength": 1,
+      "examples": ["straight", "orthogonal", "curved"]
+    },
+    "LineVertexJson": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "point" },
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "required": ["kind", "x", "y"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "rel" },
+            "t": { "type": "number" },
+            "ox": { "type": "number" },
+            "oy": { "type": "number" }
+          },
+          "required": ["kind", "t", "ox", "oy"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "anchor" },
+            "instanceId": { "type": "string", "minLength": 1 },
+            "connectionId": { "type": "string", "minLength": 1 }
+          },
+          "required": ["kind", "instanceId", "connectionId"]
+        }
+      ],
+      "description": "One vertex of a manual composite line.\n\n- `anchor` references a child's external connection dot by   `(instanceId, connectionId)` and resolves to a world point at layout time,   so it follows the child when it moves or rotates — the \"reference by id,   never by geometry\" invariant the single-diagram model uses.\n- `rel` is a free bend stored **relative to the line's anchored endpoints**:   `t` is a fraction along the chord spanned by the line's first and last   resolvable anchor tips and `(ox, oy)` is a frozen world-space offset from   that chord point. Because the chord is rebuilt every layout, a `rel` bend   translates with its endpoints — it never desyncs when a child moves or the   layout config changes, and the world-space offset means it never rotates   as the chord tilts.\n- `point` is a free bend fixed in absolute composite coordinates. It's the   fallback for lines that lack two anchored ends (no chord to be relative to),   and the legacy shape for documents authored before `rel` existed."
+    }
+  }
+}

@@ -173,7 +173,7 @@
   let suppressNextClick = false;
 
   $: cs = style.composite;
-  $: selectedLine = selectedLineId ? layout.lines.find((l) => l.line.id === selectedLineId) ?? null : null;
+  $: selectedLine = selectedLineId ? (layout.lines.find((l) => l.line.id === selectedLineId) ?? null) : null;
 
   function nearestSnap(p: Point): ExternalConnectionTip | null {
     let best: ExternalConnectionTip | null = null;
@@ -259,7 +259,8 @@
   // Zoom-aware texts (all kinds): growth caps once per layout, sizes per zoom.
   $: textMinPx = textScreenSize?.minPx ?? null;
   $: growth = textMinPx !== null ? textGrowthCaps(layout, textScreenSize?.maxSize) : null;
-  $: readable = growth && textMinPx !== null && pxPerUnit > 0 ? readableTexts(layout, growth, pxPerUnit, textMinPx) : null;
+  $: readable =
+    growth && textMinPx !== null && pxPerUnit > 0 ? readableTexts(layout, growth, pxPerUnit, textMinPx) : null;
   $: lineNames =
     readable?.lineNames ??
     layout.lines.map((ln) => {
@@ -293,11 +294,11 @@
     if (!child) return [];
     // A hovered section of a split box gets its own frame; the selection always
     // frames the whole child.
-    const corners = f.state === 'hover' && f.section ? sectionWorldCorners(child, f.section) ?? undefined : undefined;
+    const corners = f.state === 'hover' && f.section ? (sectionWorldCorners(child, f.section) ?? undefined) : undefined;
     return [{ ...f, child, corners }];
   });
 
-  $: selectedChild = selectedId ? layout.children.find((c) => c.instance.id === selectedId) ?? null : null;
+  $: selectedChild = selectedId ? (layout.children.find((c) => c.instance.id === selectedId) ?? null) : null;
 
   export function clientToSvg(clientX: number, clientY: number): Point {
     return pz.clientToSvg(clientX, clientY);
@@ -470,9 +471,7 @@
       class={cls ?? 'stroke-primary'}
       style={cls ? 'color: hsl(var(--sld-pos))' : ''}
       style:stroke={ln.line.id !== shownLineId ? lf?.stroke : undefined}
-      stroke-width={ln.line.id === shownLineId
-        ? cs.lineSelectedStrokeWidth
-        : (lf?.strokeWidth ?? cs.lineStrokeWidth)}
+      stroke-width={ln.line.id === shownLineId ? cs.lineSelectedStrokeWidth : (lf?.strokeWidth ?? cs.lineStrokeWidth)}
       stroke-dasharray={lf?.dashArray ?? undefined}
     />
   {/each}
@@ -509,7 +508,10 @@
     {@const leaders = leadersOf(lineLabels[i], lineNames[i])}
     {#if leaders.length}
       {@const cls = lineColorClass(ln)}
-      <g class="sld-line-leader pointer-events-none {cls ?? 'text-primary'}" style={cls ? 'color: hsl(var(--sld-pos))' : ''}>
+      <g
+        class="sld-line-leader pointer-events-none {cls ?? 'text-primary'}"
+        style={cls ? 'color: hsl(var(--sld-pos))' : ''}
+      >
         {#each leaders as l}
           <polyline
             points={l.points.map((p) => `${p.x},${p.y}`).join(' ')}
@@ -610,76 +612,76 @@
        the mapping breaks and we hide the handles rather than misplace them. -->
   {#if selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length}
     <g data-sld-chrome>
-    <!-- Hollow "add" handles at each segment midpoint: click-drag to insert a
+      <!-- Hollow "add" handles at each segment midpoint: click-drag to insert a
          new bend; the segment index maps straight to a vertex insert position. -->
-    {#each selectedLine.points.slice(0, -1) as p, i}
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <circle
-        cx={(p.x + selectedLine.points[i + 1].x) / 2}
-        cy={(p.y + selectedLine.points[i + 1].y) / 2}
-        r={cs.addHandleRadius}
-        class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-        stroke-width={cs.handleStrokeWidth}
-        stroke-dasharray={cs.addHandleDashArray}
-        on:pointerdown={(e) =>
-          handleSegmentDown(
-            selectedLine.line.id,
-            i,
-            { x: (p.x + selectedLine.points[i + 1].x) / 2, y: (p.y + selectedLine.points[i + 1].y) / 2 },
-            e
-          )}
-      >
-        <title>Click to add a bend</title>
-      </circle>
-    {/each}
-
-    <!-- Only free bend vertices are draggable; anchored ends follow their child.
-         Drawn at the resolved point, not the vertex's own coords. Double-click removes. -->
-    {#each selectedLine.line.vertices as v, i}
-      {#if v.kind === 'point' || v.kind === 'rel'}
+      {#each selectedLine.points.slice(0, -1) as p, i}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <circle
-          cx={selectedLine.points[i].x}
-          cy={selectedLine.points[i].y}
-          r={cs.vertexHandleRadius}
-          class="fill-background stroke-primary pointer-events-auto cursor-grab"
+          cx={(p.x + selectedLine.points[i + 1].x) / 2}
+          cy={(p.y + selectedLine.points[i + 1].y) / 2}
+          r={cs.addHandleRadius}
+          class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
           stroke-width={cs.handleStrokeWidth}
-          on:pointerdown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
-          on:dblclick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
+          stroke-dasharray={cs.addHandleDashArray}
+          on:pointerdown={(e) =>
+            handleSegmentDown(
+              selectedLine.line.id,
+              i,
+              { x: (p.x + selectedLine.points[i + 1].x) / 2, y: (p.y + selectedLine.points[i + 1].y) / 2 },
+              e
+            )}
         >
-          <title>Drag to move · double-click to delete</title>
+          <title>Click to add a bend</title>
         </circle>
-      {/if}
-    {/each}
+      {/each}
+
+      <!-- Only free bend vertices are draggable; anchored ends follow their child.
+         Drawn at the resolved point, not the vertex's own coords. Double-click removes. -->
+      {#each selectedLine.line.vertices as v, i}
+        {#if v.kind === 'point' || v.kind === 'rel'}
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <circle
+            cx={selectedLine.points[i].x}
+            cy={selectedLine.points[i].y}
+            r={cs.vertexHandleRadius}
+            class="fill-background stroke-primary pointer-events-auto cursor-grab"
+            stroke-width={cs.handleStrokeWidth}
+            on:pointerdown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
+            on:dblclick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
+          >
+            <title>Drag to move · double-click to delete</title>
+          </circle>
+        {/if}
+      {/each}
     </g>
   {/if}
 
   <!-- Draw-mode overlay: snap targets + in-progress polyline. -->
   {#if drawMode && interactive}
     <g data-sld-chrome>
-    {#each snapTargets as t}
-      <circle
-        cx={t.point.x}
-        cy={t.point.y}
-        r={cs.snapHandleRadius}
-        class="fill-background stroke-primary/60"
-        stroke-width={cs.handleStrokeWidth}
-      />
-    {/each}
-    {#if draftPoints.length > 0}
-      {#if draftPoints.length > 1}
-        <polyline
-          points={draftPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-          fill="none"
-          class="stroke-primary"
-          stroke-width={cs.draftStrokeWidth}
-          stroke-dasharray={cs.draftDashArray}
+      {#each snapTargets as t}
+        <circle
+          cx={t.point.x}
+          cy={t.point.y}
+          r={cs.snapHandleRadius}
+          class="fill-background stroke-primary/60"
+          stroke-width={cs.handleStrokeWidth}
         />
-      {/if}
-      {#each draftPoints as p}
-        <circle cx={p.x} cy={p.y} r={cs.draftPointRadius} class="fill-primary" />
       {/each}
-    {/if}
+      {#if draftPoints.length > 0}
+        {#if draftPoints.length > 1}
+          <polyline
+            points={draftPoints.map((p) => `${p.x},${p.y}`).join(' ')}
+            fill="none"
+            class="stroke-primary"
+            stroke-width={cs.draftStrokeWidth}
+            stroke-dasharray={cs.draftDashArray}
+          />
+        {/if}
+        {#each draftPoints as p}
+          <circle cx={p.x} cy={p.y} r={cs.draftPointRadius} class="fill-primary" />
+        {/each}
+      {/if}
     </g>
   {/if}
 

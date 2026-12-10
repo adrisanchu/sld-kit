@@ -1,4 +1,5 @@
-import type { Cell, ElementId, Endpoint, ExternalDirection } from '../types';
+import type { ElementId, Endpoint, ExternalDirection } from '@sld-kit/schema';
+import type { Cell } from '../types';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
 import type { Point, Rect } from './geometry';
 import { SldDocument } from '../SldDocument';
@@ -89,7 +90,11 @@ export interface ConnectionGeometry {
    * own arrowhead and label (the endpoint's `branch`). Perpendicular to the
    * feeder: rightward for up/down feeders, downward for left/right ones.
    */
-  branch?: { points: Point[]; arrow: { at: Point; angle: number }; labelAt: { at: Point; anchor: 'start' | 'middle' | 'end' } };
+  branch?: {
+    points: Point[];
+    arrow: { at: Point; angle: number };
+    labelAt: { at: Point; anchor: 'start' | 'middle' | 'end' };
+  };
   /**
    * Crossing points on this connection's horizontal segments where a hop arc
    * should be drawn. Populated by `detectCrossings` after layout. Sorted by x.
@@ -175,8 +180,13 @@ export class LayoutEngine {
     const barLabels = new Map<ElementId, string>();
     for (const bar of doc.busBars()) barLabels.set(bar.id, this.options.busBarLabel?.(bar, doc) ?? bar.label);
     const labelLeft = cfg.busBarLabelAnchor === 'center-left';
-    const longestLabel = labelLeft ? Math.max(0, ...[...barLabels.values()].map((t) => barLabelWidth(t, cfg.busLabelFontSize))) : 0;
-    const labelShift = longestLabel > 0 ? Math.max(0, longestLabel + BAR_LABEL_GAP + cfg.busBarOverhang - cfg.margin + BAR_LABEL_GAP) : 0;
+    const longestLabel = labelLeft
+      ? Math.max(0, ...[...barLabels.values()].map((t) => barLabelWidth(t, cfg.busLabelFontSize)))
+      : 0;
+    const labelShift =
+      longestLabel > 0
+        ? Math.max(0, longestLabel + BAR_LABEL_GAP + cfg.busBarOverhang - cfg.margin + BAR_LABEL_GAP)
+        : 0;
     // Vertical feeder labels are centred on their lane (or the column centre),
     // so a long label on an outer column can run past the canvas edge. Widen
     // that side just enough to fit; diagrams whose labels already fit are unchanged.
@@ -236,7 +246,10 @@ export class LayoutEngine {
         rect,
         label,
         ...(labelLeft
-          ? { labelAt: { x: rect.x - BAR_LABEL_GAP, y: centerY + cfg.busLabelFontSize * 0.35 }, textAnchor: 'end' as const }
+          ? {
+              labelAt: { x: rect.x - BAR_LABEL_GAP, y: centerY + cfg.busLabelFontSize * 0.35 },
+              textAnchor: 'end' as const
+            }
           : { labelAt: { x: rect.x, y: rect.y - 8 }, textAnchor: 'start' as const })
       });
     }
@@ -581,7 +594,11 @@ export class LayoutEngine {
    */
   private laneStemReach(asset: string): number {
     const cfg = this.cfg;
-    return LANE_CLEARANCE_RATIO * cfg.barTapOffset + (asset !== 'line' ? cfg.symbolSize + LANE_SYMBOL_GAP : 0) + cfg.arrowSize;
+    return (
+      LANE_CLEARANCE_RATIO * cfg.barTapOffset +
+      (asset !== 'line' ? cfg.symbolSize + LANE_SYMBOL_GAP : 0) +
+      cfg.arrowSize
+    );
   }
 
   /**
@@ -589,7 +606,12 @@ export class LayoutEngine {
    * so stacked far-edge lanes, and the outer bays' straight stems carried past
    * them, stay on the canvas. 0 when that outer gap has no far-edge lanes.
    */
-  private outerLaneGrowth(doc: SldDocument, sortedBarRows: number[], exitRanks: GapExitRanks, edge: 'top' | 'bottom'): number {
+  private outerLaneGrowth(
+    doc: SldDocument,
+    sortedBarRows: number[],
+    exitRanks: GapExitRanks,
+    edge: 'top' | 'bottom'
+  ): number {
     const cfg = this.cfg;
     const rows = doc.grid.rows;
     const boundary = edge === 'top' ? 0 : rows;
@@ -657,7 +679,9 @@ export class LayoutEngine {
     };
     if (external.asset !== 'line') {
       const midY =
-        laneY !== null ? laneY + out * (LANE_CLEARANCE_RATIO * cfg.barTapOffset + cfg.symbolSize / 2) : (clearY + endY) / 2;
+        laneY !== null
+          ? laneY + out * (LANE_CLEARANCE_RATIO * cfg.barTapOffset + cfg.symbolSize / 2)
+          : (clearY + endY) / 2;
       geo.symbol = {
         key: `external:${external.asset}`,
         box: { x: cx - cfg.symbolSize / 2, y: midY - cfg.symbolSize / 2, width: cfg.symbolSize, height: cfg.symbolSize }
@@ -779,7 +803,12 @@ export class LayoutEngine {
     const labelY = runY + cfg.labelFontSize * 0.35;
 
     const edgeY = tap === 'above' ? posGeo.rect.y : posGeo.rect.y + posGeo.rect.height;
-    const start: Point[] = hasThrough ? [{ x: cx, y: runY }] : [{ x: cx, y: edgeY }, { x: cx, y: runY }];
+    const start: Point[] = hasThrough
+      ? [{ x: cx, y: runY }]
+      : [
+          { x: cx, y: edgeY },
+          { x: cx, y: runY }
+        ];
 
     const geo: ConnectionGeometry = {
       kind: 'connection',
@@ -866,7 +895,11 @@ export class LayoutEngine {
       if (!this.hasThroughConnection(doc, el, tap)) {
         // An outer bay's stem is carried past the far-edge lanes stacked in its outer gap.
         const laneY =
-          dir === 'up' && el.row === 0 ? outerLaneY.top : dir === 'down' && el.row === doc.grid.rows - 1 ? outerLaneY.bottom : null;
+          dir === 'up' && el.row === 0
+            ? outerLaneY.top
+            : dir === 'down' && el.row === doc.grid.rows - 1
+              ? outerLaneY.bottom
+              : null;
         return this.withBranch(
           this.straightExternalGeometry(posGeo, dir, external, topBarY, bottomBarY, laneY),
           dir,

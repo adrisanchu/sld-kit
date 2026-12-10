@@ -450,7 +450,8 @@ function straightenOnce(p: Point[], obstacles: Rect[], minJog: number): Point[] 
   // The connector keeps its direction; it may collapse to nothing, except a
   // stub off a fixed end, which must still leave its port outward.
   const sameDir = (from: number, before: number, after: number, fixed: boolean) =>
-    (!fixed && Math.abs(after - from) < EPS) || (Math.abs(after - from) >= EPS && Math.sign(after - from) === Math.sign(before - from));
+    (!fixed && Math.abs(after - from) < EPS) ||
+    (Math.abs(after - from) >= EPS && Math.sign(after - from) === Math.sign(before - from));
 
   for (let k = 1; k + 2 < n; k++) {
     const [a, b, c, d] = [p[k - 1], p[k], p[k + 1], p[k + 2]];

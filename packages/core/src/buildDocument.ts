@@ -1,4 +1,13 @@
-import type { DocumentMeta, ElementId, ExternalAssetKind, ExternalDirection, PositionType, SwitchState } from './types';
+import {
+  DuplicateIdError,
+  SldParseError,
+  type DocumentMeta,
+  type ElementId,
+  type ExternalAssetKind,
+  type ExternalDirection,
+  type PositionType,
+  type SwitchState
+} from '@sld-kit/schema';
 import { SldDocument } from './SldDocument';
 import { BusBar } from './elements/BusBar';
 import { Position } from './elements/Position';
@@ -6,7 +15,6 @@ import { Connection } from './elements/Connection';
 import { element, external } from './elements/endpoints';
 import { nextPositionLabel, POSITION_LABEL_PREFIX } from './naming';
 import { autoWire } from './wiring';
-import { DuplicateIdError, SldParseError } from './serialization/validate';
 import { cloneData } from './elements/Element';
 import { newId } from './ids';
 

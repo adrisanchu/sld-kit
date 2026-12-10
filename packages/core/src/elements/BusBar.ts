@@ -1,6 +1,6 @@
+import type { BusBarJson, ElementId } from '@sld-kit/schema';
 import { SldElement, cloneData } from './Element';
 import { newId } from '../ids';
-import type { BusBarJson, ElementId } from '../types';
 
 /** Options for {@link BusBar.of} — the readable, id-optional way to author a bus bar. */
 export interface BusBarOptions {

@@ -35,7 +35,8 @@ export function simplify(points: Point[]): Point[] {
 export function arcMidpoint(points: Point[]): { at: Point; angleDeg: number } | null {
   if (points.length < 2) return null;
   let total = 0;
-  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  for (let i = 1; i < points.length; i++)
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
   let target = total / 2;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];

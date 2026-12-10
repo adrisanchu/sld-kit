@@ -1,22 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import {
+  DEFAULT_POSITION_TYPES,
+  EXTERNAL_ASSET_KINDS,
+  EXTERNAL_POSITION_TYPES,
+  type ConnectionJson,
+  type Endpoint,
+  type ExternalEndpoint,
+  type SldDocumentJson
+} from '@sld-kit/schema';
+import {
   AddPositionCommand,
   BusBar,
   CommandStack,
-  DEFAULT_POSITION_TYPES,
   DEFAULT_THEME,
-  EXTERNAL_ASSET_KINDS,
-  EXTERNAL_POSITION_TYPES,
   Position,
   Serializer,
   SldDocument,
   buildDocument,
   nextPositionLabel,
-  updateExternal,
-  type ConnectionJson,
-  type Endpoint,
-  type ExternalEndpoint,
-  type SldDocumentJson
+  updateExternal
 } from '../src';
 
 /** A one-bay document whose feeder is a three-winding transformer (the #79 repro). */
@@ -158,6 +160,11 @@ describe('coupler position type', () => {
     new CommandStack().execute(new AddPositionCommand(new Position('c', 'C', 'coupler', 1, 1)), doc);
     const conns = doc.connectionsOf('c');
     expect(conns.some((c) => c.from.kind === 'external' || c.to.kind === 'external')).toBe(false);
-    expect(conns.flatMap((c) => c.elementIds()).filter((id) => id !== 'c').sort()).toEqual(['bb-1', 'bb-2']);
+    expect(
+      conns
+        .flatMap((c) => c.elementIds())
+        .filter((id) => id !== 'c')
+        .sort()
+    ).toEqual(['bb-1', 'bb-2']);
   });
 });

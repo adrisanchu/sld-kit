@@ -43,12 +43,15 @@
   // A new run starts from the full list.
   $: if (running) filter = 'all';
   // Changing the filter starts paging over.
-  $: filter, (limit = PAGE);
+  $: (filter, (limit = PAGE));
 
-  $: counts = results.reduce<Record<Filter, number>>(
-    (acc, r) => ({ ...acc, [r.status]: acc[r.status] + 1 }),
-    { all: results.length, imported: 0, warning: 0, error: 0, skipped: 0 }
-  );
+  $: counts = results.reduce<Record<Filter, number>>((acc, r) => ({ ...acc, [r.status]: acc[r.status] + 1 }), {
+    all: results.length,
+    imported: 0,
+    warning: 0,
+    error: 0,
+    skipped: 0
+  });
   $: visible = filter === 'all' ? results : results.filter((r) => r.status === filter);
   $: percent = total > 0 ? Math.round((done / total) * 100) : 0;
 </script>

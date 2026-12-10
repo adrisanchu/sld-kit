@@ -1,10 +1,16 @@
 name: Release
 
-# Publishes @sld-kit/core, @sld-kit/svelte and @sld-kit/react to npm whenever
-# main is pushed with a version that is not yet on the registry. Bump the
-# package's package.json "version", commit, push main → that package is published.
-# Pushes that do not change a version are validated but publish nothing (each
-# publish step checks the registry first, so it is idempotent).
+# Publishes @sld-kit/schema, @sld-kit/core, @sld-kit/svelte and @sld-kit/react to
+# npm whenever main is pushed with a version that is not yet on the registry.
+# Bump the package's package.json "version", commit, push main → that package is
+# published. Pushes that do not change a version are validated but publish
+# nothing (each publish step checks the registry first, so it is idempotent).
+#
+# Order matters: schema → core → svelte/react, so each package's dependencies
+# are on the registry before it is. Every step uses `pnpm publish`, never
+# `npm publish`: only pnpm rewrites the `workspace:` ranges (core depends on
+# "@sld-kit/schema": "workspace:^") into real ones. `pnpm run check:packages`
+# enforces both before anything is published.
 
 on:
   push:
@@ -31,22 +37,44 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Build the whole workspace before validation (core → svelte, in
-      # dependency order). Both packages' dist/ are gitignored, and their
-      # types resolve from dist — @sld-kit/svelte resolves @sld-kit/core, and
-      # examples/svelte resolves @sld-kit/svelte — so typecheck needs both
-      # built beforehand. Mirrors ci.yml. The svelte package is rebuilt later,
-      # right before its own publish step.
+      # Build the whole workspace before validation (schema → core →
+      # svelte/react, in dependency order). Every package's dist/ is
+      # gitignored, and dependents resolve types from it — core resolves
+      # @sld-kit/schema, the adapters resolve @sld-kit/core, the examples
+      # resolve the adapters — so typecheck needs them built beforehand.
+      # Mirrors ci.yml. The svelte package is rebuilt later, right before its
+      # own publish step.
       - run: pnpm run build
 
       # Never publish a broken build.
       - run: pnpm run typecheck
       - run: pnpm run lint
+      - run: pnpm run format:check
       - run: pnpm run test
       # Build + publint + attw — guards the artifacts before publish.
       # No @sld-kit/svelte equivalent by design; see the note in ci.yml.
+      - run: pnpm --filter @sld-kit/schema run verify:pack
       - run: pnpm --filter @sld-kit/core run verify:pack
       - run: pnpm --filter @sld-kit/react run verify:pack
+      # Packs every package as `pnpm publish` would: no `workspace:` range may
+      # survive, internal ranges must include the local versions, and no step
+      # below may use `npm publish`.
+      - run: pnpm run check:packages
+
+      - name: Publish @sld-kit/schema if the version is new
+        working-directory: packages/schema
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "$NAME@$VERSION" version > /dev/null 2>&1; then
+            echo "$NAME@$VERSION is already published — nothing to do."
+          else
+            echo "Publishing $NAME@$VERSION…"
+            # provenance comes from publishConfig.provenance + id-token: write.
+            pnpm publish --access public --no-git-checks
+          fi
 
       - name: Publish @sld-kit/core if the version is new
         working-directory: packages/core
@@ -59,8 +87,10 @@ jobs:
             echo "$NAME@$VERSION is already published — nothing to do."
           else
             echo "Publishing $NAME@$VERSION…"
-            # provenance comes from publishConfig.provenance + id-token: write.
-            npm publish --access public
+            # pnpm publish (not npm) rewrites "@sld-kit/schema": "workspace:^"
+            # into a real range; provenance comes from publishConfig.provenance
+            # + id-token: write.
+            pnpm publish --access public --no-git-checks
           fi
 
       # Build the Svelte components (svelte-package → dist) before publishing.

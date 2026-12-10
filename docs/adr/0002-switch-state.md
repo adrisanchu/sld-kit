@@ -7,7 +7,7 @@
 ## Context
 
 `@sld-kit/core` models structure (`BusBar`, `Position`, `Connection`) and stays
-out of domain *policy*. Two examples nonetheless needed the same fact, "is this
+out of domain _policy_. Two examples nonetheless needed the same fact, "is this
 bay open?", and each stored it differently:
 
 - power-flow used `data.flow.state`
@@ -28,7 +28,7 @@ external callback.
 2. **One reader:** `effectiveState(pos)`. Callers never read `pos.state` directly.
 3. **A default look, overridable:** the theme's `switchOpenFormat` (faded and
    dashed) for the open bay, and `switchOpenConnectionFormat` (grey and dashed)
-   for every connection *directly* touching it (stems, feeder, and composite
+   for every connection _directly_ touching it (stems, feeder, and composite
    links or lines anchored to it). Deeper de-energisation stays with the
    consumer. `resolveFormat(el, resolver, { doc })` is the single rule shared
    by the exporters and both adapters (`linkFormat` / `lineFormat` for
@@ -40,13 +40,13 @@ external callback.
 
 ## Consequences
 
-- Examples share one convention; power-flow keeps only its flow *values*
+- Examples share one convention; power-flow keeps only its flow _values_
   (MW, rating, direction, operable) in `data.flow`.
 - Core can offer a generic connectivity helper later without a `conducts`
   callback.
 - **Sub-elements (future):** ADR 0001 maps breakers and disconnectors to
   `Position.subElements`. To avoid two sources of truth, a bay's state is
-  authored *either* on the Position (bays with no modelled devices) *or* on its
+  authored _either_ on the Position (bays with no modelled devices) _or_ on its
   devices (`subElements[].props.state`). `effectiveState` then derives the bay
   state: it conducts only if every series device is closed. Validation should
   warn when both are set.

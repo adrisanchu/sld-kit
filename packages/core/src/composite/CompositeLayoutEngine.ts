@@ -1,24 +1,27 @@
+import {
+  DEFAULT_LINE_NAME_PLACEMENT,
+  normalizeQuarterTurn,
+  type CompositeLineKind,
+  type ExternalDirection,
+  type LabelAnchor,
+  type LineNamePlacement,
+  type LineNameSide,
+  type LineRouting,
+  type LineVertexJson
+} from '@sld-kit/schema';
 import { Connection } from '../elements/Connection';
 import { connectionForExternalId, externalBranch } from '../elements/branch';
 import { SldDocument } from '../SldDocument';
 import { Serializer } from '../serialization/Serializer';
-import type { ExternalDirection } from '../types';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
 import { LayoutEngine, type DiagramLayout } from '../layout/LayoutEngine';
 import { Transform2D } from '../layout/Transform2D';
 import type { Point, Rect } from '../layout/geometry';
 import { CompositeDocument } from './CompositeDocument';
-import {
-  CompositeLine,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  type CompositeLineKind,
-  type LineNamePlacement,
-  type LineNameSide,
-  type LineVertexJson
-} from './CompositeLine';
-import { isOrthogonalRouting, routePolyline, type LineRouting } from './routing';
+import { CompositeLine } from './CompositeLine';
+import { isOrthogonalRouting, routePolyline } from './routing';
 import { chordFrame } from './lineFrame';
-import { DiagramInstance, normalizeQuarterTurn, type LabelAnchor } from './DiagramInstance';
+import { DiagramInstance } from './DiagramInstance';
 import { OrthogonalRouter } from './OrthogonalRouter';
 import { laneOffsets, sideKey, type BundleMember } from './bundles';
 import { PortResolver, feederKey } from './PortResolver';
@@ -48,7 +51,14 @@ import {
   TRANSFORMER_SYMBOL,
   TRANSFORMER3W_SYMBOL
 } from './layout-constants';
-import { arcMidpoint, pointAtFraction, readableAngle, roomyPointAtFraction, segmentAngleDeg, simplify } from './polyline';
+import {
+  arcMidpoint,
+  pointAtFraction,
+  readableAngle,
+  roomyPointAtFraction,
+  segmentAngleDeg,
+  simplify
+} from './polyline';
 import {
   growthCaps,
   resolveLabelCollisions,
@@ -60,7 +70,13 @@ import {
   type TextSlot
 } from './labelCollisions';
 import { resolveFormat, type ElementFormat, type ElementFormatResolver, type FormatContext } from '../theme';
-import { feederBoxCenter, layoutSectionBoxes, type BoxSectionsResolver, type SectionBox, type SectionTie } from './sections';
+import {
+  feederBoxCenter,
+  layoutSectionBoxes,
+  type BoxSectionsResolver,
+  type SectionBox,
+  type SectionTie
+} from './sections';
 import { removeOverlaps } from './arrange';
 
 /** Fixed frame for an unresolved child, so it stays selectable and movable. */
@@ -436,10 +452,17 @@ const linkRefs = (link: CompositeLink): Ref[] => [
 ];
 
 const lineRefs = (line: CompositeLine): Ref[] =>
-  line.vertices.flatMap((v) => (v.kind === 'anchor' ? [{ instanceId: v.instanceId, connectionId: v.connectionId }] : []));
+  line.vertices.flatMap((v) =>
+    v.kind === 'anchor' ? [{ instanceId: v.instanceId, connectionId: v.connectionId }] : []
+  );
 
 /** First format {@link resolveFormat} yields across the backing connections (each with its own document). */
-function firstResolved(refs: Ref[], children: ChildLayout[], resolve?: ElementFormatResolver | null, theme?: FormatContext['theme']) {
+function firstResolved(
+  refs: Ref[],
+  children: ChildLayout[],
+  resolve?: ElementFormatResolver | null,
+  theme?: FormatContext['theme']
+) {
   for (const { conn, doc } of connectionRefs(refs, children)) {
     const fmt = resolveFormat(conn, resolve, { doc, theme });
     if (fmt) return fmt;
@@ -469,7 +492,12 @@ export function hangerFormat(
   resolve?: ElementFormatResolver | null,
   theme?: FormatContext['theme']
 ): ElementFormat | undefined {
-  return firstResolved([{ instanceId: hanger.instanceId, connectionId: hanger.connectionId }], children, resolve, theme);
+  return firstResolved(
+    [{ instanceId: hanger.instanceId, connectionId: hanger.connectionId }],
+    children,
+    resolve,
+    theme
+  );
 }
 
 /**
@@ -780,7 +808,11 @@ export function placeLineName(
   const n = placement.side === 'above' ? above : { x: -above.x, y: -above.y };
 
   const rotation =
-    placement.orientation === 'horizontal' ? 0 : placement.orientation === 'perpendicular' ? readableAngle(segDeg + 90) : readableAngle(segDeg);
+    placement.orientation === 'horizontal'
+      ? 0
+      : placement.orientation === 'perpendicular'
+        ? readableAngle(segDeg + 90)
+        : readableAngle(segDeg);
   const r = rotation * toRad;
   const adv = { x: Math.cos(r), y: Math.sin(r) }; // text advance
   const up = { x: Math.sin(r), y: -Math.cos(r) }; // baseline → cap
@@ -858,7 +890,13 @@ export function lineLabelLayout(line: CompositeLineLayout, fontSize?: number): L
   if (!label) return null;
   const slot = line.labelSlot ?? DEFAULT_LABEL_SLOT;
   const clearance = line.glyph && slot.fraction === DEFAULT_LABEL_SLOT.fraction ? LINE_LABEL_GLYPH_CLEARANCE : 0;
-  return placeLineLabel(line.points, label.rows.map((r) => r.text), clearance, slot, fontSize ?? label.fontSize);
+  return placeLineLabel(
+    line.points,
+    label.rows.map((r) => r.text),
+    clearance,
+    slot,
+    fontSize ?? label.fontSize
+  );
 }
 
 /**
@@ -920,7 +958,12 @@ function hangingLabel(
 function hangingLabelBox(label: HangingTieLabel): Rect {
   const fs = label.fontSize ?? SLD_LAYOUT.labelFontSize;
   const width = label.text.length * fs * 0.62;
-  const left = label.textAnchor === 'start' ? label.at.x : label.textAnchor === 'end' ? label.at.x - width : label.at.x - width / 2;
+  const left =
+    label.textAnchor === 'start'
+      ? label.at.x
+      : label.textAnchor === 'end'
+        ? label.at.x - width
+        : label.at.x - width / 2;
   return { x: left, y: label.at.y - fs, width, height: fs * 1.25 };
 }
 
@@ -939,7 +982,12 @@ function textObstacleParts(lines: CompositeLineLayout[], links: CompositeLink[],
         const corners = child.transform.applyRect(box.frame);
         const xs = corners.map((c) => c.x);
         const ys = corners.map((c) => c.y);
-        childRects.push({ x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) });
+        childRects.push({
+          x: Math.min(...xs),
+          y: Math.min(...ys),
+          width: Math.max(...xs) - Math.min(...xs),
+          height: Math.max(...ys) - Math.min(...ys)
+        });
       }
     } else childRects.push(child.worldBounds);
   }
@@ -1065,7 +1113,12 @@ export interface ReadableTexts {
  * keeps them readable without letting them overlap. Unchanged texts are the
  * layout's own objects. Indexed like `layout.lines` / `layout.hangers`.
  */
-export function readableTexts(layout: CompositeLayout, caps: TextGrowthCaps, pxPerUnit: number, minPx: number): ReadableTexts {
+export function readableTexts(
+  layout: CompositeLayout,
+  caps: TextGrowthCaps,
+  pxPerUnit: number,
+  minPx: number
+): ReadableTexts {
   return {
     lineLabels: layout.lines.map((ln, i) => {
       const label = ln.label;
@@ -1115,8 +1168,15 @@ function hangerPatterns(n: number, vertical: boolean, widest: number): TextSlot[
     return patterns;
   }
   const zig = vertical ? 1 : Math.ceil((widest + HANGING_LABEL_GAP * 2) / HANGING_STAGGER_STEP);
-  patterns.push(all((i) => at(0.5, i % 2 ? zig : 0)), all((i) => at(0.5, i % 2 ? 0 : zig)));
-  if (vertical) patterns.push(all((i) => at(1, n - 1 - i)), all((i) => at(0, i)));
+  patterns.push(
+    all((i) => at(0.5, i % 2 ? zig : 0)),
+    all((i) => at(0.5, i % 2 ? 0 : zig))
+  );
+  if (vertical)
+    patterns.push(
+      all((i) => at(1, n - 1 - i)),
+      all((i) => at(0, i))
+    );
   return patterns;
 }
 
@@ -1438,7 +1498,12 @@ export class CompositeLayoutEngine {
           : {};
     let children = instances.map((instance) => {
       if (expanded.has(instance.id) && instance.resolved) {
-        return this.makeChildLayout(instance, this.drawingOf(this.childEngine, instance.resolved), false, placeOf(instance));
+        return this.makeChildLayout(
+          instance,
+          this.drawingOf(this.childEngine, instance.resolved),
+          false,
+          placeOf(instance)
+        );
       }
       const drawing = instance.resolved ? this.drawingOf(engine, instance.resolved) : null;
       return this.makeChildLayout(instance, drawing, boxMode, placeOf(instance));
@@ -1462,7 +1527,16 @@ export class CompositeLayoutEngine {
       // the rectangle and only re-picks the perimeter side, so it is untouched.
       if (!boxMode) children = this.applyEffectiveDirections(doc, children, engine, autoFacing, peerCenterOf, placeOf);
       // An expanded child is real detail geometry too: same arrow re-layout.
-      else if (expanded.size) children = this.applyEffectiveDirections(doc, children, this.childEngine, autoFacing, peerCenterOf, placeOf, expanded);
+      else if (expanded.size)
+        children = this.applyEffectiveDirections(
+          doc,
+          children,
+          this.childEngine,
+          autoFacing,
+          peerCenterOf,
+          placeOf,
+          expanded
+        );
       // Opened drawings make room around them (box view).
       if (boxMode && expanded.size && request.spreadExpanded) children = this.spreadOpened(children, request, placeOf);
       // Spread on the final frames (the arrow re-layout may have resized them).
@@ -1623,7 +1697,11 @@ export class CompositeLayoutEngine {
       .filter((c) => pinned.has(c.instance.id) || (!request.ignoreLocks && c.instance.locked) || !meets(c.worldBounds))
       .map((c) => c.instance.id);
     const items = children.map((c) => ({ id: c.instance.id, rect: c.worldBounds }));
-    const key = [gap, fixedIds.join(','), ...items.map(({ id, rect: r }) => `${id}:${r.x},${r.y},${r.width},${r.height}`)].join('|');
+    const key = [
+      gap,
+      fixedIds.join(','),
+      ...items.map(({ id, rect: r }) => `${id}:${r.x},${r.y},${r.width},${r.height}`)
+    ].join('|');
     let offsets = this.openedMemo?.key === key ? this.openedMemo.offsets : null;
     if (!offsets) {
       offsets = removeOverlaps(items, { gap, fixed: fixedIds, expand: false });
@@ -1633,7 +1711,10 @@ export class CompositeLayoutEngine {
     return children.map((child) => {
       const d = solved.get(child.instance.id);
       if (!d || (!d.x && !d.y)) return child;
-      return this.makeChildLayout(child.instance, child.layout, !child.expanded, { ...placeOf(child.instance), shift: d });
+      return this.makeChildLayout(child.instance, child.layout, !child.expanded, {
+        ...placeOf(child.instance),
+        shift: d
+      });
     });
   }
 
@@ -1675,7 +1756,8 @@ export class CompositeLayoutEngine {
         if (!(conn instanceof Connection)) continue;
         if (conn.from.kind !== 'external' && conn.to.kind !== 'external') continue;
         const peerCenter = peerCenterOf?.get(feederKey(instance.id, conn.id)) ?? null;
-        const facing = autoFacing && peerCenter ? rotateSide(facingSide(childCenter, peerCenter), -instance.angleDeg) : null;
+        const facing =
+          autoFacing && peerCenter ? rotateSide(facingSide(childCenter, peerCenter), -instance.angleDeg) : null;
         const effective = instance.effectiveDirection(conn.id, { facing });
         if (effective && effective !== instance.authoredDirection(conn.id)) overrides.set(conn.id, effective);
       }
@@ -1695,7 +1777,10 @@ export class CompositeLayoutEngine {
     engine: LayoutEngine,
     overrides: Map<string, ExternalDirection>
   ): DiagramLayout {
-    const signature = [...overrides.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, dir]) => `${id}=${dir}`).join(',');
+    const signature = [...overrides.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, dir]) => `${id}=${dir}`)
+      .join(',');
     let entry = this.detailLayoutCache.get(resolved);
     const changes = this.changesOf(resolved);
     if (!entry || entry.changes !== changes) {
@@ -1937,7 +2022,9 @@ export class CompositeLayoutEngine {
 
     // Explicit lines: the two ends the router joins are the first and last anchor.
     for (const line of this.linesOf(doc)) {
-      const anchors = line.vertices.filter((v): v is Extract<LineVertexJson, { kind: 'anchor' }> => v.kind === 'anchor');
+      const anchors = line.vertices.filter(
+        (v): v is Extract<LineVertexJson, { kind: 'anchor' }> => v.kind === 'anchor'
+      );
       if (anchors.length < 2) continue;
       const a = anchors[0];
       const b = anchors[anchors.length - 1];
@@ -2081,7 +2168,11 @@ export class CompositeLayoutEngine {
    * The auto-links to draw: each shared external id found on two children
    * (claimed ids excepted), with both floating ports resolved.
    */
-  private floatingLinkPairs(children: ChildLayout[], resolver: PortResolver, suppressed: Set<string>): FloatingLinkPair[] {
+  private floatingLinkPairs(
+    children: ChildLayout[],
+    resolver: PortResolver,
+    suppressed: Set<string>
+  ): FloatingLinkPair[] {
     const index = new Map<string, string[]>();
     for (const child of children) {
       const { layout, instance } = child;
@@ -2158,7 +2249,13 @@ export class CompositeLayoutEngine {
       const a = resolver.resolve(first.instanceId, first.connectionId);
       const b = resolver.resolve(last.instanceId, last.connectionId);
       if (!a || !b) continue;
-      members.push({ key: `line:${line.id}`, a, b, aEnd: sideKey(first.instanceId, a), bEnd: sideKey(last.instanceId, b) });
+      members.push({
+        key: `line:${line.id}`,
+        a,
+        b,
+        aEnd: sideKey(first.instanceId, a),
+        bEnd: sideKey(last.instanceId, b)
+      });
     }
     if (isOrthogonalRouting(routingDefault)) {
       for (const p of linkPairs) {
@@ -2173,7 +2270,6 @@ export class CompositeLayoutEngine {
     }
     return laneOffsets(members, (m, off) => this.router.preview(m.a, m.b, obstacles, off));
   }
-
 
   /**
    * World position of a child's external connection tip (the arrowhead `at`),
@@ -2401,14 +2497,27 @@ export class CompositeLayoutEngine {
         const sideOf = (slot: TextSlot): LineNameSide =>
           slot.side === 1 ? stored.side : stored.side === 'above' ? 'below' : 'above';
         const place = (slot: TextSlot) => {
-          const glyph = layout.glyph && slot.fraction === LINE_NAME_ALONG_FRACTION.middle ? LINE_LABEL_GLYPH_CLEARANCE : 0;
-          return placeLineName(layout.points, name.text, { ...stored, side: sideOf(slot) }, glyph, name.fontSize, slot.fraction, slot.offset ?? 0);
+          const glyph =
+            layout.glyph && slot.fraction === LINE_NAME_ALONG_FRACTION.middle ? LINE_LABEL_GLYPH_CLEARANCE : 0;
+          return placeLineName(
+            layout.points,
+            name.text,
+            { ...stored, side: sideOf(slot) },
+            glyph,
+            name.fontSize,
+            slot.fraction,
+            slot.offset ?? 0
+          );
         };
         texts.push({
           slot: { fraction: LINE_NAME_ALONG_FRACTION[stored.along], side: 1 },
           place: (slot) => place(slot),
           apply: (slot) => {
-            layout.nameSlot = { fraction: slot.fraction, side: sideOf(slot), ...(slot.offset ? { offset: slot.offset } : {}) };
+            layout.nameSlot = {
+              fraction: slot.fraction,
+              side: sideOf(slot),
+              ...(slot.offset ? { offset: slot.offset } : {})
+            };
             const moved = lineNameLayout(layout, name.fontSize);
             if (moved) layout.nameLabel = moved;
           }
@@ -2436,7 +2545,8 @@ export class CompositeLayoutEngine {
       const len = Math.hypot(end.x - start.x, end.y - start.y);
       if (len === 0) continue;
       const dir = { x: (end.x - start.x) / len, y: (end.y - start.y) / len };
-      const side: BoxSide = Math.abs(dir.x) > Math.abs(dir.y) ? (dir.x > 0 ? 'right' : 'left') : dir.y > 0 ? 'down' : 'up';
+      const side: BoxSide =
+        Math.abs(dir.x) > Math.abs(dir.y) ? (dir.x > 0 ? 'right' : 'left') : dir.y > 0 ? 'down' : 'up';
       const vertical = side === 'up' || side === 'down';
       const tipAt = (e: number): Point => ({ x: end.x + dir.x * e, y: end.y + dir.y * e });
       // `fraction` encodes the label's alignment on a vertical lead: centred

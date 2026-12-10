@@ -294,96 +294,96 @@
         <div class="{divider} hidden sm:block" />
 
         <!-- Select -->
-          <button
-            title={L.select}
-            class="{btnBase} {tool === 'select' ? btnActive : btnIdle}"
-            on:click={() => pick('select')}
-          >
-            <span class="sr-only">{L.select}</span>
-            <MousePointer2 class="h-4 w-4" />
-          </button>
+        <button
+          title={L.select}
+          class="{btnBase} {tool === 'select' ? btnActive : btnIdle}"
+          on:click={() => pick('select')}
+        >
+          <span class="sr-only">{L.select}</span>
+          <MousePointer2 class="h-4 w-4" />
+        </button>
 
-          <!-- Matrix creator -->
-          <button
-            title={L.matrix}
-            class="{btnBase} {showMatrix ? btnActive : btnIdle}"
-            on:click={() => (showMatrix = !showMatrix)}
-          >
-            <span class="sr-only">{L.matrix}</span>
-            <Grid3x3 class="h-4 w-4" />
-          </button>
+        <!-- Matrix creator -->
+        <button
+          title={L.matrix}
+          class="{btnBase} {showMatrix ? btnActive : btnIdle}"
+          on:click={() => (showMatrix = !showMatrix)}
+        >
+          <span class="sr-only">{L.matrix}</span>
+          <Grid3x3 class="h-4 w-4" />
+        </button>
 
-          <!-- Add bus bar -->
-          <button
-            title={L.addBusBar}
-            class="{btnBase} {tool === 'busbar' ? btnActive : btnIdle}"
-            on:click={() => pick('busbar')}
-          >
-            <span class="sr-only">{L.addBusBar}</span>
-            <Minus class="h-4 w-4" />
-          </button>
+        <!-- Add bus bar -->
+        <button
+          title={L.addBusBar}
+          class="{btnBase} {tool === 'busbar' ? btnActive : btnIdle}"
+          on:click={() => pick('busbar')}
+        >
+          <span class="sr-only">{L.addBusBar}</span>
+          <Minus class="h-4 w-4" />
+        </button>
 
-          <!-- Add position (split button + type flyout) -->
-          <div class="flex items-center">
-            <button
-              title={L.addPosition}
-              class="{btnBase} {tool === 'position' ? btnActive : btnIdle}"
-              on:click={() => pick('position')}
-            >
-              <span class="sr-only">{L.addPosition}</span>
-              <Square class="h-4 w-4" style="color: hsl(var(--sld-pos-{positionType}))" />
-            </button>
-            <PositionTypeFlyout
-              isActive={tool === 'position'}
-              {positionType}
-              {positionTypes}
-              labels={positionTypeLabels}
-              on:settype
-            />
-          </div>
-
-          <!-- Add connection -->
+        <!-- Add position (split button + type flyout) -->
+        <div class="flex items-center">
           <button
-            title={L.addConnection}
-            class="{btnBase} {tool === 'connection' ? btnActive : btnIdle}"
-            on:click={() => pick('connection')}
+            title={L.addPosition}
+            class="{btnBase} {tool === 'position' ? btnActive : btnIdle}"
+            on:click={() => pick('position')}
           >
-            <span class="sr-only">{L.addConnection}</span>
-            <Spline class="h-4 w-4" />
+            <span class="sr-only">{L.addPosition}</span>
+            <Square class="h-4 w-4" style="color: hsl(var(--sld-pos-{positionType}))" />
           </button>
+          <PositionTypeFlyout
+            isActive={tool === 'position'}
+            {positionType}
+            {positionTypes}
+            labels={positionTypeLabels}
+            on:settype
+          />
+        </div>
 
-          <div class={divider} />
+        <!-- Add connection -->
+        <button
+          title={L.addConnection}
+          class="{btnBase} {tool === 'connection' ? btnActive : btnIdle}"
+          on:click={() => pick('connection')}
+        >
+          <span class="sr-only">{L.addConnection}</span>
+          <Spline class="h-4 w-4" />
+        </button>
 
-          <!-- Delete -->
-          <button
-            title={L.delete}
-            class="{btnBase} {btnIdle} disabled:opacity-40"
-            disabled={!hasSelection}
-            on:click={() => dispatch('delete')}
-          >
-            <span class="sr-only">{L.delete}</span>
-            <Trash2 class="h-4 w-4" />
-          </button>
+        <div class={divider} />
 
-          <!-- Undo / Redo -->
-          <button
-            title={L.undo}
-            class="{btnBase} {btnIdle} disabled:opacity-40"
-            disabled={!canUndo}
-            on:click={() => dispatch('undo')}
-          >
-            <span class="sr-only">{L.undo}</span>
-            <Undo2 class="h-4 w-4" />
-          </button>
-          <button
-            title={L.redo}
-            class="{btnBase} {btnIdle} disabled:opacity-40"
-            disabled={!canRedo}
-            on:click={() => dispatch('redo')}
-          >
-            <span class="sr-only">{L.redo}</span>
-            <Redo2 class="h-4 w-4" />
-          </button>
+        <!-- Delete -->
+        <button
+          title={L.delete}
+          class="{btnBase} {btnIdle} disabled:opacity-40"
+          disabled={!hasSelection}
+          on:click={() => dispatch('delete')}
+        >
+          <span class="sr-only">{L.delete}</span>
+          <Trash2 class="h-4 w-4" />
+        </button>
+
+        <!-- Undo / Redo -->
+        <button
+          title={L.undo}
+          class="{btnBase} {btnIdle} disabled:opacity-40"
+          disabled={!canUndo}
+          on:click={() => dispatch('undo')}
+        >
+          <span class="sr-only">{L.undo}</span>
+          <Undo2 class="h-4 w-4" />
+        </button>
+        <button
+          title={L.redo}
+          class="{btnBase} {btnIdle} disabled:opacity-40"
+          disabled={!canRedo}
+          on:click={() => dispatch('redo')}
+        >
+          <span class="sr-only">{L.redo}</span>
+          <Redo2 class="h-4 w-4" />
+        </button>
       </div>
     {/if}
   </div>

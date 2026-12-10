@@ -1,6 +1,6 @@
+import type { ElementId, PositionJson, PositionType, SubElementJson, SwitchState } from '@sld-kit/schema';
 import { SldElement, cloneData } from './Element';
 import { newId } from '../ids';
-import type { ElementId, PositionJson, PositionType, SubElementJson, SwitchState } from '../types';
 
 /** Options for {@link Position.of} — the readable, id-optional way to author a position. */
 export interface PositionOptions {

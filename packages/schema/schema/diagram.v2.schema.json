@@ -1,0 +1,205 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://adrisanchu.github.io/sld-kit/schema/diagram/v2.json",
+  "title": "SLD diagram (format v2)",
+  "description": "A single-line (electrical) diagram: a grid of rows × columns holding bus bars, positions (bays) and the connections between them, referenced by id. Stores no pixel coordinates. This schema checks structure; rules that need the whole document (unique ids, references, grid bounds) are listed at https://adrisanchu.github.io/sld-kit/docs/schema/rules/",
+  "type": "object",
+  "properties": {
+    "version": { "type": "integer", "description": "Format version (currently 2).", "const": 2 },
+    "meta": { "$ref": "#/definitions/DocumentMeta" },
+    "grid": { "$ref": "#/definitions/GridDims" },
+    "elements": { "type": "array", "items": { "$ref": "#/definitions/ElementJson" } }
+  },
+  "required": ["version", "meta", "grid", "elements"],
+  "definitions": {
+    "BusBarJson": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/definitions/ElementId" },
+        "kind": { "type": "string", "const": "busbar" },
+        "label": { "type": "string" },
+        "row": {
+          "type": "integer",
+          "description": "The bus bar occupies this entire row (all columns).",
+          "minimum": 0
+        },
+        "data": { "description": "Opaque consumer metadata, roundtripped untouched." }
+      },
+      "required": ["id", "kind", "label", "row"],
+      "description": "A bus bar: a thick horizontal line occupying one whole row of the grid."
+    },
+    "ConnectionJson": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/definitions/ElementId" },
+        "kind": { "type": "string", "const": "connection" },
+        "label": { "type": "string" },
+        "from": { "$ref": "#/definitions/Endpoint" },
+        "to": { "$ref": "#/definitions/Endpoint" },
+        "data": { "description": "Opaque consumer metadata, roundtripped untouched." }
+      },
+      "required": ["id", "kind", "label", "from", "to"],
+      "description": "A connection: an edge between two endpoints (elements by id, or an external asset)."
+    },
+    "DocumentMeta": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The document's id: what composites reference as `libraryId`.",
+          "minLength": 1
+        },
+        "name": { "type": "string", "description": "Display name; may be empty." },
+        "substation": {
+          "type": "string",
+          "description": "Substation this voltage level belongs to (e.g. a substation name)."
+        },
+        "voltageKv": { "type": "number", "description": "Voltage level, in kV (e.g. 400)." },
+        "location": {
+          "$ref": "#/definitions/GeoLocation",
+          "description": "Where the diagram sits geographically. Never read by the layout of a single diagram; composite tools use it to place children (see `arrangeByAnchors`)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it."
+        },
+        "data": { "description": "Opaque document-level metadata, roundtripped untouched." }
+      },
+      "required": ["id", "name"]
+    },
+    "ElementId": {
+      "type": "string",
+      "description": "A stable element id, unique within its document (UUIDs recommended). Elements reference each other only by id, never by geometry.",
+      "minLength": 1
+    },
+    "ElementJson": {
+      "anyOf": [
+        { "$ref": "#/definitions/BusBarJson" },
+        { "$ref": "#/definitions/PositionJson" },
+        { "$ref": "#/definitions/ConnectionJson" }
+      ]
+    },
+    "Endpoint": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "element" },
+            "id": { "$ref": "#/definitions/ElementId" },
+            "tap": { "type": "string", "enum": ["above", "below"] }
+          },
+          "required": ["kind", "id"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "external" },
+            "asset": { "$ref": "#/definitions/ExternalAssetKind" },
+            "label": { "type": "string" },
+            "direction": { "$ref": "#/definitions/ExternalDirection" },
+            "side": { "type": "string", "enum": ["left", "right"] },
+            "branch": { "$ref": "#/definitions/ExternalBranch" }
+          },
+          "required": ["kind", "asset", "label"]
+        }
+      ],
+      "description": "One end of a Connection.\n\nExternal assets (a transmission line leaving the diagram, the low-voltage side of a transformer, …) are endpoints rather than standalone elements: they occupy no slot and always hang off exactly one position's stem. `direction` is optional — when omitted the layout derives it from the position's row relative to the bus bars.\n\n`tap` (element endpoints) and `side` (external endpoints) are the v2 additions for virtual-node routing:  - `tap` marks which row gap of the position the external arrow attaches    to — the virtual junction node, between two positions, instead of the    box edge. Only meaningful when the element is a `Position` and the    connection's other endpoint is `external`; ignored on internal    connections. When absent (\"Automatic\") the layout derives it: a bay    outside the bar block taps on the side away from the bars (bar →    position → tie); a bay between bars taps opposite the arrow's    direction, i.e. toward mid-bay.  - `side` picks which side of the column the external's vertical lane runs    on. Default `'right'`. Ignored (and greyed in the dialog) when `direction`    is `'left'` or `'right'` — the direction itself says where the line goes.\n\n`branch` is required on a `transformer3w` external and rejected on any other: the third winding's end (see  `ExternalBranch` ). The endpoint's own `label` stays the main far winding (\"220 kV\"), exactly like a two-winding transformer."
+    },
+    "ExternalAssetKind": {
+      "type": "string",
+      "enum": ["line", "transformer", "transformer3w", "renewable", "storage", "demand", "reactor", "machine"],
+      "description": "Kind of asset an external connection arrow points to (see  `EXTERNAL_ASSET_KINDS` )."
+    },
+    "ExternalBranch": {
+      "type": "object",
+      "properties": { "id": { "$ref": "#/definitions/ElementId" }, "label": { "type": "string" } },
+      "required": ["id", "label"],
+      "description": "The extra end of a three-winding transformer: the third winding, drawn as a stub off the glyph with its own arrow and label. Its `id` is an external id like a feeder connection's: unique in the document, and matched across composite children to auto-link (so a 33 kV tertiary can tie to a 33 kV diagram while the main end ties to the 220 kV one)."
+    },
+    "ExternalDirection": {
+      "type": "string",
+      "enum": ["up", "down", "left", "right"],
+      "description": "Which direction an external arrow leaves the diagram."
+    },
+    "GeoLocation": {
+      "type": "object",
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+      },
+      "required": ["lat", "lng"],
+      "description": "A point on the globe, in decimal degrees (WGS 84): `lat` in [-90, 90], `lng` in [-180, 180]."
+    },
+    "GridDims": {
+      "type": "object",
+      "properties": { "rows": { "type": "integer", "minimum": 0 }, "cols": { "type": "integer", "minimum": 0 } },
+      "required": ["rows", "cols"],
+      "description": "The grid every element is placed on: rows × columns, no pixel coordinates."
+    },
+    "PositionJson": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/definitions/ElementId" },
+        "kind": { "type": "string", "const": "position" },
+        "label": { "type": "string" },
+        "type": { "$ref": "#/definitions/PositionType" },
+        "row": { "type": "integer", "description": "Grid row, 0 = top.", "minimum": 0 },
+        "col": { "type": "integer", "description": "Grid column, 0 = left.", "minimum": 0 },
+        "colSpan": {
+          "type": "integer",
+          "description": "Columns the position spans. Optional on read (default 1); writers emit it.",
+          "minimum": 1
+        },
+        "subElements": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/SubElementJson" },
+          "description": "Future sub-elements (breakers, disconnectors…). Optional on read (default `[]`); writers emit it."
+        },
+        "state": {
+          "$ref": "#/definitions/SwitchState",
+          "description": "Switching state; absent = `closed`. Read it through `effectiveState`."
+        },
+        "data": { "description": "Opaque consumer metadata, roundtripped untouched." }
+      },
+      "required": ["id", "kind", "label", "type", "row", "col"],
+      "description": "A position (bay): a typed box in one grid slot, never on a bus-bar row."
+    },
+    "PositionType": {
+      "type": "string",
+      "description": "Functional type of a position (posición) — drives its export color and auto-naming prefix. Open string: the `DEFAULT_POSITION_TYPES` are suggested in autocompletion, but any non-empty string is accepted. Unknown types render with the theme's fallback palette and auto-name from the type string itself. The `(string & {})` intersection keeps the literal suggestions while widening the type to every string.",
+      "minLength": 1,
+      "examples": [
+        "line",
+        "transformer",
+        "central",
+        "renewable",
+        "reserve",
+        "storage",
+        "demand",
+        "reactor",
+        "machine",
+        "coupler"
+      ]
+    },
+    "SubElementJson": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/definitions/ElementId" },
+        "symbol": { "type": "string" },
+        "slot": { "type": "string", "enum": ["stem-top", "stem-bottom"] },
+        "props": { "type": "object", "additionalProperties": {} }
+      },
+      "required": ["id", "symbol", "slot"],
+      "description": "Future sub-element of a position (breaker, disconnector, CT…). Persisted from v1 so adding those later is not a schema change. `symbol` is a SymbolRegistry key; `slot` says where on the position's stem the symbol renders."
+    },
+    "SwitchState": {
+      "type": "string",
+      "enum": ["open", "closed"],
+      "description": "Switching state of a position (bay): whether it conducts. Absent means `closed`. First-class (not in `data`) because it is part of the electrical model — it maps to CIM `Switch.open` — and core gives open bays a default look (`SldTheme.switchOpenFormat`). See ADR 0002."
+    }
+  }
+}

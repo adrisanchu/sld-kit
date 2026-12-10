@@ -19,6 +19,7 @@
  * Kept in `tests/` (not shipped) because this is demo content, not library
  * code. Uses only the public `@sld-kit/core` surface via `../src`.
  */
+import type { ExternalAssetKind, ExternalDirection } from '@sld-kit/schema';
 import {
   SldDocument,
   BusBar,
@@ -30,9 +31,7 @@ import {
   buildDocument,
   element,
   external,
-  newId,
-  type ExternalAssetKind,
-  type ExternalDirection
+  newId
 } from '../src';
 
 export const SOUTH_400_ID = 'south-400';
@@ -102,11 +101,15 @@ export function buildSouth400(): SldDocument {
 
   doc.addElement(Connection.of({ id: 'cn-c0t-ext', from: el('pos-c0t'), to: ext('renewable', 'SOLAR PARK 1', 'up') }));
   // Tie-line to West 400 kV — shared id `south-west-1`.
-  doc.addElement(Connection.of({ id: SOUTH_WEST_1, from: el('pos-c1t', 'below'), to: ext('line', 'WEST 1', 'up', 'right') }));
+  doc.addElement(
+    Connection.of({ id: SOUTH_WEST_1, from: el('pos-c1t', 'below'), to: ext('line', 'WEST 1', 'up', 'right') })
+  );
   doc.addElement(Connection.of({ id: 'cn-c2t-ext', from: el('pos-c2t'), to: ext('line', 'FEEDER B', 'up') }));
   doc.addElement(Connection.of({ id: 'cn-c1b-ext', from: el('pos-c1b'), to: ext('line', 'FEEDER C', 'down') }));
   // Shared id with the 220 kV level — the composite auto-links the two levels here.
-  doc.addElement(Connection.of({ id: SHARED_LINK_ID, from: el('pos-c2b'), to: ext('transformer', 'TIE 220 kV', 'down') }));
+  doc.addElement(
+    Connection.of({ id: SHARED_LINK_ID, from: el('pos-c2b'), to: ext('transformer', 'TIE 220 kV', 'down') })
+  );
   // Tie-line to West 400 kV — shared id `south-west-2`.
   doc.addElement(Connection.of({ id: SOUTH_WEST_2, from: el('pos-c3b', 'above'), to: ext('line', 'WEST 2', 'down') }));
 
@@ -141,7 +144,9 @@ export function buildSouth220(): SldDocument {
   doc.addElement(Position.of({ id: 'pos-b3', label: 'R1', type: 'renewable', row: 0, col: 4 }));
   doc.addElement(Connection.of({ id: 'cn-b3-b1', from: el('pos-b3'), to: el('bb-1') }));
   doc.addElement(Connection.of({ id: 'cn-b3-b2', from: el('pos-b3'), to: el('bb-2') }));
-  doc.addElement(Connection.of({ id: 'cn-b3-ext', from: el('pos-b3', 'above'), to: ext('renewable', 'SOLAR PARK 2', 'up') }));
+  doc.addElement(
+    Connection.of({ id: 'cn-b3-ext', from: el('pos-b3', 'above'), to: ext('renewable', 'SOLAR PARK 2', 'up') })
+  );
 
   doc.addElement(Position.of({ id: 'pos-b4', label: 'L3', type: 'line', row: 0, col: 6 }));
   doc.addElement(Connection.of({ id: 'cn-b4-b1', from: el('pos-b4'), to: el('bb-1') }));
@@ -158,7 +163,9 @@ export function buildSouth220(): SldDocument {
   doc.addElement(Connection.of({ id: 'cn-tr-b1', from: el('pos-tr'), to: el('bb-1') }));
   doc.addElement(Connection.of({ id: 'cn-tr-b2', from: el('pos-tr'), to: el('bb-2') }));
   // Shared id with the 400 kV level's transformer external → composite link.
-  doc.addElement(Connection.of({ id: SHARED_LINK_ID, from: el('pos-tr', 'below'), to: ext('transformer', 'TIE 400 kV', 'down') }));
+  doc.addElement(
+    Connection.of({ id: SHARED_LINK_ID, from: el('pos-tr', 'below'), to: ext('transformer', 'TIE 400 kV', 'down') })
+  );
 
   return doc;
 }

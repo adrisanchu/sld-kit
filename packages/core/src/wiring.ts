@@ -1,5 +1,11 @@
-import { EXTERNAL_POSITION_TYPES } from './types';
-import type { ElementId, Endpoint, ExternalAssetKind, ExternalDirection, PositionType } from './types';
+import {
+  EXTERNAL_POSITION_TYPES,
+  type ElementId,
+  type Endpoint,
+  type ExternalAssetKind,
+  type ExternalDirection,
+  type PositionType
+} from '@sld-kit/schema';
 import { SldDocument } from './SldDocument';
 import { Grid } from './Grid';
 import { Position } from './elements/Position';

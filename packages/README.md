@@ -1,20 +1,27 @@
 # Packages
 
-The published `@sld-kit/*` packages: one **headless engine** and a **framework adapter**
-per UI library.
+The published `@sld-kit/*` packages: the **file format**, one **headless engine** and a
+**framework adapter** per UI library.
 
-| Package            | npm               | What it is                                                                                                             |
-| ------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| [`core`](core)     | `@sld-kit/core`   | Document model, layout, undo/redo commands, JSON, PowerPoint-safe SVG export. Zero deps, ESM-only, framework-agnostic. |
-| [`svelte`](svelte) | `@sld-kit/svelte` | Svelte 4 components: headless pan/zoom canvas, element views, editor chrome.                                           |
-| [`react`](react)   | `@sld-kit/react`  | React 18/19 components: the same surface, ported 1:1 from the Svelte adapter.                                          |
+| Package            | npm               | What it is                                                                                                                                                                |
+| ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`schema`](schema) | `@sld-kit/schema` | The JSON format: types, validators with rule codes, JSON Schema files, conformance suite. Zero deps, any language.                                                        |
+| [`core`](core)     | `@sld-kit/core`   | Document model, layout, undo/redo commands, JSON (de)serialization, PowerPoint-safe SVG export. Depends only on `schema` and re-exports it; ESM-only, framework-agnostic. |
+| [`svelte`](svelte) | `@sld-kit/svelte` | Svelte 4 components: headless pan/zoom canvas, element views, editor chrome.                                                                                              |
+| [`react`](react)   | `@sld-kit/react`  | React 18/19 components: the same surface, ported 1:1 from the Svelte adapter.                                                                                             |
 
-Adapters never fork the engine — they render what `@sld-kit/core` computes and declare it
-as a **peer dependency**, so a consumer installs both:
+The dependency graph is linear: **schema → core → adapters**. Core depends on
+`@sld-kit/schema` and re-exports all of it, so the format and the engine import from one
+place. Adapters never fork the engine — they render what `@sld-kit/core` computes and
+declare it as a **peer dependency** (one shared copy, schema included), so a consumer
+installs both:
 
 ```bash
 npm install @sld-kit/core @sld-kit/react   # or @sld-kit/svelte
 ```
+
+Use `@sld-kit/schema` on its own only where the engine isn't wanted: validating files on a
+server, a tool in another language (it ships JSON Schema files), or an engine of your own.
 
 ## The adapter contract
 
@@ -46,19 +53,20 @@ scripts that run `pnpm -r`, so they execute in each workspace package. On top of
 `verify:pack` (`build` + [publint](https://publint.dev) + [attw](https://arethetypeswrong.github.io))
 guards what actually gets published.
 
-`verify:pack` exists on **`core` and `react` only**, and that asymmetry is deliberate:
+`verify:pack` exists on **`schema`, `core` and `react` only**, and that asymmetry is deliberate:
 
-| Package  | publint | attw                      |
-| -------- | :-----: | ------------------------- |
-| `core`   |   ✅    | ✅                        |
-| `react`  |   ✅    | ✅                        |
-| `svelte` |   ✅    | ❌ cannot run — see below |
+| Package  | publint | attw                                          |
+| -------- | :-----: | --------------------------------------------- |
+| `schema` |   ✅    | ✅ (JSON subpaths skipped: no types to check) |
+| `core`   |   ✅    | ✅                                            |
+| `react`  |   ✅    | ✅                                            |
+| `svelte` |   ✅    | ❌ cannot run — see below                     |
 
 `svelte-package` publishes the **`.svelte` source files** into `dist/`, so the package's
 `index.d.ts` contains `import SldCanvas from './SldCanvas.svelte'`. attw's TypeScript
 resolver cannot resolve a `.svelte` specifier and reports a false-positive
-`Internal resolution error` on both node16 rows. `core` and `react` are unaffected because
-tsup emits a single self-contained `index.d.ts`.
+`Internal resolution error` on both node16 rows. `schema`, `core` and `react` are unaffected
+because tsup emits a single self-contained `index.d.ts`.
 
 So `@sld-kit/svelte` has no `verify:pack` script at all, and CI has no line for it. **Don't
 add one** expecting it to pass — it can't, without suppressing the very rule that makes

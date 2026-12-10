@@ -1,6 +1,11 @@
-import type { SldDocumentJson } from './types';
+import {
+  detectDocumentKind,
+  type CompositeDocumentJson,
+  type DocumentKind,
+  type SldDocumentJson
+} from '@sld-kit/schema';
 import { Serializer } from './serialization/Serializer';
-import { CompositeSerializer, type CompositeDocumentJson } from './composite/CompositeSerializer';
+import { CompositeSerializer } from './composite/CompositeSerializer';
 import { newId } from './ids';
 
 /**
@@ -26,17 +31,6 @@ import { newId } from './ids';
  *
  * Messages are English and user-presentable, like `SldParseError`'s.
  */
-
-/** The two document types a library holds. */
-export type DocumentKind = 'diagram' | 'composite';
-
-/** Discriminate document JSON without fully parsing it (`kind: 'composite'`, else a diagram). */
-export function detectDocumentKind(input: unknown): DocumentKind {
-  if (input && typeof input === 'object' && (input as { kind?: unknown }).kind === 'composite') {
-    return 'composite';
-  }
-  return 'diagram';
-}
 
 /** Per-file outcome. `warning` = imported, with messages worth reading. */
 export type ImportStatus = 'imported' | 'warning' | 'error' | 'skipped';

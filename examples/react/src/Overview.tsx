@@ -96,11 +96,11 @@ export function Overview() {
     <div className="relative h-full">
       <div className="flex flex-col mt-2 ml-4 mb-[-1.5rem]">
         <p className="pointer-events-none text-xs text-muted-foreground">
-        Click a diagram to fly into it; click the background (or the fit button) to fly back out.
-      </p>
-      <p className="pointer-events-none text-xs text-muted-foreground">
-        The flow overlay is a toy model, since the library knows nothing about what "flow" means.
-      </p>
+          Click a diagram to fly into it; click the background (or the fit button) to fly back out.
+        </p>
+        <p className="pointer-events-none text-xs text-muted-foreground">
+          The flow overlay is a toy model, since the library knows nothing about what "flow" means.
+        </p>
       </div>
       <CompositeExplorer
         ref={explorerRef}

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SldParseError, type SldDocumentJson } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeSerializer,
@@ -7,11 +8,9 @@ import {
   MapResolver,
   Position,
   Serializer,
-  SldParseError,
   bundleComposite,
   unzipFiles,
-  zipFiles,
-  type SldDocumentJson
+  zipFiles
 } from '../src';
 import { buildSouth400, buildWest400, buildSouthWestComposite, SOUTH_400_ID, WEST_400_ID } from './fixtures';
 

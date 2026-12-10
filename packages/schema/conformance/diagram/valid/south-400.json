@@ -1,0 +1,404 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "south-400",
+    "name": "South 400 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "substation": "South",
+    "voltageKv": 400
+  },
+  "grid": {
+    "rows": 5,
+    "cols": 4
+  },
+  "elements": [
+    {
+      "id": "bb-1",
+      "kind": "busbar",
+      "label": "BB1",
+      "row": 0
+    },
+    {
+      "id": "bb-2",
+      "kind": "busbar",
+      "label": "BB2",
+      "row": 4
+    },
+    {
+      "id": "pos-c0t",
+      "kind": "position",
+      "label": "R1",
+      "type": "renewable",
+      "row": 1,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c1t",
+      "kind": "position",
+      "label": "L1",
+      "type": "line",
+      "row": 1,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c2t",
+      "kind": "position",
+      "label": "L2",
+      "type": "line",
+      "row": 1,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c0m",
+      "kind": "position",
+      "label": "C1",
+      "type": "central",
+      "row": 2,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c1m",
+      "kind": "position",
+      "label": "C2",
+      "type": "central",
+      "row": 2,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c2m",
+      "kind": "position",
+      "label": "C3",
+      "type": "central",
+      "row": 2,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c3m",
+      "kind": "position",
+      "label": "C4",
+      "type": "central",
+      "row": 2,
+      "col": 3,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c1b",
+      "kind": "position",
+      "label": "L3",
+      "type": "line",
+      "row": 3,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c2b",
+      "kind": "position",
+      "label": "T1",
+      "type": "transformer",
+      "row": 3,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "pos-c3b",
+      "kind": "position",
+      "label": "L4",
+      "type": "line",
+      "row": 3,
+      "col": 3,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-pos-c0t-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c0t"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-pos-c0m-top",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c0m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c0t"
+      }
+    },
+    {
+      "id": "cn-pos-c0m-down",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c0m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-pos-c1t-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1t"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-pos-c1m-top",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c1t"
+      }
+    },
+    {
+      "id": "cn-pos-c1b-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1b"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-pos-c1m-bot",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c1b"
+      }
+    },
+    {
+      "id": "cn-pos-c2t-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2t"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-pos-c2m-top",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c2t"
+      }
+    },
+    {
+      "id": "cn-pos-c2b-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2b"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-pos-c2m-bot",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c2b"
+      }
+    },
+    {
+      "id": "cn-pos-c3m-up",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c3m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-pos-c3b-bar",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c3b"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-pos-c3m-bot",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c3m"
+      },
+      "to": {
+        "kind": "element",
+        "id": "pos-c3b"
+      }
+    },
+    {
+      "id": "cn-c0t-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c0t"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "renewable",
+        "label": "SOLAR PARK 1",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "south-west-1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1t",
+        "tap": "below"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "WEST 1",
+        "direction": "up",
+        "side": "right"
+      }
+    },
+    {
+      "id": "cn-c2t-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2t"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER B",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "cn-c1b-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c1b"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER C",
+        "direction": "down"
+      }
+    },
+    {
+      "id": "cn-shared-transformer",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c2b"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "transformer",
+        "label": "TIE 220 kV",
+        "direction": "down"
+      }
+    },
+    {
+      "id": "south-west-2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-c3b",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "WEST 2",
+        "direction": "down"
+      }
+    }
+  ]
+}

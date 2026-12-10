@@ -1,8 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
+  COMPOSITE_SCHEMA_VERSION,
+  DEFAULT_LINE_NAME_PLACEMENT,
+  LABEL_ANCHORS,
+  LINE_NAME_ALONGS,
+  LINE_NAME_ORIENTATIONS,
+  LINE_NAME_SIDES,
+  type ExternalDirection,
+  type LineNamePlacement,
+  type SldDocumentJson
+} from '@sld-kit/schema';
+import {
   Serializer,
   CompositeSerializer,
-  COMPOSITE_SCHEMA_VERSION,
   CompositeLayoutEngine,
   CompositeSvgExporter,
   OrthogonalRouter,
@@ -22,10 +32,6 @@ import {
   SetLineDataCommand,
   SetLineNameCommand,
   RemoveLineCommand,
-  DEFAULT_LINE_NAME_PLACEMENT,
-  LINE_NAME_ORIENTATIONS,
-  LINE_NAME_ALONGS,
-  LINE_NAME_SIDES,
   LINE_NAME_OFFSET,
   placeLineName,
   readableAngle,
@@ -38,7 +44,6 @@ import {
   LINE_NAME_FONT_SIZE,
   LINE_NAME_MAX_LINE_FRACTION,
   LINE_NAME_MIN_SCALE,
-  type LineNamePlacement,
   SetBoxModeCommand,
   SetPortDirectionCommand,
   SetAutoFacingCommand,
@@ -47,8 +52,6 @@ import {
   DiagramInstance,
   buildDocument,
   newId,
-  type ExternalDirection,
-  LABEL_ANCHORS,
   resolveNameLabelLayout,
   MapResolver,
   Transform2D,
@@ -56,7 +59,6 @@ import {
   lineConnections,
   CompositeDocument,
   type SldElement,
-  type SldDocumentJson,
   type CompositeLayout,
   type BoxSectionsResolver,
   type Point
@@ -135,7 +137,15 @@ describe('CompositeSerializer', () => {
       kind: 'composite',
       meta: { id: 'm', name: 'x' },
       children: [],
-      lines: [{ id: 'l', vertices: [{ kind: 'rel', t: 0.5, ox: 1, oy: 2 }, { kind: 'rel', t: 0.5, ox: NaN, oy: 0 }] }]
+      lines: [
+        {
+          id: 'l',
+          vertices: [
+            { kind: 'rel', t: 0.5, ox: 1, oy: 2 },
+            { kind: 'rel', t: 0.5, ox: NaN, oy: 0 }
+          ]
+        }
+      ]
     };
     expect(() => CompositeSerializer.fromJSON(bad)).toThrow(/invalid rel vertex/);
   });
@@ -209,7 +219,12 @@ describe('CompositeLayoutEngine — manual lines', () => {
 
     const stack = new CommandStack<CompositeDocument>();
     stack.execute(
-      new TransformChildCommand('Move diagram', HV_INSTANCE_ID, { x: 0, y: 0, angleDeg: 90 }, { x: 120, y: 0, angleDeg: 90 }),
+      new TransformChildCommand(
+        'Move diagram',
+        HV_INSTANCE_ID,
+        { x: 0, y: 0, angleDeg: 90 },
+        { x: 120, y: 0, angleDeg: 90 }
+      ),
       doc
     );
     const moved = engine.layout(doc).lines[0];
@@ -575,7 +590,9 @@ describe('South ⇄ West 400 kV (high-level authoring)', () => {
     const westIds = west.connections().map((c) => c.id);
     expect(westIds).toContain(SOUTH_WEST_1);
     expect(westIds).toContain(SOUTH_WEST_2);
-    const southIds = buildSouth400().connections().map((c) => c.id);
+    const southIds = buildSouth400()
+      .connections()
+      .map((c) => c.id);
     expect(southIds).toContain(SOUTH_WEST_1);
     expect(southIds).toContain(SOUTH_WEST_2);
   });
@@ -676,7 +693,15 @@ describe('Box view — line kind', () => {
       kind: 'composite',
       meta: { id: 'm', name: 'x' },
       children: [],
-      lines: [{ id: 'l', vertices: [{ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 10, y: 0 }] }]
+      lines: [
+        {
+          id: 'l',
+          vertices: [
+            { kind: 'point', x: 0, y: 0 },
+            { kind: 'point', x: 10, y: 0 }
+          ]
+        }
+      ]
     };
     const doc = CompositeSerializer.fromJSON(v1);
     expect(doc.getLine('l')!.kind).toBe('line');
@@ -689,7 +714,16 @@ describe('Box view — line kind', () => {
       kind: 'composite',
       meta: { id: 'm', name: 'x' },
       children: [],
-      lines: [{ id: 'l', kind: '', vertices: [{ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 1, y: 1 }] }]
+      lines: [
+        {
+          id: 'l',
+          kind: '',
+          vertices: [
+            { kind: 'point', x: 0, y: 0 },
+            { kind: 'point', x: 1, y: 1 }
+          ]
+        }
+      ]
     };
     expect(() => CompositeSerializer.fromJSON(bad)).toThrow(/invalid kind/);
   });
@@ -758,7 +792,14 @@ describe('Box view — line kind', () => {
     const stack = new CommandStack<CompositeDocument>();
     stack.execute(
       new AddLineCommand(
-        new CompositeLine('new', [{ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 5, y: 5 }], 'cable')
+        new CompositeLine(
+          'new',
+          [
+            { kind: 'point', x: 0, y: 0 },
+            { kind: 'point', x: 5, y: 5 }
+          ],
+          'cable'
+        )
       ),
       doc
     );
@@ -850,14 +891,27 @@ describe('Box view — uniform box size', () => {
       });
     const res = new MapResolver(
       new Map([
-        ['top', Serializer.toJSON(sub('top', [{ id: 't-b', dir: 'down' }, { id: 't-x', dir: 'right' }]))],
+        [
+          'top',
+          Serializer.toJSON(
+            sub('top', [
+              { id: 't-b', dir: 'down' },
+              { id: 't-x', dir: 'right' }
+            ])
+          )
+        ],
         ['bot', Serializer.toJSON(sub('bot', [{ id: 'b-t', dir: 'up' }]))]
       ])
     );
     const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: true, defaultRouting: 'orthogonal' });
     doc.addChild(DiagramInstance.of({ id: 'top', libraryId: 'top', x: 0, y: 0 }));
     doc.addChild(DiagramInstance.of({ id: 'bot', libraryId: 'bot', x: 0, y: 400 }));
-    doc.addLine(new CompositeLine('tie', [{ kind: 'anchor', instanceId: 'top', connectionId: 't-b' }, { kind: 'anchor', instanceId: 'bot', connectionId: 'b-t' }]));
+    doc.addLine(
+      new CompositeLine('tie', [
+        { kind: 'anchor', instanceId: 'top', connectionId: 't-b' },
+        { kind: 'anchor', instanceId: 'bot', connectionId: 'b-t' }
+      ])
+    );
     doc.resolveChildren(res);
     return doc;
   };
@@ -877,7 +931,9 @@ describe('Box view — uniform box size', () => {
   });
 
   it('boxSize: null keeps the content-derived compact frames', () => {
-    const [top, bot] = frames(new CompositeLayoutEngine(undefined, undefined, undefined, { boxSize: null }).layout(columnDoc()));
+    const [top, bot] = frames(
+      new CompositeLayoutEngine(undefined, undefined, undefined, { boxSize: null }).layout(columnDoc())
+    );
     expect(top.width).not.toBe(bot.width);
   });
 
@@ -903,18 +959,41 @@ describe('Box view — line labels', () => {
       });
     const res = new MapResolver(
       new Map([
-        ['n', Serializer.toJSON(sub('n', [{ id: 'n-s', dir: 'down' }, { id: 'n-w', dir: 'left' }]))],
+        [
+          'n',
+          Serializer.toJSON(
+            sub('n', [
+              { id: 'n-s', dir: 'down' },
+              { id: 'n-w', dir: 'left' }
+            ])
+          )
+        ],
         ['s', Serializer.toJSON(sub('s', [{ id: 's-n', dir: 'up' }]))],
         ['w', Serializer.toJSON(sub('w', [{ id: 'w-n', dir: 'right' }]))]
       ])
     );
-    const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: opts.boxMode ?? true, defaultRouting: 'orthogonal' });
+    const doc = new CompositeDocument({
+      id: 'c',
+      name: 'c',
+      boxMode: opts.boxMode ?? true,
+      defaultRouting: 'orthogonal'
+    });
     doc.addChild(DiagramInstance.of({ id: 'n', libraryId: 'n', x: 600, y: 0 }));
     doc.addChild(DiagramInstance.of({ id: 's', libraryId: 's', x: 600, y: 400 }));
     doc.addChild(DiagramInstance.of({ id: 'w', libraryId: 'w', x: 0, y: 0 }));
-    const anchor = (instanceId: string, connectionId: string) => ({ kind: 'anchor' as const, instanceId, connectionId });
-    doc.addLine(new CompositeLine('ns', [anchor('n', 'n-s'), anchor('s', 's-n')], opts.kind ?? 'line', undefined, { rows: ['1200/1500', '1100/1300'] }));
-    doc.addLine(new CompositeLine('wn', [anchor('w', 'w-n'), anchor('n', 'n-w')], 'line', undefined, { rows: ['80/80'] }));
+    const anchor = (instanceId: string, connectionId: string) => ({
+      kind: 'anchor' as const,
+      instanceId,
+      connectionId
+    });
+    doc.addLine(
+      new CompositeLine('ns', [anchor('n', 'n-s'), anchor('s', 's-n')], opts.kind ?? 'line', undefined, {
+        rows: ['1200/1500', '1100/1300']
+      })
+    );
+    doc.addLine(
+      new CompositeLine('wn', [anchor('w', 'w-n'), anchor('n', 'n-w')], 'line', undefined, { rows: ['80/80'] })
+    );
     doc.addLine(new CompositeLine('bare', [anchor('n', 'n-s'), { kind: 'point', x: 0, y: 900 }]));
     doc.resolveChildren(res);
     return doc;
@@ -999,16 +1078,31 @@ describe('Box view — section boxes (boxSections)', () => {
         { id: 'bb-2', label: 'BB2', row: 3 }
       ],
       bays: [
-        { col: 0, positions: [{ id: 'p-w', type: 'line', row: 0, feeder: { asset: 'line', label: 'W', direction: 'up', id: 'm-w' } }] },
+        {
+          col: 0,
+          positions: [
+            { id: 'p-w', type: 'line', row: 0, feeder: { asset: 'line', label: 'W', direction: 'up', id: 'm-w' } }
+          ]
+        },
         { col: 1, positions: [{ id: 'cpl', type: 'coupler', row: 2 }] },
-        { col: 2, positions: [{ id: 'p-e', type: 'line', row: 4, feeder: { asset: 'line', label: 'E', direction: 'down', id: 'm-e' } }] }
+        {
+          col: 2,
+          positions: [
+            { id: 'p-e', type: 'line', row: 4, feeder: { asset: 'line', label: 'E', direction: 'down', id: 'm-e' } }
+          ]
+        }
       ]
     });
     const single = (id: string, feederId: string, dir: ExternalDirection) =>
       buildDocument({
         meta: { id, name: id.toUpperCase(), substation: id, voltageKv: 220 },
         busbars: [{ label: 'BB', row: 0 }],
-        bays: [{ col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'L', direction: dir, id: feederId } }] }]
+        bays: [
+          {
+            col: 0,
+            positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'L', direction: dir, id: feederId } }]
+          }
+        ]
       });
     const res = new MapResolver(
       new Map([
@@ -1017,11 +1111,21 @@ describe('Box view — section boxes (boxSections)', () => {
         ['east', Serializer.toJSON(single('east', 'e-m', 'left'))]
       ])
     );
-    const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: opts.boxMode ?? true, defaultRouting: 'orthogonal', autoFacing: true });
+    const doc = new CompositeDocument({
+      id: 'c',
+      name: 'c',
+      boxMode: opts.boxMode ?? true,
+      defaultRouting: 'orthogonal',
+      autoFacing: true
+    });
     doc.addChild(DiagramInstance.of({ id: 'mid', libraryId: 'mid', x: 0, y: 0 }));
     doc.addChild(DiagramInstance.of({ id: 'west', libraryId: 'west', x: -600, y: 0 }));
     doc.addChild(DiagramInstance.of({ id: 'east', libraryId: 'east', x: 900, y: 0 }));
-    const anchor = (instanceId: string, connectionId: string) => ({ kind: 'anchor' as const, instanceId, connectionId });
+    const anchor = (instanceId: string, connectionId: string) => ({
+      kind: 'anchor' as const,
+      instanceId,
+      connectionId
+    });
     doc.addLine(new CompositeLine('lw', [anchor('mid', 'm-w'), anchor('west', 'w-m')]));
     doc.addLine(new CompositeLine('le', [anchor('mid', 'm-e'), anchor('east', 'e-m')]));
     doc.resolveChildren(res);
@@ -1131,7 +1235,10 @@ describe('Box view — section boxes (boxSections)', () => {
     expect(mid.expanded).toBe(true);
     expect(mid.boxes).toBeUndefined(); // the split only applies to boxes
     expect(mid.frame.width).toBeGreaterThan(BOX_SIZE.width); // the full drawing
-    const centre = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const centre = (r: { x: number; y: number; width: number; height: number }) => ({
+      x: r.x + r.width / 2,
+      y: r.y + r.height / 2
+    });
     expect(centre(mid.worldBounds).x).toBeCloseTo(centre(box.worldBounds).x);
     expect(centre(mid.worldBounds).y).toBeCloseTo(centre(box.worldBounds).y);
     // Others stay boxes.
@@ -1176,17 +1283,35 @@ describe('Line routing', () => {
     pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y);
 
   it('orthogonalizePolyline inserts a dominant-axis elbow (or nothing when aligned)', () => {
-    expect(orthogonalizePolyline([{ x: 0, y: 0 }, { x: 10, y: 4 }])).toEqual([
+    expect(
+      orthogonalizePolyline([
+        { x: 0, y: 0 },
+        { x: 10, y: 4 }
+      ])
+    ).toEqual([
       { x: 0, y: 0 },
       { x: 10, y: 0 },
       { x: 10, y: 4 }
     ]);
-    expect(orthogonalizePolyline([{ x: 0, y: 0 }, { x: 4, y: 10 }])).toEqual([
+    expect(
+      orthogonalizePolyline([
+        { x: 0, y: 0 },
+        { x: 4, y: 10 }
+      ])
+    ).toEqual([
       { x: 0, y: 0 },
       { x: 0, y: 10 },
       { x: 4, y: 10 }
     ]);
-    expect(orthogonalizePolyline([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual([{ x: 0, y: 0 }, { x: 10, y: 0 }]);
+    expect(
+      orthogonalizePolyline([
+        { x: 0, y: 0 },
+        { x: 10, y: 0 }
+      ])
+    ).toEqual([
+      { x: 0, y: 0 },
+      { x: 10, y: 0 }
+    ]);
   });
 
   it('meta.defaultRouting orthogonal makes every resolved line segment axis-aligned', () => {
@@ -1218,7 +1343,14 @@ describe('Line routing', () => {
     const child = buildDocument({
       meta: { id: 'fox', name: 'FOXTROT', substation: 'FOXTROT', voltageKv: 220 },
       busbars: [{ label: 'BB', row: 0 }],
-      bays: [{ col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'D1', direction: 'down', id: 'fox-dem' } }] }]
+      bays: [
+        {
+          col: 0,
+          positions: [
+            { type: 'line', row: 1, feeder: { asset: 'line', label: 'D1', direction: 'down', id: 'fox-dem' } }
+          ]
+        }
+      ]
     });
     const res = new MapResolver(new Map([['fox', Serializer.toJSON(child)]]));
 
@@ -1226,7 +1358,14 @@ describe('Line routing', () => {
       const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode, defaultRouting: 'orthogonal' });
       doc.addChild(DiagramInstance.of({ id: 'fox', libraryId: 'fox', x: 0, y: 0 }));
       doc.addLine(
-        new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'fox', connectionId: 'fox-dem' }, { kind: 'point', x: 0, y: 0 }], 'demand')
+        new CompositeLine(
+          newId(),
+          [
+            { kind: 'anchor', instanceId: 'fox', connectionId: 'fox-dem' },
+            { kind: 'point', x: 0, y: 0 }
+          ],
+          'demand'
+        )
       );
       doc.resolveChildren(res);
       const [demand] = new CompositeLayoutEngine().layout(doc).lines;
@@ -1251,7 +1390,10 @@ describe('Port direction override (COALESCE)', () => {
       meta: { id: 'k', name: 'K', substation: 'K', voltageKv: 220 },
       busbars: [{ label: 'BB', row: 0 }],
       bays: [
-        { col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'A', direction: 'down', id: 'a' } }] },
+        {
+          col: 0,
+          positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'A', direction: 'down', id: 'a' } }]
+        },
         { col: 1, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'B', id: 'b' } }] }
       ]
     });
@@ -1279,7 +1421,14 @@ describe('Port direction override (COALESCE)', () => {
       const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: true, defaultRouting: 'orthogonal' });
       doc.addChild(DiagramInstance.of({ id: 'k', libraryId: 'k' }));
       doc.addLine(
-        new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'k', connectionId: 'a' }, { kind: 'point', x: 0, y: 0 }], 'demand')
+        new CompositeLine(
+          newId(),
+          [
+            { kind: 'anchor', instanceId: 'k', connectionId: 'a' },
+            { kind: 'point', x: 0, y: 0 }
+          ],
+          'demand'
+        )
       );
       doc.resolveChildren(childResolver());
       return doc;
@@ -1359,12 +1508,20 @@ describe('Auto-facing policy', () => {
 
   // ALPHA (feeder authored 'right') tied to BRAVO (authored 'left'); BRAVO placed
   // at `bravoX`. A single overhead line between them, box mode, orthogonal.
-  const twoBoxDoc = (bravoX: number, opts: { autoFacing?: boolean; pinAlpha?: ExternalDirection; boxMode?: boolean } = {}) => {
+  const twoBoxDoc = (
+    bravoX: number,
+    opts: { autoFacing?: boolean; pinAlpha?: ExternalDirection; boxMode?: boolean } = {}
+  ) => {
     const box = (id: string, name: string, feederId: string, dir: ExternalDirection) =>
       buildDocument({
         meta: { id, name, substation: name, voltageKv: 400 },
         busbars: [{ label: 'BB', row: 0 }],
-        bays: [{ col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'L1', direction: dir, id: feederId } }] }]
+        bays: [
+          {
+            col: 0,
+            positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'L1', direction: dir, id: feederId } }]
+          }
+        ]
       });
     const res = new MapResolver(
       new Map([
@@ -1379,9 +1536,26 @@ describe('Auto-facing policy', () => {
       defaultRouting: 'orthogonal',
       autoFacing: opts.autoFacing ?? true
     });
-    doc.addChild(DiagramInstance.of({ id: 'al', libraryId: 'al', x: 0, y: 0, portDirections: opts.pinAlpha ? { 'a-b': opts.pinAlpha } : {} }));
+    doc.addChild(
+      DiagramInstance.of({
+        id: 'al',
+        libraryId: 'al',
+        x: 0,
+        y: 0,
+        portDirections: opts.pinAlpha ? { 'a-b': opts.pinAlpha } : {}
+      })
+    );
     doc.addChild(DiagramInstance.of({ id: 'br', libraryId: 'br', x: bravoX, y: 0 }));
-    doc.addLine(new CompositeLine(newId(), [{ kind: 'anchor', instanceId: 'al', connectionId: 'a-b' }, { kind: 'anchor', instanceId: 'br', connectionId: 'b-a' }], 'line'));
+    doc.addLine(
+      new CompositeLine(
+        newId(),
+        [
+          { kind: 'anchor', instanceId: 'al', connectionId: 'a-b' },
+          { kind: 'anchor', instanceId: 'br', connectionId: 'b-a' }
+        ],
+        'line'
+      )
+    );
     doc.resolveChildren(res);
     return doc;
   };
@@ -1427,8 +1601,11 @@ describe('Auto-facing policy', () => {
     const detail = twoBoxDoc(-500, { boxMode: false });
     expect(alphaSide(detail)).toBe('left');
     // The re-layout changes the child frame vs the authored ('right') layout.
-    const authoredWidth = new CompositeLayoutEngine().layout(twoBoxDoc(500, { boxMode: false })).children.find((c) => c.instance.id === 'al')!.frame.width;
-    const flippedWidth = new CompositeLayoutEngine().layout(detail).children.find((c) => c.instance.id === 'al')!.frame.width;
+    const authoredWidth = new CompositeLayoutEngine()
+      .layout(twoBoxDoc(500, { boxMode: false }))
+      .children.find((c) => c.instance.id === 'al')!.frame.width;
+    const flippedWidth = new CompositeLayoutEngine().layout(detail).children.find((c) => c.instance.id === 'al')!.frame
+      .width;
     expect(flippedWidth).not.toBe(authoredWidth);
   });
 
@@ -1514,7 +1691,7 @@ describe('Line names', () => {
     return { doc, engine, link };
   }
 
-  it('leaves an unnamed line\'s JSON unchanged (no name fields)', () => {
+  it("leaves an unnamed line's JSON unchanged (no name fields)", () => {
     const json = CompositeSerializer.toJSON(buildSouthCompositeWithLine());
     expect(json.lines[0]).not.toHaveProperty('name');
     expect(json.lines[0]).not.toHaveProperty('namePlacement');
@@ -1565,7 +1742,11 @@ describe('Line names', () => {
     stack.execute(new SetLineNameCommand(id, {}, { name: 'Tie 1', placement: DEFAULT_LINE_NAME_PLACEMENT }), doc);
     expect(doc.getLine(id)!.name).toBe('Tie 1');
     stack.execute(
-      new SetLineNameCommand(id, { name: 'Tie 1', placement: DEFAULT_LINE_NAME_PLACEMENT }, { name: 'Tie 1', placement: PLACEMENT }),
+      new SetLineNameCommand(
+        id,
+        { name: 'Tie 1', placement: DEFAULT_LINE_NAME_PLACEMENT },
+        { name: 'Tie 1', placement: PLACEMENT }
+      ),
       doc
     );
     expect(doc.getLine(id)!.namePlacement).toEqual(PLACEMENT);
@@ -1603,7 +1784,11 @@ describe('Line names', () => {
 });
 
 describe('Line names — placement', () => {
-  const P = (along: LineNamePlacement['along'], side: LineNamePlacement['side'], orientation: LineNamePlacement['orientation']) => ({
+  const P = (
+    along: LineNamePlacement['along'],
+    side: LineNamePlacement['side'],
+    orientation: LineNamePlacement['orientation']
+  ) => ({
     along,
     side,
     orientation
@@ -1616,7 +1801,9 @@ describe('Line names — placement', () => {
     { x: 0, y: 0 },
     { x: 0, y: 100 }
   ];
-  const ALL = LINE_NAME_ALONGS.flatMap((a) => LINE_NAME_SIDES.flatMap((s) => LINE_NAME_ORIENTATIONS.map((o) => P(a, s, o))));
+  const ALL = LINE_NAME_ALONGS.flatMap((a) =>
+    LINE_NAME_SIDES.flatMap((s) => LINE_NAME_ORIENTATIONS.map((o) => P(a, s, o)))
+  );
   // Signed side of point p relative to the reading-frame "above" normal at the line point.
   const reading = (pts: Point[]) => {
     const [a, b] = [pts[0], pts[pts.length - 1]];
@@ -1844,7 +2031,12 @@ describe('Line names — layout + export', () => {
       buildDocument({
         meta: { id, name: id.toUpperCase(), substation: id, voltageKv: 220 },
         busbars: [{ label: 'BB', row: 0 }],
-        bays: [{ col: 0, positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'T', direction: dir, id: 'tie' } }] }]
+        bays: [
+          {
+            col: 0,
+            positions: [{ type: 'line', row: 1, feeder: { asset: 'line', label: 'T', direction: dir, id: 'tie' } }]
+          }
+        ]
       });
     const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode: true, defaultRouting: 'orthogonal' });
     doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
@@ -1904,7 +2096,11 @@ describe('Line names — layout + export', () => {
     // Clearing the name restores the exact unnamed export.
     const unnamed = buildSouthComposite();
     unnamed.resolveChildren(resolver());
-    unnamed.addLine(CompositeLine.fromLink(new CompositeLayoutEngine().layout(unnamed).links.find((l) => l.connectionId === SHARED_LINK_ID)!));
+    unnamed.addLine(
+      CompositeLine.fromLink(
+        new CompositeLayoutEngine().layout(unnamed).links.find((l) => l.connectionId === SHARED_LINK_ID)!
+      )
+    );
     const base = new CompositeSvgExporter().export(unnamed);
     doc.setLineName(SHARED_LINK_ID, undefined, undefined);
     expect(new CompositeSvgExporter().export(doc).replace(/\d{4}-\d\d-\d\dT[^"<]*/g, '')).toBe(

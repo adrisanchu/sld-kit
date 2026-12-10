@@ -64,7 +64,7 @@ pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~
   placement), and with nothing in progress it leaves Draw for Move.
   - **Operate** reuses the adapter's explore mode (`explore`, `focusedId`,
     `onChildFocus`, `onElementActivate`). In box view, clicking a substation
-    *expands it in place* (core `layout(doc, { expanded })`): the box morphs
+    _expands it in place_ (core `layout(doc, { expanded })`): the box morphs
     into its drawing while the camera flies in. In detail view it just flies
     in. Then click a position to open or close it. A click outside or Escape
     collapses back.

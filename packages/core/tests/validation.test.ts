@@ -1,15 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  Serializer,
-  CompositeSerializer,
-  SldParseError,
-  SldDocument,
-  BusBar,
-  Position,
-  Connection,
-  element,
-  external
-} from '../src';
+import { SldParseError } from '@sld-kit/schema';
+import { Serializer, CompositeSerializer, SldDocument, BusBar, Position, Connection, element, external } from '../src';
 import { buildSouth400 } from './fixtures';
 
 describe('Serializer.check (non-throwing, all errors)', () => {
@@ -28,7 +19,13 @@ describe('Serializer.check (non-throwing, all errors)', () => {
         { id: 'dup', kind: 'busbar', label: 'a', row: 0 },
         { id: 'dup', kind: 'busbar', label: 'b', row: 1 }, // duplicate id
         { id: 'p', kind: 'position', label: 'p', type: 'line', row: 9, col: 0 }, // row out of range
-        { id: 'c', kind: 'connection', label: '', from: { kind: 'element', id: 'ghost' }, to: { kind: 'element', id: 'dup' } } // missing ref
+        {
+          id: 'c',
+          kind: 'connection',
+          label: '',
+          from: { kind: 'element', id: 'ghost' },
+          to: { kind: 'element', id: 'dup' }
+        } // missing ref
       ]
     };
     const { ok, errors } = Serializer.check(json);
@@ -68,7 +65,12 @@ describe('SldDocument.validate (live document)', () => {
     doc.addElement(new BusBar('bar', 'BB', 0));
     doc.addElement(new Position('p', 'L1', 'line', 1, 0));
     doc.addElement(new Connection('c', '', element('p'), element('ghost')));
-    expect(doc.validate().map((e) => e.message).join('\n')).toMatch(/references missing element ghost/);
+    expect(
+      doc
+        .validate()
+        .map((e) => e.message)
+        .join('\n')
+    ).toMatch(/references missing element ghost/);
   });
 
   it('is clean for a hand-wired bay built with the endpoint helpers', () => {
@@ -76,7 +78,9 @@ describe('SldDocument.validate (live document)', () => {
     doc.addElement(new BusBar('bar', 'BB', 0));
     doc.addElement(new Position('p', 'L1', 'line', 1, 0));
     doc.addElement(new Connection('c1', '', element('p'), element('bar')));
-    doc.addElement(new Connection('c2', '', element('p'), external({ asset: 'line', label: 'FEEDER A', direction: 'down' })));
+    doc.addElement(
+      new Connection('c2', '', element('p'), external({ asset: 'line', label: 'FEEDER A', direction: 'down' }))
+    );
     expect(doc.validate()).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   CompositeDocument,
   CompositeLayoutEngine,
@@ -7,8 +8,7 @@ import {
   DiagramInstance,
   MapResolver,
   Serializer,
-  buildDocument,
-  type ExternalDirection
+  buildDocument
 } from '../src';
 
 /** A one-bar substation with one feeder per entry (`id → side`). */

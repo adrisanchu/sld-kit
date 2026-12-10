@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Serializer, SldParseError, SLD_SCHEMA_VERSION, SldDocument, BusBar, Position } from '../src';
+import { SLD_SCHEMA_VERSION, SldParseError } from '@sld-kit/schema';
+import { Serializer, SldDocument, BusBar, Position } from '../src';
 import { buildSouth400 } from './fixtures';
 
 /** Deep clone through JSON, mimicking a localStorage save/load cycle. */

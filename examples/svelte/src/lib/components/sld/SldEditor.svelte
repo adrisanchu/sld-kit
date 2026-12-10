@@ -86,8 +86,7 @@
 
   // Display toggles (persisted). `colorClass` recolors the whole diagram by its
   // document voltage; the label flags drive which labels each view renders.
-  $: colorClass =
-    $sldEditorSettings.colorMode === 'by-voltage' ? voltageToken($docStore.meta.voltageKv) : null;
+  $: colorClass = $sldEditorSettings.colorMode === 'by-voltage' ? voltageToken($docStore.meta.voltageKv) : null;
   $: showPositionLabels = $sldEditorSettings.labelMode === 'all';
   $: showBusBarLabels = $sldEditorSettings.labelMode !== 'none';
   $: showConnectionLabels = $sldEditorSettings.labelMode !== 'none';
@@ -528,7 +527,7 @@
   }
 
   // ── Overlay derivations ────────────────────────────────────────────────────
-  $: draggedType = drag ? (doc.getElement(drag.id) as Position | undefined)?.type ?? 'line' : 'line';
+  $: draggedType = drag ? ((doc.getElement(drag.id) as Position | undefined)?.type ?? 'line') : 'line';
 
   // Ghost: position-tool hover, or drag target.
   $: ghost =

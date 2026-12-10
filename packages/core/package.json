@@ -1,6 +1,6 @@
 {
   "name": "@sld-kit/core",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Headless, framework-agnostic engine for single-line (electrical) diagrams: document model, grid layout, undo/redo commands, JSON serialization and PowerPoint-safe SVG export.",
   "type": "module",
   "sideEffects": false,
@@ -44,6 +44,9 @@
     "demo": "tsx tests/demo.ts",
     "prepublishOnly": "pnpm run build",
     "verify:pack": "pnpm run build && publint && attw --pack --ignore-rules cjs-resolves-to-esm"
+  },
+  "dependencies": {
+    "@sld-kit/schema": "workspace:^"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",

@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "minimal",
+    "name": "Minimal"
+  },
+  "grid": {
+    "rows": 2,
+    "cols": 1
+  },
+  "elements": [
+    {
+      "id": "bb",
+      "kind": "busbar",
+      "label": "BB1",
+      "row": 0
+    },
+    {
+      "id": "p",
+      "kind": "position",
+      "label": "BYP-1",
+      "type": "bypass",
+      "row": 1,
+      "col": 0,
+      "data": {
+        "owner": "Example"
+      }
+    },
+    {
+      "id": "c",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "p"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb"
+      }
+    }
+  ]
+}

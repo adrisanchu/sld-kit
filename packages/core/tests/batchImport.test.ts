@@ -1,13 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  ImportPlan,
-  planImport,
-  detectDocumentKind,
-  buildDocument,
-  Serializer,
-  type ImportContext,
-  type ImportInput
-} from '../src';
+import { detectDocumentKind } from '@sld-kit/schema';
+import { ImportPlan, planImport, buildDocument, Serializer, type ImportContext, type ImportInput } from '../src';
 
 const EMPTY: ImportContext = { existingIds: new Set(), existingNames: new Set() };
 

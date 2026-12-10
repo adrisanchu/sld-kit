@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { SldParseError } from '@sld-kit/schema';
 import {
   CommandStack,
   CompositeDocument,
   CompositeSerializer,
   DiagramInstance,
   RemoveChildCommand,
-  SetChildrenLockedCommand,
-  SldParseError
+  SetChildrenLockedCommand
 } from '../src';
 
 const cycle = (v: unknown) => JSON.parse(JSON.stringify(v));

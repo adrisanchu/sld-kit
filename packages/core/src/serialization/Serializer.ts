@@ -1,22 +1,27 @@
-import type { SldDocumentJson } from '../types';
+import {
+  checkDiagram,
+  registerDiagramMigration,
+  SLD_SCHEMA_VERSION,
+  SldParseError,
+  validateDiagram,
+  type Migration,
+  type SldDocumentJson
+} from '@sld-kit/schema';
 import { SldDocument } from '../SldDocument';
 import { elementFromJson } from '../elements/factory';
-import { SLD_SCHEMA_VERSION, SldParseError, DuplicateIdError, parseDocument, registerMigration, type Migration } from './validate';
-
-export { SLD_SCHEMA_VERSION, SldParseError, DuplicateIdError };
 
 /**
- * JSON (de)serialization of diagrams — the interchange format of the
- * library. Validation is hand-rolled structural checking (zero deps) and lives
- * in `./validate`; future schema versions register migrations keyed by their
- * FROM version, and `fromJSON` upgrades documents step by step before validating.
+ * JSON (de)serialization of diagrams. The format itself (its types,
+ * validation and migrations) lives in `@sld-kit/schema`; this class turns
+ * validated JSON into an `SldDocument` and back.
  *
  * The opaque `data` channel on elements and on `meta` is passed through
  * untouched — never validated, never interpreted (see the `data` docs).
  */
 export class Serializer {
+  /** Register a migration keyed by its FROM version (see `registerDiagramMigration`). */
   static registerMigration(fromVersion: number, migrate: Migration): void {
-    registerMigration(fromVersion, migrate);
+    registerDiagramMigration(fromVersion, migrate);
   }
 
   static toJSON(doc: SldDocument): SldDocumentJson {
@@ -44,9 +49,7 @@ export class Serializer {
    * collect every problem instead of throwing on the first.
    */
   static validate(input: unknown): SldDocumentJson {
-    const { errors, doc } = parseDocument(input);
-    if (!doc) throw errors[0];
-    return doc;
+    return validateDiagram(input);
   }
 
   /**
@@ -56,7 +59,6 @@ export class Serializer {
    * JSON without a round-trip per error.
    */
   static check(input: unknown): { ok: boolean; errors: SldParseError[] } {
-    const { errors } = parseDocument(input);
-    return { ok: errors.length === 0, errors };
+    return checkDiagram(input);
   }
 }

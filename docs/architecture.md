@@ -160,8 +160,8 @@ geographic or maintenance overlays are others.
   polylines. `worldLines(layout)` flattens a `CompositeLayout` into
   world-space `{ key, points }[]` (links, manual lines, and each child's internal
   connections mapped through its `Transform2D`); a consumer `resolveFlow(key) =>
-  FlowStyle` maps each line to `{ active, direction, speed, intensity, dashed,
-  colorClass }` — the flow analogue of a `FormatResolver`. Motion is pure CSS
+FlowStyle` maps each line to `{ active, direction, speed, intensity, dashed,
+colorClass }` — the flow analogue of a `FormatResolver`. Motion is pure CSS
   (`stroke-dashoffset` on a round-capped near-zero dash), so hundreds of lines
   stay cheap; inactive lines render greyed and dotless, and a `paused` prop plus
   a `prefers-reduced-motion` rule freeze it for offscreen/accessibility cases.

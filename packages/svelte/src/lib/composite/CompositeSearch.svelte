@@ -69,7 +69,13 @@
 <svelte:window on:keydown={onWindowKeydown} on:pointerdown|capture={onWindowPointerdown} />
 
 <div bind:this={root} class="relative inline-flex">
-  <button type="button" title={L.button} aria-expanded={external ? undefined : open} class={btnClass} on:click={trigger}>
+  <button
+    type="button"
+    title={L.button}
+    aria-expanded={external ? undefined : open}
+    class={btnClass}
+    on:click={trigger}
+  >
     <span class="sr-only">{L.button}</span>
     <Search class="h-4 w-4" />
   </button>

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   BusBar,
   Connection,
@@ -11,7 +12,6 @@ import {
   external,
   type ConnectionGeometry,
   type DiagramLayout,
-  type ExternalDirection,
   type PositionGeometry
 } from '../src';
 import { buildSouth220 } from './fixtures';
@@ -36,7 +36,11 @@ const barY = (layout: DiagramLayout, id: string): number => {
  * Double bus: BB1 (row 1), BB2 (row 2), one bay above (row 0) and one below
  * (row 3), each wired to both bars, with an "Automatic" (tap-less) feeder.
  */
-function outerBays(dirAbove: ExternalDirection, dirBelow: ExternalDirection, tapAbove?: 'above' | 'below'): SldDocument {
+function outerBays(
+  dirAbove: ExternalDirection,
+  dirBelow: ExternalDirection,
+  tapAbove?: 'above' | 'below'
+): SldDocument {
   const doc = new SldDocument({ id: 'd', name: 'x' }, { rows: 4, cols: 2 });
   doc.addElement(new BusBar('bb-1', 'BB1', 1));
   doc.addElement(new BusBar('bb-2', 'BB2', 2));
@@ -47,9 +51,16 @@ function outerBays(dirAbove: ExternalDirection, dirBelow: ExternalDirection, tap
     doc.addElement(new Connection(`${p}-2`, '', element(p), element('bb-2')));
   }
   doc.addElement(
-    new Connection('f-up', '', element('p-up', tapAbove), external({ asset: 'line', label: 'F UP', direction: dirAbove }))
+    new Connection(
+      'f-up',
+      '',
+      element('p-up', tapAbove),
+      external({ asset: 'line', label: 'F UP', direction: dirAbove })
+    )
   );
-  doc.addElement(new Connection('f-dn', '', element('p-dn'), external({ asset: 'line', label: 'F DN', direction: dirBelow })));
+  doc.addElement(
+    new Connection('f-dn', '', element('p-dn'), external({ asset: 'line', label: 'F DN', direction: dirBelow }))
+  );
   return doc;
 }
 
@@ -111,7 +122,14 @@ describe('Automatic connection point (tap omitted)', () => {
     for (const col of [0, 1, 2]) {
       doc.addElement(new Position(`p${col}`, `P${col}`, 'line', 0, col));
       doc.addElement(new Connection(`c${col}`, '', element(`p${col}`), element('bb')));
-      doc.addElement(new Connection(`f${col}`, '', element(`p${col}`), external({ asset: 'line', label: `F${col}`, direction: 'left' })));
+      doc.addElement(
+        new Connection(
+          `f${col}`,
+          '',
+          element(`p${col}`),
+          external({ asset: 'line', label: `F${col}`, direction: 'left' })
+        )
+      );
     }
     const layout = new LayoutEngine().layout(doc);
     const runY = (id: string) => conn(layout, id).points[1].y;

@@ -76,7 +76,8 @@
     goto(`${base}/sld`);
   }
 
-  const isDemo = (demoId: string) => SLD_DEMOS.some((d) => d.id === demoId) || SLD_COMPOSITE_DEMOS.some((d) => d.id === demoId);
+  const isDemo = (demoId: string) =>
+    SLD_DEMOS.some((d) => d.id === demoId) || SLD_COMPOSITE_DEMOS.some((d) => d.id === demoId);
 
   /**
    * (Re)write a demo from its seed. A composite references its child diagrams
@@ -194,7 +195,9 @@
     {/if}
   </div>
   {#if doc || compositeDoc}
-    <div class="flex justify-between flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-sm text-muted-foreground sm:pl-11 lg:shrink-0">
+    <div
+      class="flex justify-between flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-sm text-muted-foreground sm:pl-11 lg:shrink-0"
+    >
       {#if doc}
         <label class="flex items-center gap-1.5">
           <span>Substation</span>

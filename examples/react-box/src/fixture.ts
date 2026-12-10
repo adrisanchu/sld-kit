@@ -92,7 +92,12 @@ function buildSub(sub: Sub): SldDocument {
         type: f.type ?? 'line',
         label: f.label,
         row,
-        feeder: { asset: f.type === 'demand' ? 'demand' : 'line', label: f.name ?? f.label, direction: f.direction, id: f.id }
+        feeder: {
+          asset: f.type === 'demand' ? 'demand' : 'line',
+          label: f.name ?? f.label,
+          direction: f.direction,
+          id: f.id
+        }
       }
     ]
   });
@@ -129,7 +134,12 @@ function buildSub(sub: Sub): SldDocument {
 // ── The six fictional substations ────────────────────────────────────────────
 const SUBS: Sub[] = [
   {
-    id: 'lib-alpha', name: 'ALPHA', buses: [29925], kv: 400, x: 0, y: 0,
+    id: 'lib-alpha',
+    name: 'ALPHA',
+    buses: [29925],
+    kv: 400,
+    x: 0,
+    y: 0,
     tags: { community: 'Highmoor', commissioning: 'In service' },
     feeders: [
       { id: 'alpha-bravo', label: 'L1', direction: 'right' },
@@ -137,7 +147,12 @@ const SUBS: Sub[] = [
     ]
   },
   {
-    id: 'lib-bravo', name: 'BRAVO', buses: [29915], kv: 400, x: 560, y: 0,
+    id: 'lib-bravo',
+    name: 'BRAVO',
+    buses: [29915],
+    kv: 400,
+    x: 560,
+    y: 0,
     tags: { community: 'Eastmarch', commissioning: 'In service' },
     feeders: [{ id: 'bravo-alpha', label: 'L1', direction: 'left' }]
   },
@@ -145,17 +160,35 @@ const SUBS: Sub[] = [
     // Double bus: T1 (to ALPHA) on BB1; L2 (to DELTA) and two demands on BB2,
     // D3 right below T1. Their long names crowd the box's bottom edge, so the
     // box view staggers the two hanging ties.
-    id: 'lib-charlie', name: 'CHARLIE', buses: [39770, 39771], kv: 220, x: 0, y: 430,
+    id: 'lib-charlie',
+    name: 'CHARLIE',
+    buses: [39770, 39771],
+    kv: 220,
+    x: 0,
+    y: 430,
     tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'charlie-alpha', label: 'T1', direction: 'up', bar: 1 },
       { id: 'charlie-delta', label: 'L2', direction: 'right', bar: 2 },
       { id: 'charlie-dem', label: 'D2', name: 'Consumer 2 (350 MW)', direction: 'down', type: 'demand', bar: 2 },
-      { id: 'charlie-dem3', label: 'D3', name: 'Consumer 3 (400 MW)', direction: 'down', type: 'demand', bar: 2, col: 0 }
+      {
+        id: 'charlie-dem3',
+        label: 'D3',
+        name: 'Consumer 3 (400 MW)',
+        direction: 'down',
+        type: 'demand',
+        bar: 2,
+        col: 0
+      }
     ]
   },
   {
-    id: 'lib-delta', name: 'DELTA', buses: [39910], kv: 220, x: 800, y: 430,
+    id: 'lib-delta',
+    name: 'DELTA',
+    buses: [39910],
+    kv: 220,
+    x: 800,
+    y: 430,
     tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'delta-charlie', label: 'L2', direction: 'left' },
@@ -163,7 +196,12 @@ const SUBS: Sub[] = [
     ]
   },
   {
-    id: 'lib-echo', name: 'ECHO', buses: [39775], kv: 220, x: 1360, y: 430,
+    id: 'lib-echo',
+    name: 'ECHO',
+    buses: [39775],
+    kv: 220,
+    x: 1360,
+    y: 430,
     tags: { community: 'Southreach', commissioning: 'Under construction' },
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
@@ -171,7 +209,12 @@ const SUBS: Sub[] = [
     ]
   },
   {
-    id: 'lib-foxtrot', name: 'FOXTROT', buses: [39831], kv: 220, x: 1360, y: 860,
+    id: 'lib-foxtrot',
+    name: 'FOXTROT',
+    buses: [39831],
+    kv: 220,
+    x: 1360,
+    y: 860,
     tags: { community: 'Southreach', commissioning: 'Planned' },
     feeders: [
       { id: 'foxtrot-echo', label: 'L3', direction: 'up' },
@@ -180,7 +223,11 @@ const SUBS: Sub[] = [
   }
 ];
 
-const anchor = (instanceId: string, connectionId: string): LineVertexJson => ({ kind: 'anchor', instanceId, connectionId });
+const anchor = (instanceId: string, connectionId: string): LineVertexJson => ({
+  kind: 'anchor',
+  instanceId,
+  connectionId
+});
 
 // ── Line ratings (numeric labels) ────────────────────────────────────────────
 /**
@@ -285,16 +332,18 @@ export function buildBoxComposite(): CompositeDocument {
   // A line may also carry its own name, drawn by the core layout (here below the
   // horizontal tie, clear of its rating rows above it).
   const addLine = (id: string, vertices: LineVertexJson[], kind: CompositeLineKind, name?: string) =>
-    composite.addLine(
-      new CompositeLine(id, vertices, kind, undefined, ratingData(id), name, name ? BELOW : undefined)
-    );
+    composite.addLine(new CompositeLine(id, vertices, kind, undefined, ratingData(id), name, name ? BELOW : undefined));
   addLine(
     'l-alpha-bravo',
     [anchor('lib-alpha', 'alpha-bravo'), anchor('lib-bravo', 'bravo-alpha')],
     'line',
     'L-220 kV Alpha-Bravo'
   );
-  addLine('l-alpha-charlie', [anchor('lib-alpha', 'alpha-charlie'), anchor('lib-charlie', 'charlie-alpha')], 'transformer');
+  addLine(
+    'l-alpha-charlie',
+    [anchor('lib-alpha', 'alpha-charlie'), anchor('lib-charlie', 'charlie-alpha')],
+    'transformer'
+  );
   addLine('l-charlie-delta', [anchor('lib-charlie', 'charlie-delta'), anchor('lib-delta', 'delta-charlie')], 'line');
   addLine('l-delta-echo', [anchor('lib-delta', 'delta-echo'), anchor('lib-echo', 'echo-delta')], 'cable');
   addLine('l-echo-foxtrot', [anchor('lib-echo', 'echo-foxtrot'), anchor('lib-foxtrot', 'foxtrot-echo')], 'line');

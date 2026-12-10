@@ -1,4 +1,4 @@
-import type { ElementId } from '../types';
+import type { ElementId } from '@sld-kit/schema';
 import type { ElementGeometry, ConnectionGeometry } from './LayoutEngine';
 import type { Point } from './geometry';
 

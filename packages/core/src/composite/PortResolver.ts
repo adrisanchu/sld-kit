@@ -66,7 +66,8 @@ export class PortResolver {
     // Box perimeter in box view — except an expanded child, which is real detail
     // geometry: its feeders attach at the drawing's arrow tips, inside the child's
     // frame, so the port carries that frame for the router to escape.
-    if (this.boxMode && !child.expanded) return new Port(child.transform.apply(this.perimeterPoint(feeder)), feeder.worldSide);
+    if (this.boxMode && !child.expanded)
+      return new Port(child.transform.apply(this.perimeterPoint(feeder)), feeder.worldSide);
     return new Port(child.transform.apply(feeder.localAt), feeder.worldSide, child.worldBounds);
   }
 

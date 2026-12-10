@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ExternalDirection } from '@sld-kit/schema';
 import {
   CommandStack,
   CompositeDocument,
@@ -13,7 +14,6 @@ import {
   tidyCommand,
   type BaySpec,
   type CompositeLayout,
-  type ExternalDirection,
   type Rect
 } from '../src';
 
