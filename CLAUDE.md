@@ -21,10 +21,11 @@ Run from the repo root (pnpm workspace). Uses `pnpm@10`.
 
 ```bash
 pnpm install
-pnpm check            # typecheck + lint + test across all packages (do this before pushing)
+pnpm check            # typecheck + lint + format:check + test across all packages (do this before pushing)
 pnpm run build        # build every package (pnpm -r, in dependency order core → svelte)
 pnpm run lint         # eslint . at root
-pnpm run format       # prettier --write
+pnpm run format       # prettier --write (whole repo; CI fails on any unformatted file)
+pnpm run check:packages # pack every package as `pnpm publish` would and check the manifests (run after build)
 
 # Schema package (the format)
 pnpm --filter @sld-kit/schema test            # vitest: codes, conformance suite, JSON Schema (Ajv), drift
@@ -57,7 +58,7 @@ pnpm run build:example:react                         # static SPA → examples/r
 
 **Build ordering gotcha:** every package's `dist` is gitignored, and dependents resolve types from it: core resolves `@sld-kit/schema` from `packages/schema/dist`, the adapters resolve core (and, through it, schema) from their `dist`. So **build before running `pnpm run typecheck` or core's tests at the root** (`pnpm run build` goes schema → core → adapters; CI runs it first for this reason). If something can't resolve `@sld-kit/schema` or `@sld-kit/core`, run `pnpm --filter @sld-kit/schema build` (then core). Likewise the React examples' `ssr-smoke.mjs` tests render the **built** `@sld-kit/react` `dist` (and match exact markup, attribute order included): rebuild the adapter before `pnpm check` after changing it.
 
-Note `eslint` and `prettier` only have root-level scripts — run them as `pnpm -w run lint` / `pnpm -w run format` from a subdirectory.
+Note `eslint` and `prettier` only have root-level scripts — run them as `pnpm -w run lint` / `pnpm -w run format` from a subdirectory. The whole repo is Prettier-clean and CI enforces it (`format:check`) for every source type, `.svelte` included (`prettier-plugin-svelte` **3.x**: 4.x requires Svelte 5 and crashes on these Svelte 4 components), so just run `pnpm run format` after editing. The format scripts also read `.git/info/exclude`, so anything kept private through git is never formatted (and never named in a committed file).
 
 ## Architecture
 
@@ -125,8 +126,8 @@ Also: `tsup` must **not** use `treeshake` here — it routes the bundle through 
 
 ## Release
 
-`.github/workflows/release.yml` publishes on push to `main`: bump a package's `package.json` `version`, commit, push → that package publishes (each step checks the npm registry first, so it's idempotent; version-less pushes validate but publish nothing). `.github/workflows/ci.yml` runs build → typecheck → lint → test → `verify:pack` on PRs.
+`.github/workflows/release.yml` publishes on push to `main`: bump a package's `package.json` `version`, commit, push → that package publishes (each step checks the npm registry first, so it's idempotent; version-less pushes validate but publish nothing). `.github/workflows/ci.yml` runs build → typecheck → lint → format:check → test → `verify:pack` → `check:packages` on PRs; the release workflow runs the same gates before publishing.
 
-**Publish order and `workspace:` ranges.** Internal dependencies use the pnpm workspace protocol (core's `"@sld-kit/schema": "workspace:^"`, the adapters' `@sld-kit/core` dev dep). Only **`pnpm publish`** rewrites it to a real range (`^0.1.0`); `npm publish` ships the literal `workspace:^` and breaks every consumer's install. Publish `schema` before `core` (core's published dependency must exist first), then the adapters.
+**Publish order and `workspace:` ranges.** Internal dependencies use the pnpm workspace protocol (core's `"@sld-kit/schema": "workspace:^"`, the adapters' `@sld-kit/core` dev dep). Only **`pnpm publish`** rewrites it to a real range (`^0.1.0`); `npm publish` ships the literal `workspace:^` and breaks every consumer's install. The release workflow publishes `schema` → `core` → `svelte` / `react` (each package's dependencies reach the registry first), every step with `pnpm publish`. `scripts/check-packages.mjs` (`pnpm run check:packages`, in CI and release) packs each package and fails on a surviving `workspace:` range, on an internal range that excludes the local version (e.g. an adapter still peering on an older core after a core bump), or on any `npm publish` in `release.yml`.
 
 `verify:pack` (publint + attw) exists only on `schema`, `core` and `react` (schema's attw skips its two JSON subpaths: no types to check, and node10 can't resolve `exports` subpaths). **`@sld-kit/svelte` has none by design** — `svelte-package` ships `.svelte` files in `dist/`, so its `index.d.ts` imports `'./SldCanvas.svelte'`, which attw can't resolve (false-positive `Internal resolution error`). svelte is still covered by the `pnpm -r` build/typecheck/lint/test steps. Don't "fix" this by adding the script; see the note in `ci.yml` and `packages/README.md`.

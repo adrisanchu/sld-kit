@@ -19,17 +19,19 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Build first: the adapters' typecheck resolves @sld-kit/core's types
-      # from packages/core/dist (gitignored), so core must be built beforehand.
-      # Runs in workspace dependency order (core → svelte/react).
+      # Build first: dependents resolve types from each package's dist/
+      # (gitignored) — core from packages/schema/dist, the adapters from
+      # packages/core/dist. Runs in workspace dependency order
+      # (schema → core → svelte/react).
       - run: pnpm run build
 
       - run: pnpm run typecheck
       - run: pnpm run lint
+      - run: pnpm run format:check
       - run: pnpm run test
 
       # publint + attw (guards the publishable artifacts; rebuilds each package).
-      # Only core and react: both are tsup bundles with one self-contained
+      # Only schema, core and react: all tsup bundles with one self-contained
       # index.d.ts. @sld-kit/svelte has NO verify:pack script on purpose —
       # svelte-package ships the .svelte sources in dist/, so its index.d.ts
       # imports './SldCanvas.svelte', which attw cannot resolve (it reports a
@@ -37,5 +39,11 @@ jobs:
       # publint alone does pass there. svelte is still fully covered by the
       # pnpm -r build / typecheck / lint / test steps above — don't "fix" this
       # by adding the script.
+      - run: pnpm --filter @sld-kit/schema run verify:pack
       - run: pnpm --filter @sld-kit/core run verify:pack
       - run: pnpm --filter @sld-kit/react run verify:pack
+
+      # Packs every package as `pnpm publish` would: no `workspace:` range may
+      # survive, internal ranges must include the local versions, and the
+      # release workflow must never use `npm publish`.
+      - run: pnpm run check:packages
