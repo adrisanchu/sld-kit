@@ -1,0 +1,509 @@
+{
+  "$comment": "SLD format conformance suite. Each entry is one file: a valid one must load with no errors; an invalid one must report exactly `codes` (see DIAGRAM_RULES / COMPOSITE_RULES), in order. `description` is informative only.",
+  "entries": [
+    {
+      "file": "diagram/valid/south-400.json",
+      "kind": "diagram",
+      "valid": true,
+      "codes": [],
+      "description": "Explicitly wired 400 kV level: double bus bar, coupler, line and transformer bays."
+    },
+    {
+      "file": "diagram/valid/south-220.json",
+      "kind": "diagram",
+      "valid": true,
+      "codes": [],
+      "description": "Explicitly wired 220 kV level sharing a transformer link with South 400."
+    },
+    {
+      "file": "diagram/valid/west-400.json",
+      "kind": "diagram",
+      "valid": true,
+      "codes": [],
+      "description": "Declaratively built 400 kV level (buildDocument) with tie-line feeders."
+    },
+    {
+      "file": "diagram/valid/minimal.json",
+      "kind": "diagram",
+      "valid": true,
+      "codes": [],
+      "description": "Smallest useful diagram: read-optional fields (colSpan, subElements, timestamps) omitted, a custom position type and a data bag."
+    },
+    {
+      "file": "composite/valid/south-west.json",
+      "kind": "composite",
+      "valid": true,
+      "codes": [],
+      "description": "Three diagrams auto-linked by shared connection ids."
+    },
+    {
+      "file": "composite/valid/south-with-line.json",
+      "kind": "composite",
+      "valid": true,
+      "codes": [],
+      "description": "Two diagrams joined by a manual line."
+    },
+    {
+      "file": "composite/valid/minimal.json",
+      "kind": "composite",
+      "valid": true,
+      "codes": [],
+      "description": "Empty composite: `lines` and timestamps omitted."
+    },
+    {
+      "file": "diagram/invalid/D001-not-an-object.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D001"],
+      "description": "Document is not a valid JSON object"
+    },
+    {
+      "file": "diagram/invalid/D002-version-not-integer.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D002"],
+      "description": "Missing schema version number"
+    },
+    {
+      "file": "diagram/invalid/D003-version-too-new.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D003"],
+      "description": "Unsupported schema version 3 (maximum: 2)"
+    },
+    {
+      "file": "diagram/invalid/D004-version-no-migration.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D004"],
+      "description": "No migration available from version 0"
+    },
+    {
+      "file": "diagram/invalid/D010-missing-meta.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D010"],
+      "description": "Missing meta block"
+    },
+    {
+      "file": "diagram/invalid/D011-empty-meta-id.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D011"],
+      "description": "Invalid meta.id"
+    },
+    {
+      "file": "diagram/invalid/D012-meta-name-not-string.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D012"],
+      "description": "Invalid meta.name"
+    },
+    {
+      "file": "diagram/invalid/D020-missing-grid.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D020"],
+      "description": "Missing grid block"
+    },
+    {
+      "file": "diagram/invalid/D021-negative-grid-rows.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D021"],
+      "description": "Invalid grid dimensions"
+    },
+    {
+      "file": "diagram/invalid/D030-missing-elements.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D030"],
+      "description": "Missing element list"
+    },
+    {
+      "file": "diagram/invalid/D040-element-without-id.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D040"],
+      "description": "Element without id"
+    },
+    {
+      "file": "diagram/invalid/D041-duplicate-id.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D041"],
+      "description": "Duplicate id: c1"
+    },
+    {
+      "file": "diagram/invalid/D042-label-not-string.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D042"],
+      "description": "Element bb1: invalid label"
+    },
+    {
+      "file": "diagram/invalid/D043-unknown-element-kind.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D043"],
+      "description": "Element f1: unknown kind \"breaker\""
+    },
+    {
+      "file": "diagram/invalid/D050-busbar-row-out-of-range.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D050"],
+      "description": "Bus bar bb1: row out of range"
+    },
+    {
+      "file": "diagram/invalid/D060-empty-position-type.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D060"],
+      "description": "Position p1: missing type"
+    },
+    {
+      "file": "diagram/invalid/D061-position-row-out-of-range.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D061"],
+      "description": "Position p1: row out of range"
+    },
+    {
+      "file": "diagram/invalid/D062-position-col-out-of-range.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D062"],
+      "description": "Position p2: column out of range"
+    },
+    {
+      "file": "diagram/invalid/D063-subelements-not-array.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D063"],
+      "description": "Position p1: invalid subElements"
+    },
+    {
+      "file": "diagram/invalid/D064-invalid-state.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D064"],
+      "description": "Position p1: invalid state (expected \"open\" or \"closed\")"
+    },
+    {
+      "file": "diagram/invalid/D065-position-on-busbar-row.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D065"],
+      "description": "Position p1: shares a row with a bus bar"
+    },
+    {
+      "file": "diagram/invalid/D070-endpoint-not-object.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D070"],
+      "description": "Connection c1: invalid from endpoint"
+    },
+    {
+      "file": "diagram/invalid/D071-element-endpoint-without-id.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D071", "D090"],
+      "description": "Connection c1: from endpoint without id / Connection c1: references missing element undefined"
+    },
+    {
+      "file": "diagram/invalid/D072-invalid-tap.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D072"],
+      "description": "Connection c1: invalid connection point (tap)"
+    },
+    {
+      "file": "diagram/invalid/D073-unknown-external-asset.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D073"],
+      "description": "Connection f1: unknown external asset \"windmill\""
+    },
+    {
+      "file": "diagram/invalid/D074-external-label-not-string.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D074"],
+      "description": "Connection f1: invalid external label"
+    },
+    {
+      "file": "diagram/invalid/D075-invalid-external-direction.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D075"],
+      "description": "Connection f1: invalid external direction"
+    },
+    {
+      "file": "diagram/invalid/D076-invalid-lane-side.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D076"],
+      "description": "Connection f1: invalid lane side"
+    },
+    {
+      "file": "diagram/invalid/D077-three-winding-without-branch.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D077"],
+      "description": "Connection t3: a three-winding transformer needs a branch (its third winding)"
+    },
+    {
+      "file": "diagram/invalid/D078-branch-without-id.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D078"],
+      "description": "Connection t3: branch without id"
+    },
+    {
+      "file": "diagram/invalid/D079-branch-label-not-string.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D079"],
+      "description": "Connection t3: invalid branch label"
+    },
+    {
+      "file": "diagram/invalid/D080-branch-on-non-three-winding.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D080"],
+      "description": "Connection f1: only a three-winding transformer (transformer3w) has a branch"
+    },
+    {
+      "file": "diagram/invalid/D081-unknown-endpoint-kind.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D081"],
+      "description": "Connection c1: unknown endpoint kind"
+    },
+    {
+      "file": "diagram/invalid/D090-endpoint-references-missing-element.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D090"],
+      "description": "Connection c1: references missing element ghost"
+    },
+    {
+      "file": "diagram/invalid/D091-connection-to-connection.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D091"],
+      "description": "Connection c1: cannot connect to another connection"
+    },
+    {
+      "file": "diagram/invalid/D092-branch-id-already-used.json",
+      "kind": "diagram",
+      "valid": false,
+      "codes": ["D092"],
+      "description": "Connection t3: branch id \"p1\" is already used"
+    },
+    {
+      "file": "composite/invalid/C001-not-an-object.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C001"],
+      "description": "Composite is not a valid JSON object"
+    },
+    {
+      "file": "composite/invalid/C002-missing-version.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C002"],
+      "description": "Missing composite schema version number"
+    },
+    {
+      "file": "composite/invalid/C003-version-too-new.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C003"],
+      "description": "Unsupported composite version 3 (maximum: 2)"
+    },
+    {
+      "file": "composite/invalid/C004-not-a-composite.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C004"],
+      "description": "Document is not a composite"
+    },
+    {
+      "file": "composite/invalid/C010-missing-meta.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C010"],
+      "description": "Missing meta block"
+    },
+    {
+      "file": "composite/invalid/C011-empty-meta-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C011"],
+      "description": "Invalid meta.id"
+    },
+    {
+      "file": "composite/invalid/C012-meta-name-not-string.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C012"],
+      "description": "Invalid meta.name"
+    },
+    {
+      "file": "composite/invalid/C020-missing-children.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C020"],
+      "description": "Missing child list"
+    },
+    {
+      "file": "composite/invalid/C021-child-without-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C021"],
+      "description": "Child without id"
+    },
+    {
+      "file": "composite/invalid/C022-duplicate-child-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C022"],
+      "description": "Duplicate child id: c1"
+    },
+    {
+      "file": "composite/invalid/C023-empty-library-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C023"],
+      "description": "Child c1: invalid libraryId"
+    },
+    {
+      "file": "composite/invalid/C024-transform-not-number.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C024"],
+      "description": "Child c1: invalid transform"
+    },
+    {
+      "file": "composite/invalid/C025-invalid-label-anchor.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C025"],
+      "description": "Child c2: invalid labelAnchor"
+    },
+    {
+      "file": "composite/invalid/C026-label-direction-not-number.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C026"],
+      "description": "Child c2: invalid labelDirection"
+    },
+    {
+      "file": "composite/invalid/C027-port-directions-not-object.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C027"],
+      "description": "Child c2: invalid portDirections"
+    },
+    {
+      "file": "composite/invalid/C028-invalid-port-direction.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C028"],
+      "description": "Child c2: invalid port direction \"north\" for f1"
+    },
+    {
+      "file": "composite/invalid/C029-locked-not-boolean.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C029"],
+      "description": "Child c2: invalid locked (expected true or false)"
+    },
+    {
+      "file": "composite/invalid/C040-lines-not-array.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C040"],
+      "description": "Invalid line list"
+    },
+    {
+      "file": "composite/invalid/C041-line-without-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C041"],
+      "description": "Line without id"
+    },
+    {
+      "file": "composite/invalid/C042-duplicate-line-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C042"],
+      "description": "Duplicate line id: l1"
+    },
+    {
+      "file": "composite/invalid/C043-empty-line-kind.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C043"],
+      "description": "Line l1: invalid kind"
+    },
+    {
+      "file": "composite/invalid/C044-empty-line-routing.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C044"],
+      "description": "Line l1: invalid routing"
+    },
+    {
+      "file": "composite/invalid/C045-line-name-not-string.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C045"],
+      "description": "Line l1: invalid name"
+    },
+    {
+      "file": "composite/invalid/C046-invalid-name-placement.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C046"],
+      "description": "Line l1: invalid name placement"
+    },
+    {
+      "file": "composite/invalid/C047-too-few-vertices.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C047"],
+      "description": "Line l1: needs at least two vertices"
+    },
+    {
+      "file": "composite/invalid/C048-invalid-point-vertex.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C048"],
+      "description": "Line l1: invalid point vertex"
+    },
+    {
+      "file": "composite/invalid/C049-invalid-rel-vertex.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C049"],
+      "description": "Line l1: invalid rel vertex"
+    },
+    {
+      "file": "composite/invalid/C050-invalid-anchor-vertex.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C050"],
+      "description": "Line l1: invalid anchor vertex"
+    },
+    {
+      "file": "composite/invalid/C051-unknown-vertex-kind.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C051"],
+      "description": "Line l1: unknown vertex kind"
+    }
+  ]
+}

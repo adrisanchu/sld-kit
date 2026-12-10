@@ -1,0 +1,285 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "west-400",
+    "name": "West 400 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "substation": "West",
+    "voltageKv": 400
+  },
+  "grid": {
+    "rows": 5,
+    "cols": 3
+  },
+  "elements": [
+    {
+      "id": "018af1cf-66b2-469a-93f1-0f4c4cf08331",
+      "kind": "busbar",
+      "label": "BB1",
+      "row": 0
+    },
+    {
+      "id": "0f55028e-1ea3-45da-b426-5028c9124630",
+      "kind": "busbar",
+      "label": "BB2",
+      "row": 4
+    },
+    {
+      "id": "3b0527b8-f9de-4adc-9e0b-42f7c98c3a56",
+      "kind": "position",
+      "label": "L1",
+      "type": "line",
+      "row": 1,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "230ad0d9-7926-4bdc-8524-9ef64f310059",
+      "kind": "position",
+      "label": "C1",
+      "type": "central",
+      "row": 2,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "e33a8c79-8b79-4169-a656-baf1eeb2a031",
+      "kind": "position",
+      "label": "S1",
+      "type": "storage",
+      "row": 1,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "d20b68ac-41cd-4e75-bab6-bc81921d7277",
+      "kind": "position",
+      "label": "C2",
+      "type": "central",
+      "row": 2,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "c7daa3af-b33e-44fd-a589-e268c262ed26",
+      "kind": "position",
+      "label": "D1",
+      "type": "demand",
+      "row": 3,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "daf78784-7265-42b4-863b-2ca3d8ea72ac",
+      "kind": "position",
+      "label": "C3",
+      "type": "central",
+      "row": 2,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "b404c74d-dae2-48e6-877b-cda7619fbfdc",
+      "kind": "position",
+      "label": "L3",
+      "type": "line",
+      "row": 3,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "24526d63-6531-44cd-9c09-ac496863067f",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "3b0527b8-f9de-4adc-9e0b-42f7c98c3a56"
+      },
+      "to": {
+        "kind": "element",
+        "id": "018af1cf-66b2-469a-93f1-0f4c4cf08331"
+      }
+    },
+    {
+      "id": "ec5c0e6d-1a04-4c64-9345-3c64566080d2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "3b0527b8-f9de-4adc-9e0b-42f7c98c3a56"
+      },
+      "to": {
+        "kind": "element",
+        "id": "230ad0d9-7926-4bdc-8524-9ef64f310059"
+      }
+    },
+    {
+      "id": "699cf229-7af6-4ccb-9e76-6bddcd0ad800",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "230ad0d9-7926-4bdc-8524-9ef64f310059"
+      },
+      "to": {
+        "kind": "element",
+        "id": "0f55028e-1ea3-45da-b426-5028c9124630"
+      }
+    },
+    {
+      "id": "14c94962-cec7-43aa-9af2-e9fb12e513b5",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "e33a8c79-8b79-4169-a656-baf1eeb2a031"
+      },
+      "to": {
+        "kind": "element",
+        "id": "018af1cf-66b2-469a-93f1-0f4c4cf08331"
+      }
+    },
+    {
+      "id": "582fda8d-f6f5-4a15-8e97-f692bd387b0e",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "e33a8c79-8b79-4169-a656-baf1eeb2a031"
+      },
+      "to": {
+        "kind": "element",
+        "id": "d20b68ac-41cd-4e75-bab6-bc81921d7277"
+      }
+    },
+    {
+      "id": "2152d2c5-1354-4957-a90c-1cd215ed0006",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "d20b68ac-41cd-4e75-bab6-bc81921d7277"
+      },
+      "to": {
+        "kind": "element",
+        "id": "c7daa3af-b33e-44fd-a589-e268c262ed26"
+      }
+    },
+    {
+      "id": "e3ae6989-965c-47a1-bc20-a8ea81c63d1a",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "c7daa3af-b33e-44fd-a589-e268c262ed26"
+      },
+      "to": {
+        "kind": "element",
+        "id": "0f55028e-1ea3-45da-b426-5028c9124630"
+      }
+    },
+    {
+      "id": "9156e23e-01f9-41a5-bfce-66264fad9226",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "daf78784-7265-42b4-863b-2ca3d8ea72ac"
+      },
+      "to": {
+        "kind": "element",
+        "id": "018af1cf-66b2-469a-93f1-0f4c4cf08331"
+      }
+    },
+    {
+      "id": "2fe5a251-3287-4104-a689-3290078231da",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "daf78784-7265-42b4-863b-2ca3d8ea72ac"
+      },
+      "to": {
+        "kind": "element",
+        "id": "b404c74d-dae2-48e6-877b-cda7619fbfdc"
+      }
+    },
+    {
+      "id": "bea85bac-8a9d-4125-9a64-9c0f92a6e1fb",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "b404c74d-dae2-48e6-877b-cda7619fbfdc"
+      },
+      "to": {
+        "kind": "element",
+        "id": "0f55028e-1ea3-45da-b426-5028c9124630"
+      }
+    },
+    {
+      "id": "south-west-1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "3b0527b8-f9de-4adc-9e0b-42f7c98c3a56"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "SOUTH 1"
+      }
+    },
+    {
+      "id": "abfc61d5-2119-474a-80c8-0c09f6aa23a5",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "e33a8c79-8b79-4169-a656-baf1eeb2a031"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "storage",
+        "label": "STORAGE W1"
+      }
+    },
+    {
+      "id": "e48c1bef-00cc-49eb-877c-73ea0d1b4bb0",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "c7daa3af-b33e-44fd-a589-e268c262ed26"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "demand",
+        "label": "CONSUMER W1"
+      }
+    },
+    {
+      "id": "south-west-2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "b404c74d-dae2-48e6-877b-cda7619fbfdc"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "SOUTH 2"
+      }
+    }
+  ]
+}

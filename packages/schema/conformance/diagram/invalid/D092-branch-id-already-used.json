@@ -1,0 +1,101 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "example",
+    "name": "Example 400 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "grid": {
+    "rows": 3,
+    "cols": 2
+  },
+  "elements": [
+    {
+      "id": "bb1",
+      "kind": "busbar",
+      "label": "BB1",
+      "row": 0
+    },
+    {
+      "id": "p1",
+      "kind": "position",
+      "label": "L1",
+      "type": "line",
+      "row": 1,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "p2",
+      "kind": "position",
+      "label": "T1",
+      "type": "transformer",
+      "row": 1,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "c1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "p1"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb1"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "p2"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb1"
+      }
+    },
+    {
+      "id": "f1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "p1"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER A",
+        "direction": "down"
+      }
+    },
+    {
+      "id": "t3",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "p2"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "transformer3w",
+        "label": "220 kV",
+        "direction": "down",
+        "branch": {
+          "id": "p1",
+          "label": "33 kV"
+        }
+      }
+    }
+  ]
+}

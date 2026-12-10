@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "kind": "composite",
+  "meta": {
+    "id": "example-overview",
+    "name": "Example overview",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "children": [
+    {
+      "id": "c1",
+      "libraryId": "example-400",
+      "x": 0,
+      "y": 0,
+      "angleDeg": 0
+    },
+    {
+      "id": "c2",
+      "libraryId": "example-220",
+      "x": 400,
+      "y": 0,
+      "angleDeg": 90,
+      "labelAnchor": "top-left",
+      "labelDirection": 0,
+      "portDirections": {
+        "f1": "left"
+      },
+      "locked": true
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "kind": "line",
+      "vertices": [
+        {
+          "kind": "anchor",
+          "instanceId": "c1",
+          "connectionId": "f1"
+        },
+        {
+          "kind": "rel",
+          "t": 0.5,
+          "ox": 0,
+          "oy": -40
+        },
+        {
+          "kind": "anchor",
+          "instanceId": "c2",
+          "connectionId": "f1"
+        }
+      ],
+      "name": "L-400 Example 1",
+      "namePlacement": {
+        "along": "middle",
+        "side": "above",
+        "orientation": "parallel"
+      },
+      "routing": ""
+    }
+  ]
+}

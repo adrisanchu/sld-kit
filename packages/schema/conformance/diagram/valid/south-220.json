@@ -1,0 +1,377 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "south-220",
+    "name": "South 220 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "substation": "South",
+    "voltageKv": 220
+  },
+  "grid": {
+    "rows": 4,
+    "cols": 8
+  },
+  "elements": [
+    {
+      "id": "bb-1",
+      "kind": "busbar",
+      "label": "BB1",
+      "row": 1
+    },
+    {
+      "id": "bb-2",
+      "kind": "busbar",
+      "label": "BB2",
+      "row": 2
+    },
+    {
+      "id": "pos-b0",
+      "kind": "position",
+      "label": "L1",
+      "type": "line",
+      "row": 0,
+      "col": 0,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b0-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b0"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b0-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b0"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-b0-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b0",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER E",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "pos-b1",
+      "kind": "position",
+      "label": "L2",
+      "type": "line",
+      "row": 0,
+      "col": 1,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b1-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b1"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b1-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b1"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-b1-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b1",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER F",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "pos-b2",
+      "kind": "position",
+      "label": "C1",
+      "type": "coupler",
+      "row": 0,
+      "col": 2,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b2-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b2"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b2-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b2"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "pos-b3",
+      "kind": "position",
+      "label": "R1",
+      "type": "renewable",
+      "row": 0,
+      "col": 4,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b3-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b3"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b3-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b3"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-b3-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b3",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "renewable",
+        "label": "SOLAR PARK 2",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "pos-b4",
+      "kind": "position",
+      "label": "L3",
+      "type": "line",
+      "row": 0,
+      "col": 6,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b4-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b4"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b4-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b4"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-b4-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b4",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER G",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "pos-b5",
+      "kind": "position",
+      "label": "L4",
+      "type": "line",
+      "row": 0,
+      "col": 7,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-b5-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b5"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-b5-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b5"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-b5-ext",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-b5",
+        "tap": "above"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "line",
+        "label": "FEEDER H",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "pos-tr",
+      "kind": "position",
+      "label": "T1",
+      "type": "transformer",
+      "row": 3,
+      "col": 3,
+      "colSpan": 1,
+      "subElements": []
+    },
+    {
+      "id": "cn-tr-b1",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-tr"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-1"
+      }
+    },
+    {
+      "id": "cn-tr-b2",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-tr"
+      },
+      "to": {
+        "kind": "element",
+        "id": "bb-2"
+      }
+    },
+    {
+      "id": "cn-shared-transformer",
+      "kind": "connection",
+      "label": "",
+      "from": {
+        "kind": "element",
+        "id": "pos-tr",
+        "tap": "below"
+      },
+      "to": {
+        "kind": "external",
+        "asset": "transformer",
+        "label": "TIE 400 kV",
+        "direction": "down"
+      }
+    }
+  ]
+}

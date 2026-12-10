@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "meta": {
+    "id": "example",
+    "name": "Example 400 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "grid": {
+    "rows": 3,
+    "cols": 2
+  }
+}

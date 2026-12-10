@@ -1,0 +1,104 @@
+{
+  "version": 2,
+  "kind": "composite",
+  "meta": {
+    "id": "south-west-composite",
+    "name": "South ⇄ West 400 kV",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "children": [
+    {
+      "id": "inst-sw-south",
+      "libraryId": "south-400",
+      "x": -300,
+      "y": 60,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    },
+    {
+      "id": "inst-sw-west",
+      "libraryId": "west-400",
+      "x": 1266,
+      "y": -802,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    }
+  ],
+  "lines": [
+    {
+      "id": "sw-line-1",
+      "kind": "line",
+      "vertices": [
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-south",
+          "connectionId": "south-west-1"
+        },
+        {
+          "kind": "point",
+          "x": 65,
+          "y": 33
+        },
+        {
+          "kind": "point",
+          "x": 475,
+          "y": 24
+        },
+        {
+          "kind": "point",
+          "x": 1236,
+          "y": -135
+        },
+        {
+          "kind": "point",
+          "x": 1234,
+          "y": -749
+        },
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-west",
+          "connectionId": "south-west-1"
+        }
+      ]
+    },
+    {
+      "id": "sw-line-2",
+      "kind": "line",
+      "vertices": [
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-south",
+          "connectionId": "south-west-2"
+        },
+        {
+          "kind": "point",
+          "x": 495,
+          "y": 686
+        },
+        {
+          "kind": "point",
+          "x": 494,
+          "y": 89
+        },
+        {
+          "kind": "point",
+          "x": 1242,
+          "y": -72
+        },
+        {
+          "kind": "point",
+          "x": 1777,
+          "y": -91
+        },
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-west",
+          "connectionId": "south-west-2"
+        }
+      ]
+    }
+  ]
+}
