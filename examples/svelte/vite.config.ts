@@ -2,10 +2,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-const docsContent = fileURLToPath(new URL('../../docs/content/', import.meta.url));
+const docsContent = fileURLToPath(new URL('../../docs/', import.meta.url));
 
 /**
- * The docs' markdown lives outside this app (`docs/content/` at the repo
+ * The docs' markdown lives outside this app (`docs/` at the repo
  * root) and is read with `fs` at render time, so Vite doesn't watch it. In
  * dev, reload the page when a docs file changes.
  */

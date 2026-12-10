@@ -63,7 +63,7 @@ Note `eslint` and `prettier` only have root-level scripts — run them as `pnpm 
 
 ## Architecture
 
-Full design in `docs/architecture.md` and `docs/composite.md`; the core's public contract is in `packages/core/README.md`. Key invariants below.
+User-facing design is on the docs site (`docs/core/`); internals and decisions are in `design/` (`design/README.md` is the index); the core's public contract is in `packages/core/README.md`. Key invariants below.
 
 ### The content/layout split (Mermaid model)
 
@@ -127,7 +127,7 @@ Also: `tsup` must **not** use `treeshake` here — it routes the bundle through 
 
 ## Docs site (`/docs`)
 
-Modelled on the Svelte docs: **plain markdown in `docs/content/<pkg>/NN-section/NN-page.md`** (repo root, not inside the app), rendered by `examples/svelte` at build time and **prerendered** to static HTML for search engines (`src/routes/docs/+layout.ts`: `ssr`/`prerender` on, unlike the client-only editor routes in the `(app)` group). Numeric prefixes order the nav and are stripped from URLs (`schema/20-validation/20-rules.md` → `/docs/schema/validation/rules/`); every page needs frontmatter `title` and `description` (≤ 160 chars, used for SEO).
+Modelled on the Svelte docs: **plain markdown in `docs/<pkg>/NN-section/NN-page.md`** (repo root, not inside the app), rendered by `examples/svelte` at build time and **prerendered** to static HTML for search engines (`src/routes/docs/+layout.ts`: `ssr`/`prerender` on, unlike the client-only editor routes in the `(app)` group). Numeric prefixes order the nav and are stripped from URLs (`schema/20-validation/20-rules.md` → `/docs/schema/validation/rules/`); every page needs frontmatter `title` and `description` (≤ 160 chars, used for SEO).
 
 - **Markdown extensions** (`src/lib/server/docs/markdown.ts`): `> TYPES: <category>` / `> MODULE: @sld-kit/<pkg>` expand the API reference from TypeDoc JSON; `> RULES: diagram|composite` expands the rule catalogue; `/// file: name` as a code block's first line adds a filename header; `> [!NOTE]` / `[!TIP]` / `[!WARNING]` callouts; `[text](@core#Symbol)` / `(@schema#Symbol)` link to a symbol's reference section; links starting with `/` get the base path. Shiki highlights at build time (no client JS).
 - **Reference categories** come from each symbol's source file (`CATEGORY_RULES` in `src/lib/server/docs/api.ts`). A new source file with no rule **fails the build**, and so does an unknown `@core#Symbol` link or a broken internal link (the prerender crawler checks every link), so docs can't silently rot.

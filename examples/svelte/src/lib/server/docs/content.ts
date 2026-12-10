@@ -1,8 +1,8 @@
 /**
- * The docs content tree: plain markdown files in the repo's `docs/content/`,
+ * The docs content tree: plain markdown files in the repo's `docs/`,
  * one folder per package, then numbered section folders and numbered pages:
  *
- *   docs/content/schema/20-validation/10-rules.md  →  /docs/schema/validation/rules/
+ *   docs/schema/20-validation/20-rules.md  →  /docs/schema/validation/rules/
  *
  * Numeric prefixes order the navigation and are stripped from URLs; a
  * section's title comes from its folder name (`20-core-concepts` → "Core
@@ -40,13 +40,13 @@ export interface DocsTree {
   pages: Record<Pkg, DocPage[]>;
 }
 
-/** The repository root: the nearest ancestor of the working directory holding `docs/content`. */
+/** The repository root: the nearest ancestor of the working directory holding the workspace and `docs/`. */
 export function repoRoot(): string {
   let dir = process.cwd();
   for (;;) {
-    if (existsSync(join(dir, 'docs', 'content')) && existsSync(join(dir, 'pnpm-workspace.yaml'))) return dir;
+    if (existsSync(join(dir, 'docs')) && existsSync(join(dir, 'pnpm-workspace.yaml'))) return dir;
     const parent = dirname(dir);
-    if (parent === dir) throw new Error(`docs: no docs/content folder above ${process.cwd()}`);
+    if (parent === dir) throw new Error(`docs: no repo root (pnpm-workspace.yaml + docs/) above ${process.cwd()}`);
     dir = parent;
   }
 }
@@ -86,7 +86,7 @@ function loadTree(): DocsTree {
   const sections = {} as Record<Pkg, DocSection[]>;
   const pages = {} as Record<Pkg, DocPage[]>;
   for (const pkg of PACKAGES) {
-    const pkgDir = join(root, 'docs', 'content', pkg);
+    const pkgDir = join(root, 'docs', pkg);
     sections[pkg] = [];
     pages[pkg] = [];
     if (!existsSync(pkgDir)) continue;
@@ -94,7 +94,7 @@ function loadTree(): DocsTree {
       const sectionSlug = slugOf(sectionDir);
       const section: DocSection = { title: titleOf(sectionSlug), pages: [] };
       for (const pageFile of ordered(join(pkgDir, sectionDir), false)) {
-        const file = `docs/content/${pkg}/${sectionDir}/${pageFile}`;
+        const file = `docs/${pkg}/${sectionDir}/${pageFile}`;
         const { fields, body } = parseFrontmatter(readFileSync(resolve(root, file), 'utf8'), file);
         if (!fields.title) throw new Error(`docs: ${file} has no title`);
         if (!fields.description) throw new Error(`docs: ${file} has no description (used for search results)`);

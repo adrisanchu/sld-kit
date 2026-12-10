@@ -1,4 +1,11 @@
-# Composite diagrams ("diagram of diagrams")
+# Composite internals
+
+The detailed rules behind composites ("diagrams of diagrams"): how the layout
+resolves, routes, labels and spreads them. To learn to **use** composites, read
+the website guide,
+[Composite diagrams](https://adrisanchu.github.io/sld-kit/docs/core/guides/composite-diagrams/)
+(source: `docs/core/30-guides/40-composite-diagrams.md`). Keep usage there and
+the behaviour rules here.
 
 A **composite** places several single diagrams on one canvas, each with a rigid
 body transform (translate + rotate). It is a sibling document type to

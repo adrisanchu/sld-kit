@@ -345,7 +345,7 @@ example app, not in the library.
 A position (bay) has an optional first-class `state: 'open' | 'closed'`. When
 it's absent, the bay is closed. Switching state is part of the electrical model
 (CIM `Switch.open`), so it lives on the element, not in `data` (see
-[ADR 0002](../../docs/adr/0002-switch-state.md)).
+[ADR 0002](../../design/adr/0002-switch-state.md)).
 
 - **Reading it:** use `effectiveState(pos)`. Today it returns `pos.state ?? 'closed'`.
   Once sub-element breakers carry state, it will derive the bay's state from
@@ -579,7 +579,7 @@ const engine = new CompositeLayoutEngine(undefined, undefined, undefined, { line
   Office-safe in the export (plain `<text>`, leaders as `<path>` + `<circle>`),
   and unnamed composites export byte-for-byte as before.
 
-See [`docs/composite.md`](../../docs/composite.md#line-names) for the full rules.
+See [`design/composite-internals.md`](../../design/composite-internals.md#line-names) for the full rules.
 
 ### Asset counts (`tallyComposite`)
 
@@ -612,7 +612,7 @@ t.unresolved; // children left out (missing/corrupt → placeholder)
 
 Helpers for composites with tens or hundreds of children, such as a whole grid
 imported at once. Full rules in
-[`docs/composite.md`](../../docs/composite.md#large-composites).
+[`design/composite-internals.md`](../../design/composite-internals.md#large-composites).
 
 - **Geographic placement.** A diagram can carry `meta.location: { lat, lng }`
   (optional; validated, roundtripped). `projectLocations` turns locations into
@@ -691,7 +691,7 @@ that comes out the same as in the engine's previous layout of that composite
 keeps the very same object, so renderers can skip it by identity (React
 `memo`, Vue `shallowRef`, Svelte `immutable`). Treat layouts as read-only.
 Measurements and the canvas side (culling, level of detail, panning) are in
-[`docs/composite.md`](../../docs/composite.md#rendering-at-scale-canvas).
+[`design/composite-internals.md`](../../design/composite-internals.md#rendering-at-scale-canvas).
 
 ## Serialization & compatibility
 
@@ -787,7 +787,7 @@ for (const f of files) plan.add(f);
 Entries are deflated with `CompressionStream('deflate-raw')` where available
 and stored otherwise; names are UTF-8 and checksums are verified on read.
 Auto-routed bends are recomputed on reopen. Details in
-[`docs/composite.md`](../../docs/composite.md#a-composite-with-its-diagrams-zip).
+[`design/composite-internals.md`](../../design/composite-internals.md#a-composite-with-its-diagrams-zip).
 
 ## The JSON format (`@sld-kit/schema`)
 
@@ -837,7 +837,7 @@ the view helpers `childrenInView` / `declutterTexts` / `openableInView` (+
 `DEFAULT_DECLUTTER`, `DEFAULT_OPEN_IN_VIEW`, `DEFAULT_MAX_DETAIL_CHILDREN`),
 and `tidyCommand`).
 
-See [`docs/architecture.md`](../../docs/architecture.md) for the design.
+See the [documentation](https://adrisanchu.github.io/sld-kit/docs/core/) for guides and the full API reference, and [`design/`](../../design) for internals.
 
 ## License
 

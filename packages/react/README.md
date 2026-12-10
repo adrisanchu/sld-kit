@@ -355,7 +355,7 @@ for now; Svelte parity is tracked in #54.
 A named line (`CompositeLine.name`) is drawn by `CompositeCanvas` at the
 placement the core layout resolved, above the children, always on and
 pointer-transparent. See core's
-[Line names](../../docs/composite.md#line-names) for the placement rules.
+[Line names](../../design/composite-internals.md#line-names) for the placement rules.
 
 | Hook                                 | Effect                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

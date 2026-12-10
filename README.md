@@ -89,9 +89,9 @@ pnpm run dev:example:react-box   # Vite dev server (React box view, port 5176)
 - [`packages/react/README.md`](packages/react/README.md) /
   [`packages/svelte/README.md`](packages/svelte/README.md) — adapter quickstarts,
   theming tokens, Tailwind setup.
-- [`docs/architecture.md`](docs/architecture.md) — how the engine is put
-  together.
-- [`docs/composite.md`](docs/composite.md) — the "diagram of diagrams" model.
+- [Documentation](https://adrisanchu.github.io/sld-kit/docs/) — guides and the
+  API reference for the format and the engine (source in [`docs/`](docs)).
+- [`design/`](design) — decisions (ADRs) and internals, for maintainers.
 
 ## License
 
