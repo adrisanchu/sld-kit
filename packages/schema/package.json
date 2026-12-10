@@ -1,7 +1,7 @@
 {
   "name": "@sld-kit/schema",
   "version": "0.1.0",
-  "description": "The SLD JSON format: types, validation with error codes, JSON Schema files and a conformance suite for single-line (electrical) diagrams. Language-neutral contract behind @sld-kit/core.",
+  "description": "The SLD JSON format: types, validation with error codes and JSON Schema files for single-line (electrical) diagrams. Language-neutral contract behind @sld-kit/core.",
   "type": "module",
   "sideEffects": false,
   "license": "MIT",
@@ -22,8 +22,7 @@
   ],
   "files": [
     "dist",
-    "schema",
-    "conformance"
+    "schema"
   ],
   "exports": {
     ".": {
@@ -46,16 +45,18 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "gen:schema": "node scripts/gen-json-schema.mjs",
+    "gen:schema": "tsx scripts/gen-json-schema.ts",
     "prepublishOnly": "pnpm run build",
-    "verify:pack": "pnpm run build && publint && attw --pack --ignore-rules cjs-resolves-to-esm"
+    "verify:pack": "pnpm run build && publint && attw --pack --ignore-rules cjs-resolves-to-esm --exclude-entrypoints ./diagram.v2.schema.json ./composite.v2.schema.json"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
     "ajv": "^8.17.1",
+    "prettier": "^3.4.2",
     "publint": "^0.3.0",
     "ts-json-schema-generator": "^2.4.0",
     "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
     "vitest": "^2.1.8"
   },
   "publishConfig": {

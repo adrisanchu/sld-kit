@@ -6,6 +6,11 @@
  * a format change and must go through a version bump + migration.
  */
 
+/**
+ * A stable element id, unique within its document (UUIDs recommended). Elements
+ * reference each other only by id, never by geometry.
+ * @minLength 1
+ */
 export type ElementId = string;
 
 /**
@@ -36,6 +41,7 @@ export const DEFAULT_POSITION_TYPES = [
  * with the theme's fallback palette and auto-name from the type string itself.
  * The `(string & {})` intersection keeps the literal suggestions while widening
  * the type to every string.
+ * @minLength 1
  */
 export type PositionType = (typeof DEFAULT_POSITION_TYPES)[number] | (string & {});
 
@@ -203,24 +209,46 @@ export interface SubElementJson {
  * Must be structured-cloneable (no functions, no `Date` — use ISO strings).
  */
 
+/** A bus bar: a thick horizontal line occupying one whole row of the grid. */
 export interface BusBarJson<TData = unknown> {
   id: ElementId;
   kind: 'busbar';
   label: string;
-  /** The bus bar occupies this entire row (all columns). */
+  /**
+   * The bus bar occupies this entire row (all columns).
+   * @asType integer
+   * @minimum 0
+   */
   row: number;
   /** Opaque consumer metadata, roundtripped untouched. */
   data?: TData;
 }
 
+/** A position (bay): a typed box in one grid slot, never on a bus-bar row. */
 export interface PositionJson<TData = unknown> {
   id: ElementId;
   kind: 'position';
   label: string;
   type: PositionType;
+  /**
+   * Grid row, 0 = top.
+   * @asType integer
+   * @minimum 0
+   */
   row: number;
+  /**
+   * Grid column, 0 = left.
+   * @asType integer
+   * @minimum 0
+   */
   col: number;
+  /**
+   * Columns the position spans. Optional on read (default 1); writers emit it.
+   * @asType integer
+   * @minimum 1
+   */
   colSpan: number;
+  /** Future sub-elements (breakers, disconnectors…). Optional on read (default `[]`); writers emit it. */
   subElements: SubElementJson[];
   /** Switching state; absent = `closed`. Read it through `effectiveState`. */
   state?: SwitchState;
@@ -228,6 +256,7 @@ export interface PositionJson<TData = unknown> {
   data?: TData;
 }
 
+/** A connection: an edge between two endpoints (elements by id, or an external asset). */
 export interface ConnectionJson<TData = unknown> {
   id: ElementId;
   kind: 'connection';
@@ -244,12 +273,25 @@ export type ElementJson<TData = unknown> = BusBarJson<TData> | PositionJson<TDat
 
 /** A point on the globe, in decimal degrees (WGS 84): `lat` in [-90, 90], `lng` in [-180, 180]. */
 export interface GeoLocation {
+  /**
+   * @minimum -90
+   * @maximum 90
+   */
   lat: number;
+  /**
+   * @minimum -180
+   * @maximum 180
+   */
   lng: number;
 }
 
 export interface DocumentMeta {
+  /**
+   * The document's id: what composites reference as `libraryId`.
+   * @minLength 1
+   */
   id: string;
+  /** Display name; may be empty. */
   name: string;
   /** Substation this voltage level belongs to (e.g. a substation name). */
   substation?: string;
@@ -260,18 +302,37 @@ export interface DocumentMeta {
    * diagram; composite tools use it to place children (see `arrangeByAnchors`).
    */
   location?: GeoLocation;
+  /** ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it. */
   createdAt: string;
+  /** ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it. */
   updatedAt: string;
   /** Opaque document-level metadata, roundtripped untouched. */
   data?: unknown;
 }
 
+/** The grid every element is placed on: rows × columns, no pixel coordinates. */
 export interface GridDims {
+  /**
+   * @asType integer
+   * @minimum 0
+   */
   rows: number;
+  /**
+   * @asType integer
+   * @minimum 0
+   */
   cols: number;
 }
 
+/**
+ * A single-line diagram file: a grid of rows × columns holding bus bars,
+ * positions and the connections between them. Stores no pixel coordinates.
+ */
 export interface SldDocumentJson<TData = unknown> {
+  /**
+   * Format version (currently 2).
+   * @asType integer
+   */
   version: number;
   meta: DocumentMeta;
   grid: GridDims;

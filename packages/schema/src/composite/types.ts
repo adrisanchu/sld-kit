@@ -17,15 +17,20 @@ import type { ExternalDirection, LabelAnchor } from '../diagram/types';
  *    (circular-arc) corners.
  *
  * Open string like the other axes, but these three seed the model.
+ * @minLength 1
  */
 export type LineRouting = 'straight' | 'orthogonal' | 'curved' | (string & {});
 
 export const DEFAULT_LINE_ROUTING: LineRouting = 'straight';
 
 export interface CompositeMeta {
+  /** @minLength 1 */
   id: string;
+  /** Display name; may be empty. */
   name: string;
+  /** ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it. */
   createdAt: string;
+  /** ISO 8601 timestamp. Optional on read (defaults to the load time); writers emit it. */
   updatedAt: string;
   /**
    * Persisted default render mode. `true` draws every child as a simplified
@@ -54,11 +59,21 @@ export function normalizeQuarterTurn(deg: number): number {
   return (((Math.round(deg / 90) * 90) % 360) + 360) % 360;
 }
 
+/** One placed diagram: a reference to a library diagram plus a rigid transform. */
 export interface DiagramInstanceJson {
-  /** Instance id — unique within the composite (distinct from `libraryId`). */
+  /**
+   * Instance id — unique within the composite (distinct from `libraryId`).
+   * @minLength 1
+   */
   id: string;
+  /**
+   * The placed diagram's `meta.id`. May name a missing diagram (drawn as a placeholder).
+   * @minLength 1
+   */
   libraryId: string;
+  /** Placement in composite world units (pixels at the default layout config). */
   x: number;
+  /** Placement in composite world units (pixels at the default layout config). */
   y: number;
   /** Rotation about the child's center, normalized to [0, 360). */
   angleDeg: number;
@@ -105,7 +120,13 @@ export interface DiagramInstanceJson {
 export type LineVertexJson =
   | { kind: 'point'; x: number; y: number }
   | { kind: 'rel'; t: number; ox: number; oy: number }
-  | { kind: 'anchor'; instanceId: string; connectionId: string };
+  | {
+      kind: 'anchor';
+      /** @minLength 1 */
+      instanceId: string;
+      /** @minLength 1 */
+      connectionId: string;
+    };
 
 /**
  * The functional type of a composite line — drives its stroke style and any
@@ -121,6 +142,7 @@ export type LineVertexJson =
  *    transformer glyph.
  *  - `demand` — a solid stroke ending in a filled triangle (a simplified
  *    distribution demand) at its free (non-anchored) end.
+ * @minLength 1
  */
 export type CompositeLineKind = 'line' | 'cable' | 'transformer' | 'transformer3w' | 'demand' | (string & {});
 
@@ -161,8 +183,12 @@ export const DEFAULT_LINE_NAME_PLACEMENT: LineNamePlacement = {
   orientation: 'parallel'
 };
 
+/** A manually drawn line between diagrams (an auto-link needs no line: shared connection ids link by themselves). */
 export interface CompositeLineJson {
-  /** Line id — unique within the composite (namespaced separately from children). */
+  /**
+   * Line id — unique within the composite (namespaced separately from children).
+   * @minLength 1
+   */
   id: string;
   /** Functional type; drives stroke style + glyph. Default `line`. */
   kind?: CompositeLineKind;
@@ -171,7 +197,10 @@ export interface CompositeLineJson {
    * `meta.defaultRouting` (itself defaulting to `straight`). See {@link LineRouting}.
    */
   routing?: LineRouting;
-  /** Ordered vertices of the polyline; at least two. */
+  /**
+   * Ordered vertices of the polyline; at least two.
+   * @minItems 2
+   */
   vertices: LineVertexJson[];
   /**
    * Opaque consumer-owned metadata (e.g. ratings from an electrical model),
@@ -188,10 +217,20 @@ export interface CompositeLineJson {
   namePlacement?: LineNamePlacement;
 }
 
+/**
+ * A composite file: several diagrams placed on one canvas by reference, plus
+ * manual lines between them. Children whose external connections share an id
+ * are linked automatically.
+ */
 export interface CompositeDocumentJson {
+  /**
+   * Format version (currently 2).
+   * @asType integer
+   */
   version: number;
   kind: 'composite';
   meta: CompositeMeta;
   children: DiagramInstanceJson[];
+  /** Manual lines. Optional on read (default `[]`); writers emit it. */
   lines: CompositeLineJson[];
 }

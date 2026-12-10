@@ -295,6 +295,9 @@ importers:
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
+      prettier:
+        specifier: ^3.4.2
+        version: 3.9.4
       publint:
         specifier: ^0.3.0
         version: 0.3.21
@@ -304,6 +307,9 @@ importers:
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.16)(tsx@4.23.0)(typescript@5.9.3)
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.0
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)(happy-dom@21.0.4)(lightningcss@1.32.0)
