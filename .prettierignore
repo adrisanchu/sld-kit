@@ -6,3 +6,5 @@ pnpm-lock.yaml
 # so `pnpm format` doesn't rewrite the example's adapter-static build.
 build/
 .svelte-kit/
+# TypeDoc JSON for the docs reference, regenerated on every docs build.
+examples/svelte/src/lib/server/docs/generated/

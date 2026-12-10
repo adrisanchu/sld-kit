@@ -1,133 +1,42 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. It holds only what applies everywhere; each area below has its own `CLAUDE.md` with its rules and commands, loaded when you work there.
 
 ## What this is
 
-A pnpm monorepo publishing several `@sld-kit/*` npm packages for **single-line (electrical) diagrams (SLD)**. `@sld-kit/schema` defines the JSON file format (the main product: usable from any language); `@sld-kit/core` is a headless, framework-agnostic engine built on it; framework adapters (Svelte first) wrap core with native views and declare `@sld-kit/core` as a peer dependency. The dependency graph is **linear: schema → core → adapters**.
+A pnpm monorepo publishing `@sld-kit/*` npm packages for **single-line (electrical) diagrams (SLD)**: an open JSON file format, a headless TypeScript engine over it, and Svelte / React adapters. The dependency graph is **linear: schema → core → adapters**, and core re-exports the whole format, so apps import everything from `@sld-kit/core`.
 
-- `packages/schema` (`@sld-kit/schema`) — the **JSON format**: the document types (`SldDocumentJson`, `CompositeDocumentJson`, `ElementJson`, …) and vocabularies (`DEFAULT_POSITION_TYPES`, `EXTERNAL_ASSET_KINDS`, …), validators (`validateDiagram` / `checkDiagram`, composite twins) with a **rule catalogue** of stable codes (`DIAGRAM_RULES` `D###`, `COMPOSITE_RULES` `C###`), `SldParseError` / `DuplicateIdError`, migrations, generated **JSON Schema** files (`schema/*.schema.json`, draft-07) and a **conformance suite** (`conformance/`, repo only, not published). **Zero runtime deps, ESM-only, Node ≥ 20.**
-- `packages/core` (`@sld-kit/core`) — document model, layout, undo/redo commands, JSON (de)serialization (`Serializer` / `CompositeSerializer` bridge schema's JSON and live documents), SVG export. **Its only runtime dep is `@sld-kit/schema`** (no third-party deps), ESM-only, Node ≥ 20. Core **re-exports all of schema** at its root (`export * from '@sld-kit/schema'`, a facade like TanStack's `react-query` over `query-core`), so app code and the adapters import everything from `@sld-kit/core`. Format names are _defined_ only in schema, never in core; `tests/exportsSchema.test.ts` checks every schema export is reachable from core as the identical object. Import `@sld-kit/schema` directly only where the engine isn't wanted (core's own source, validation-only tools, other languages).
-- `packages/svelte` (`@sld-kit/svelte`) — Svelte 4 components (headless pan/zoom canvas, element views, event-dispatching editor chrome) over the core.
-- `packages/react` (`@sld-kit/react`) — the React 18/19 sibling of the Svelte adapter, ported 1:1 at **full parity** (canvas + element views, editor chrome, composite primitives, flow overlays). Built with tsup (like core), ships a `"use client"` banner.
-- `examples/svelte` (`@sld-kit-examples/svelte`) — a SvelteKit + shadcn-svelte demo editor consuming both packages via `workspace:*`. **`private: true`, never published.** It doubles as an integration test (breaks when a package's public API changes) and as onboarding for new users. Fixtures are entirely fictional ("Example" substation) — no real data ever lands here.
-- `examples/react` (`@sld-kit-examples/react`) — the React equivalent: Vite SPA + Tailwind v4/shadcn. Same rules (private, fictional fixtures, integration test).
+| Folder                              | What                                                                                                               | Notes                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `packages/schema`                   | `@sld-kit/schema`: the JSON format (types, validation with rule codes, JSON Schema, conformance suite). Zero deps. | `packages/schema/CLAUDE.md`                                               |
+| `packages/core`                     | `@sld-kit/core`: model, layout, commands, composites, SVG export. Depends only on schema.                          | `packages/core/CLAUDE.md`                                                 |
+| `packages/svelte`, `packages/react` | The adapters, at full parity. Peer on core only.                                                                   | their `CLAUDE.md` + `packages/README.md` (adapter contract, parity table) |
+| `examples/`                         | Private apps: the site + docs (`svelte`), the React editor, the box view, a Node quickstart.                       | `examples/CLAUDE.md`, `examples/svelte/CLAUDE.md`                         |
+| `docs/`                             | The website content (markdown), published at `/sld-kit/docs/`.                                                     | `docs/CLAUDE.md`                                                          |
+| `design/`                           | Maintainer docs: ADRs and internals. Not published.                                                                | `design/README.md`                                                        |
+| `scripts/`                          | Repo tooling (`check-packages.mjs`).                                                                               |                                                                           |
 
-`packages/README.md` is the **adapter index**: the per-component implementation status across frameworks and the Svelte→React porting conventions. Update its parity table whenever a component lands in a new adapter.
+**One fact, one home:** how to use something → `docs/` (website); why or how it works inside → `design/`, updated in the same PR as the code; plans and ideas → outside the repo. Link between them instead of copying.
 
 ## Commands
 
-Run from the repo root (pnpm workspace). Uses `pnpm@10`.
+Run from the repo root (pnpm@10). Per-package commands are in each area's `CLAUDE.md`.
 
 ```bash
 pnpm install
-pnpm check            # typecheck + lint + format:check + test across all packages (do this before pushing)
-pnpm run build        # build every package (pnpm -r, in dependency order core → svelte)
-pnpm run lint         # eslint . at root
-pnpm run format       # prettier --write (whole repo; CI fails on any unformatted file)
-pnpm run check:packages # pack every package as `pnpm publish` would and check the manifests (run after build)
-
-# Schema package (the format)
-pnpm --filter @sld-kit/schema test            # vitest: codes, conformance suite, JSON Schema (Ajv), drift
-pnpm --filter @sld-kit/schema gen:schema      # regenerate schema/*.schema.json after changing a type
-pnpm --filter @sld-kit/schema verify:pack     # build + publint + attw
-
-# Core package (has the main test suite)
-pnpm --filter @sld-kit/core test              # vitest run
-pnpm --filter @sld-kit/core test:watch
-pnpm --filter @sld-kit/core build             # tsup → dist
-pnpm --filter @sld-kit/core verify:pack       # build + publint + attw (guards the published artifact)
-pnpm --filter @sld-kit/core demo > /tmp/x.svg # smoke render of the example fixture
-
-# Run a single core test file / test by name
-pnpm --filter @sld-kit/core test layout             # file filter (tests/layout.test.ts)
-pnpm --filter @sld-kit/core test -- -t "roundtrip"  # by test name
-
-# React package
-pnpm --filter @sld-kit/react build            # tsup → dist
-pnpm --filter @sld-kit/react typecheck        # tsc --noEmit
-pnpm --filter @sld-kit/react test             # vitest + happy-dom (snapshot.ts)
-pnpm --filter @sld-kit/react verify:pack      # build + publint + attw
-
-# Example editors (SPAs over the packages; build core + the adapter first)
-pnpm run dev:example                                 # SvelteKit dev server
-pnpm run build:example                               # adapter-static SPA → examples/svelte/build
-pnpm run dev:example:react                           # Vite dev server (port 5175)
-pnpm run build:example:react                         # static SPA → examples/react/dist
+pnpm check                # typecheck + lint + format:check + test, every package (before pushing)
+pnpm run build            # every package and example, in dependency order (schema → core → adapters → examples)
+pnpm run format           # prettier --write, whole repo
+pnpm run check:packages   # pack every package as `pnpm publish` would and check the manifests (after build)
 ```
 
-**Build ordering gotcha:** every package's `dist` is gitignored, and dependents resolve types from it: core resolves `@sld-kit/schema` from `packages/schema/dist`, the adapters resolve core (and, through it, schema) from their `dist`. So **build before running `pnpm run typecheck` or core's tests at the root** (`pnpm run build` goes schema → core → adapters; CI runs it first for this reason). If something can't resolve `@sld-kit/schema` or `@sld-kit/core`, run `pnpm --filter @sld-kit/schema build` (then core). Likewise the React examples' `ssr-smoke.mjs` tests render the **built** `@sld-kit/react` `dist` (and match exact markup, attribute order included): rebuild the adapter before `pnpm check` after changing it.
-
-Note `eslint` and `prettier` only have root-level scripts — run them as `pnpm -w run lint` / `pnpm -w run format` from a subdirectory. The whole repo is Prettier-clean and CI enforces it (`format:check`) for every source type, `.svelte` included (`prettier-plugin-svelte` **3.x**: 4.x requires Svelte 5 and crashes on these Svelte 4 components), so just run `pnpm run format` after editing. The format scripts also read `.git/info/exclude`, so anything kept private through git is never formatted (and never named in a committed file).
-
-## Architecture
-
-Full design in `docs/architecture.md` and `docs/composite.md`; the core's public contract is in `packages/core/README.md`. Key invariants below.
-
-### The content/layout split (Mermaid model)
-
-The persisted document stores **no pixel coordinates**. Elements live in a matrix of rows × columns; `LayoutEngine.layout(doc)` maps that matrix to pixels via an injectable `SldLayoutConfig` (default `SLD_LAYOUT`). Restyling/rescaling is a config change, not a data migration.
-
-```
-JSON ──Serializer──▶ SldDocument ──LayoutEngine──▶ DiagramLayout ─┬─▶ your renderer
-                                                                  └─▶ SvgExporter ─▶ SVG string
-```
-
-The exporter and the live view **share one `LayoutEngine`**, so what renders on screen equals what exports.
-
-### Commands are the only mutators
-
-`SldDocument`/`CompositeDocument` mutations are low-level and meant to be called **only by `Command` objects** run through a `CommandStack` (classic do/undo). This keeps undo/redo history complete and never desynced. When adding a mutation, add it as a command — don't mutate the document directly outside one. `AddPositionCommand` auto-wires a new bay into its column (and spawns external asset arrows) as one undoable step; `SnapshotCommand` swaps the whole document for compound ops.
-
-Elements reference each other **only by id** (stable UUIDs via `newId()`), never by geometry; ids survive every roundtrip.
-
-### Office-safe SVG export (hard constraint)
-
-`SvgExporter` output must paste into PowerPoint: **presentation attributes only** — no `<style>`, no classes, no CSS variables, no `currentColor`, no `<marker>` (arrowheads are filled `<path>`s), no `<foreignObject>`; explicit pixel `width`/`height` on the root. Preserve these constraints when touching export code. All colors resolve against an injected `SldTheme`; `DEFAULT_THEME` reproduces the historical palette byte-for-byte, so exports with no theme option must stay unchanged.
-
-The adapters have a second export path with the same constraints: the canvases' `exportSvg()` snapshots the **live view** (`snapshot.ts`: every computed style baked into attributes, colours to `#rrggbb`), so the file looks exactly like the screen. Chrome is skipped via `data-sld-chrome` (stays mounted during the export so entry animations don't replay); the canvas renders a clean view (no selection/hover, layout-size texts) for one synchronous render. `snapshot.ts` is byte-identical in both adapters (a React test enforces it, #96). Any new canvas chrome must carry `data-sld-chrome`, and any new visual option must reach the export too. The composite canvas draws into a `data-sld-view` pan group (a pan translates it instead of re-rendering; the snapshot flattens it), and its culling, level of detail and decluttering are off while exporting, so an export is the same at any zoom — keep any new view-dependent shortcut off in the export too.
-
-### The format lives in `@sld-kit/schema`
-
-The JSON format is its own package so other languages (Python first) can adopt it: types, validation, rule codes, JSON Schema, conformance fixtures. Validation is hand-rolled structural checking with **zero deps** (`src/diagram/validate.ts`, `src/composite/validate.ts`) and a migration registry keyed by _from_ version (`registerDiagramMigration`). Single-diagram format is **version 2** (v1 upgrades transparently); composite is **version 2**, on its own timeline. Core's `Serializer` / `CompositeSerializer` are static-only bridges: they validate through schema, then build live documents (and `toJSON` back).
-
-- **Errors.** Bad input throws `SldParseError` with an English, user-presentable message (unchanged; tests and apps match on it) plus a stable `code` (`D###` / `C###`) and a JSON Pointer `path`. Localization is the consumer's job, keyed by `code`. Every `fail()` in a validator must pass a code from the catalogue (`src/rules.ts`; TypeScript rejects an unknown one).
-- **Rules.** `DIAGRAM_RULES` / `COMPOSITE_RULES` list every check. `structural: true` = the JSON Schema files also enforce it; `false` = semantic (needs the whole document: unique ids, references, grid bounds). Tests hold the flag honest both ways (Ajv must reject structural breakage and accept semantic-only breakage).
-- **JSON Schema** (`schema/diagram.v2.schema.json`, `composite.v2.schema.json`) is **generated** from the types by `scripts/build-schema.ts`: constraints come from JSDoc tags on the types (`@minLength 1`, `@asType integer`, `@minimum`, `@minItems`). After changing a type, run `gen:schema` and commit the result (`schemaDrift.test.ts` fails otherwise). `$id`s point at `https://adrisanchu.github.io/sld-kit/schema/…`.
-- **Changing the format:** a new optional field = type + JSDoc + `gen:schema`. A new validation rule = catalogue entry + `fail(code, path, …)` + an invalid fixture in `conformance/` with its manifest entry (a test checks every code has one). Anything else is a version bump + migration.
-
-### Open types & the opaque `data` channel
-
-(Both are part of the format, so they're defined in `@sld-kit/schema`.)
-
-- `PositionType` is `(the DEFAULT_POSITION_TYPES) | (string & {})` — any string is accepted; unknown types use `fallbackPositionType` and auto-name from the type string. (This is why eslint's `no-empty-object-type` is disabled.)
-- `SldElement`/`DocumentMeta` carry optional `data?: unknown`: the library roundtrips it (deep-copied via `structuredClone`) but **never reads it** — it must be structured-cloneable (no functions, no `Date`; use ISO strings). Narrow it with `getElementData<T>()`.
-
-### Composite ("diagram of diagrams")
-
-A **sibling** document type to `SldDocument` (own model, layout engine, serializer, exporter) — it does _not_ extend the single-diagram path, so changes there carry zero risk to it. `CompositeDocument` holds `DiagramInstance` children, each a `libraryId` + `Transform2D` (rotate about pivot, then translate). A `DocumentResolver` (`MapResolver` for tests) looks up child JSON by `libraryId`; resolvers returning a composite are treated as unresolvable (no composite-in-composite). Children whose _external_ endpoints share the same connection id are auto-linked with a dashed edge.
-
-### Adapter packages: headless & event-dispatching
-
-Components never open dialogs or persist state — they **dispatch semantic events** (Svelte) / **call semantic callbacks** (React) and accept injectable label maps (English defaults, e.g. `DEFAULT_TOOLBAR_LABELS`) and a `positionTokens` class map. The consuming app owns theming, localization, dialogs, and orchestration. Adapters have **zero runtime deps**: `@sld-kit/core` is a peer (schema comes with it, one shared copy, so `instanceof SldParseError` holds), and so are the icons (`lucide-svelte` / `lucide-react`). They import format names (`PositionType`, `EXTERNAL_ASSET_KINDS`, …) from `@sld-kit/core`, like the apps; never add `@sld-kit/schema` to an adapter. They emit Tailwind/shadcn class names but ship no Tailwind config, so the consumer must scan the built package or the utilities get purged.
-
-`createDocStore` bridges a core document's `subscribe()` into a Svelte `readable` store (re-notifies on same-reference `set` so `$:` blocks re-derive after every mutation).
-
-### React adapter: four things that don't port directly
-
-Documented in full in `packages/README.md`. In short:
-
-1. **`createDocStore` has no React equivalent.** Documents mutate **in place**, so `Object.is` never sees a change. `useSldDocument(doc)` returns a **monotonic version counter**; every `useMemo`/`useCallback` that reads the document must list it (with an `eslint-disable react-hooks/exhaustive-deps`, since the rule can't see why it's needed). `SldCanvas` takes it as a `version` prop.
-2. **`CommandStack.subscribe` fires its callback immediately** on subscribe (document `subscribe` does not). `useCommandStack` caches its snapshot object so `useSyncExternalStore` doesn't loop.
-3. **Wheel is attached manually** with `{ passive: false }` — React's synthetic `onWheel` can't reliably `preventDefault`, so Ctrl/Cmd+wheel would zoom the page.
-4. **`--sld-pos` is a complete CSS color**, not the HSL triplet the Svelte adapter expects (Tailwind v4 vs v3 tokens). Alpha rides on SVG `fill-opacity`/`stroke-opacity`.
-
-Also: `tsup` must **not** use `treeshake` here — it routes the bundle through Rollup, which strips the `"use client"` banner.
+- **Build before typecheck or tests.** Every `dist/` is gitignored and dependents resolve types from it (core from schema's, adapters from core's, examples from the adapters'). If `@sld-kit/schema` or `@sld-kit/core` can't be resolved, build it.
+- **Formatting is enforced.** The whole repo is Prettier-clean and CI fails otherwise; just run `pnpm run format` after editing. `eslint` and `prettier` only have root scripts (`pnpm -w run lint` / `format` from a subfolder). The format scripts also read `.git/info/exclude`, so anything kept private through git is never formatted (and never named in a committed file).
 
 ## Release
 
-`.github/workflows/release.yml` publishes on push to `main`: bump a package's `package.json` `version`, commit, push → that package publishes (each step checks the npm registry first, so it's idempotent; version-less pushes validate but publish nothing). `.github/workflows/ci.yml` runs build → typecheck → lint → format:check → test → `verify:pack` → `check:packages` on PRs; the release workflow runs the same gates before publishing.
+`.github/workflows/release.yml` publishes on push to `main`: bump a package's `version`, commit, push, and that package publishes (each step checks the registry first, so it's idempotent). `ci.yml` runs build → typecheck → lint → format:check → test → `verify:pack` → `check:packages` on PRs; the release runs the same gates first.
 
-**Publish order and `workspace:` ranges.** Internal dependencies use the pnpm workspace protocol (core's `"@sld-kit/schema": "workspace:^"`, the adapters' `@sld-kit/core` dev dep). Only **`pnpm publish`** rewrites it to a real range (`^0.1.0`); `npm publish` ships the literal `workspace:^` and breaks every consumer's install. The release workflow publishes `schema` → `core` → `svelte` / `react` (each package's dependencies reach the registry first), every step with `pnpm publish`. `scripts/check-packages.mjs` (`pnpm run check:packages`, in CI and release) packs each package and fails on a surviving `workspace:` range, on an internal range that excludes the local version (e.g. an adapter still peering on an older core after a core bump), or on any `npm publish` in `release.yml`.
-
-`verify:pack` (publint + attw) exists only on `schema`, `core` and `react` (schema's attw skips its two JSON subpaths: no types to check, and node10 can't resolve `exports` subpaths). **`@sld-kit/svelte` has none by design** — `svelte-package` ships `.svelte` files in `dist/`, so its `index.d.ts` imports `'./SldCanvas.svelte'`, which attw can't resolve (false-positive `Internal resolution error`). svelte is still covered by the `pnpm -r` build/typecheck/lint/test steps. Don't "fix" this by adding the script; see the note in `ci.yml` and `packages/README.md`.
+- **Order and protocol.** Internal dependencies use `workspace:^`, which only **`pnpm publish`** rewrites into a real range (`npm publish` ships it literally and breaks installs). Release publishes `schema` → `core` → `svelte` / `react`, every step with `pnpm publish`.
+- **`check:packages`** (`scripts/check-packages.mjs`) packs each package and fails on a surviving `workspace:` range, an internal range that excludes the local version (e.g. an adapter peering on an older core after a core bump), or any `npm publish` in `release.yml`.
+- **`verify:pack`** (publint + attw) exists on `schema`, `core` and `react`, not on `svelte` by design (see `packages/svelte/CLAUDE.md`).

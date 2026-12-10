@@ -185,7 +185,7 @@ CSS variables: `--sld-selection-stroke` (colour, default the `text-primary`
 A named line (`CompositeLine.name`) is drawn by `CompositeCanvas` at the
 placement the core layout resolved, above the children, always on and
 pointer-transparent. See core's
-[Line names](../../docs/composite.md#line-names) for the placement rules.
+[Line names](../../design/composite-internals.md#line-names) for the placement rules.
 
 | Hook                                 | Effect                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
