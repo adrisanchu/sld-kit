@@ -10,7 +10,7 @@ A pnpm monorepo publishing several `@sld-kit/*` npm packages for **single-line (
 - `packages/core` (`@sld-kit/core`) — document model, layout, undo/redo commands, JSON (de)serialization (`Serializer` / `CompositeSerializer` bridge schema's JSON and live documents), SVG export. **Its only runtime dep is `@sld-kit/schema`** (no third-party deps), ESM-only, Node ≥ 20. Core **re-exports all of schema** at its root (`export * from '@sld-kit/schema'`, a facade like TanStack's `react-query` over `query-core`), so app code and the adapters import everything from `@sld-kit/core`. Format names are _defined_ only in schema, never in core; `tests/exportsSchema.test.ts` checks every schema export is reachable from core as the identical object. Import `@sld-kit/schema` directly only where the engine isn't wanted (core's own source, validation-only tools, other languages).
 - `packages/svelte` (`@sld-kit/svelte`) — Svelte 4 components (headless pan/zoom canvas, element views, event-dispatching editor chrome) over the core.
 - `packages/react` (`@sld-kit/react`) — the React 18/19 sibling of the Svelte adapter, ported 1:1 at **full parity** (canvas + element views, editor chrome, composite primitives, flow overlays). Built with tsup (like core), ships a `"use client"` banner.
-- `examples/svelte` (`@sld-kit-examples/svelte`) — a SvelteKit + shadcn-svelte demo editor consuming both packages via `workspace:*`. **`private: true`, never published.** It doubles as an integration test (breaks when a package's public API changes) and as onboarding for new users. Fixtures are entirely fictional ("Example" substation) — no real data ever lands here.
+- `examples/svelte` (`@sld-kit-examples/svelte`) — a SvelteKit + shadcn-svelte demo editor consuming both packages via `workspace:*`. **`private: true`, never published.** It doubles as an integration test (breaks when a package's public API changes) and as onboarding for new users, and it hosts the **docs site** (`/docs`, see below). Fixtures are entirely fictional ("Example" substation) — no real data ever lands here.
 - `examples/react` (`@sld-kit-examples/react`) — the React equivalent: Vite SPA + Tailwind v4/shadcn. Same rules (private, fictional fixtures, integration test).
 
 `packages/README.md` is the **adapter index**: the per-component implementation status across frameworks and the Svelte→React porting conventions. Update its parity table whenever a component lands in a new adapter.
@@ -51,7 +51,8 @@ pnpm --filter @sld-kit/react verify:pack      # build + publint + attw
 
 # Example editors (SPAs over the packages; build core + the adapter first)
 pnpm run dev:example                                 # SvelteKit dev server
-pnpm run build:example                               # adapter-static SPA → examples/svelte/build
+pnpm run build:example                               # adapter-static SPA + prerendered /docs → examples/svelte/build
+pnpm --filter @sld-kit-examples/svelte docs:api      # regenerate the docs' API data (TypeDoc JSON); dev/build run it too
 pnpm run dev:example:react                           # Vite dev server (port 5175)
 pnpm run build:example:react                         # static SPA → examples/react/dist
 ```
@@ -123,6 +124,16 @@ Documented in full in `packages/README.md`. In short:
 4. **`--sld-pos` is a complete CSS color**, not the HSL triplet the Svelte adapter expects (Tailwind v4 vs v3 tokens). Alpha rides on SVG `fill-opacity`/`stroke-opacity`.
 
 Also: `tsup` must **not** use `treeshake` here — it routes the bundle through Rollup, which strips the `"use client"` banner.
+
+## Docs site (`/docs`)
+
+Modelled on the Svelte docs: **plain markdown in `docs/content/<pkg>/NN-section/NN-page.md`** (repo root, not inside the app), rendered by `examples/svelte` at build time and **prerendered** to static HTML for search engines (`src/routes/docs/+layout.ts`: `ssr`/`prerender` on, unlike the client-only editor routes in the `(app)` group). Numeric prefixes order the nav and are stripped from URLs (`schema/20-validation/20-rules.md` → `/docs/schema/validation/rules/`); every page needs frontmatter `title` and `description` (≤ 160 chars, used for SEO).
+
+- **Markdown extensions** (`src/lib/server/docs/markdown.ts`): `> TYPES: <category>` / `> MODULE: @sld-kit/<pkg>` expand the API reference from TypeDoc JSON; `> RULES: diagram|composite` expands the rule catalogue; `/// file: name` as a code block's first line adds a filename header; `> [!NOTE]` / `[!TIP]` / `[!WARNING]` callouts; `[text](@core#Symbol)` / `(@schema#Symbol)` link to a symbol's reference section; links starting with `/` get the base path. Shiki highlights at build time (no client JS).
+- **Reference categories** come from each symbol's source file (`CATEGORY_RULES` in `src/lib/server/docs/api.ts`). A new source file with no rule **fails the build**, and so does an unknown `@core#Symbol` link or a broken internal link (the prerender crawler checks every link), so docs can't silently rot.
+- The API data (`src/lib/server/docs/generated/*.json`, gitignored) is regenerated by `docs:api` before every `dev` / `build`; it needs the packages built first.
+- Also prerendered: `/schema/{diagram,composite}/v2.json` (the JSON Schema `$id` URLs), `/sitemap.xml`, and a redirect from `/docs/schema/rules/` (linked by schema 0.1.0) to the rules page.
+- `vite preview` indexes `build/` when it starts: **restart it after every rebuild**, or new assets 404. Preview on `127.0.0.1` with `BASE_PATH=/sld-kit`.
 
 ## Release
 

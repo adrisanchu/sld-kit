@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://adrisanchu.github.io/sld-kit/schema/diagram/v2.json",
   "title": "SLD diagram (format v2)",
-  "description": "A single-line (electrical) diagram: a grid of rows × columns holding bus bars, positions (bays) and the connections between them, referenced by id. Stores no pixel coordinates. This schema checks structure; rules that need the whole document (unique ids, references, grid bounds) are listed at https://adrisanchu.github.io/sld-kit/docs/schema/rules/",
+  "description": "A single-line (electrical) diagram: a grid of rows × columns holding bus bars, positions (bays) and the connections between them, referenced by id. Stores no pixel coordinates. This schema checks structure; rules that need the whole document (unique ids, references, grid bounds) are listed at https://adrisanchu.github.io/sld-kit/docs/schema/validation/rules/",
   "type": "object",
   "properties": {
     "version": { "type": "integer", "description": "Format version (currently 2).", "const": 2 },

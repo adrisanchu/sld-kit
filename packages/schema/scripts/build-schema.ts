@@ -18,7 +18,7 @@ import { DEFAULT_POSITION_TYPES, SLD_SCHEMA_VERSION, COMPOSITE_SCHEMA_VERSION } 
 /** Where the files are published; each `$id` resolves there. */
 export const SCHEMA_BASE_URL = 'https://adrisanchu.github.io/sld-kit/schema';
 /** The rule catalogue page (rules JSON Schema can't express). */
-const RULES_URL = 'https://adrisanchu.github.io/sld-kit/docs/schema/rules/';
+const RULES_URL = 'https://adrisanchu.github.io/sld-kit/docs/schema/validation/rules/';
 
 type Json = Record<string, unknown>;
 

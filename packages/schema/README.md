@@ -86,7 +86,7 @@ Some rules need the whole document: unique ids, connection ends that name an
 existing element, positions inside the grid and off bus-bar rows, a branch only
 on a three-winding transformer. Each one has a code, and `structural: false`, in
 the rule catalogue (`DIAGRAM_RULES` / `COMPOSITE_RULES`, also published on the
-[rules page](https://adrisanchu.github.io/sld-kit/docs/schema/rules/)). An
+[rules page](https://adrisanchu.github.io/sld-kit/docs/schema/validation/rules/)). An
 implementation in another language reports the same codes for the same
 problems; the [conformance suite](https://github.com/adrisanchu/sld-kit/tree/main/packages/schema/conformance) shows exactly which.
 
