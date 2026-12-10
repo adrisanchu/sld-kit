@@ -4,6 +4,11 @@
  * framework; all styling is injected via `SldTheme`.
  */
 
+// The JSON format (types, vocabularies, validators, rule codes, errors) is
+// defined in `@sld-kit/schema` and re-exported whole, so app code imports
+// everything from `@sld-kit/core`. Never define a format name here.
+export * from '@sld-kit/schema';
+
 export type { Cell, DocumentChange } from './types';
 export { newId } from './ids';
 export { SLD_LAYOUT, type SldLayoutConfig, type BusBarLabelAnchor } from './layout';

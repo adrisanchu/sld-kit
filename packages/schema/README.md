@@ -115,7 +115,8 @@ const json: SldDocumentJson = validateDiagram(untrusted);
   format itself.
 
 To build, edit, lay out or export diagrams in JavaScript, use
-[`@sld-kit/core`](../core), which reads and writes this format.
+[`@sld-kit/core`](../core), which reads and writes this format and re-exports
+this whole package: if you use core, import everything from core.
 
 ## Versioning
 

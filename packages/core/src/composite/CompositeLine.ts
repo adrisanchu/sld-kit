@@ -1,6 +1,5 @@
 import {
   DEFAULT_LINE_KIND,
-  DEFAULT_LINE_NAME_PLACEMENT,
   type CompositeLineJson,
   type CompositeLineKind,
   type LineNamePlacement,
@@ -46,7 +45,7 @@ export class CompositeLine {
     public data?: unknown,
     /** The line's own name; `undefined` (or empty) = unnamed (see {@link CompositeLineJson.name}). */
     public name?: string,
-    /** Name placement; `undefined` = {@link DEFAULT_LINE_NAME_PLACEMENT}. */
+    /** Name placement; `undefined` = `DEFAULT_LINE_NAME_PLACEMENT` (`@sld-kit/schema`). */
     public namePlacement?: LineNamePlacement
   ) {
     if (!this.name) this.name = undefined;

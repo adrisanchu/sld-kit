@@ -8,7 +8,8 @@ renderer (Svelte, React, plain DOM) and your own theme.
 
 - **No third-party runtime dependencies.** Pure TypeScript geometry and SVG
   building. Its one dependency is [`@sld-kit/schema`](../schema), the JSON
-  format itself (types, validation, JSON Schema), installed with it.
+  format itself (types, validation, JSON Schema): installed with it and
+  re-exported, so you import from core only.
 - **ESM-only**, ships bundled types. Node ≥ 20.
 - **Deterministic export.** The exporter and the live view share one
   `LayoutEngine`, so the geometry you see is the geometry you export. (To export
@@ -21,10 +22,11 @@ renderer (Svelte, React, plain DOM) and your own theme.
 npm install @sld-kit/core
 ```
 
-The file format (the JSON types, the validators and their error codes) lives in
-[`@sld-kit/schema`](../schema), which comes along as a dependency. Import format
-names (`SldDocumentJson`, `SldParseError`, `DEFAULT_POSITION_TYPES`, …) from
-there; upgrading from 0.24? See [Moved in 0.25.0](#moved-in-0250).
+Import everything from `@sld-kit/core`: the engine, and the file format it
+re-exports (the JSON types, validators and error codes, defined in
+[`@sld-kit/schema`](../schema), which comes along as a dependency). Reach for
+`@sld-kit/schema` directly only in tools that need the format without the engine
+(e.g. validating uploads on a server); see [The JSON format](#the-json-format-sld-kitschema).
 
 Prefer to run something first? The [`examples/node`](../../examples/node) folder is a
 copy-paste quickstart (build a diagram → export an SVG) you can run in seconds.
@@ -219,9 +221,8 @@ buildDocument({
 External assets are `line`, `transformer`, `transformer3w`, `renewable`,
 `storage`, `demand`, `reactor` (a shunt reactor, drawn as an inductor coil) and
 `machine` (a synchronous machine, drawn as a circle with "SM"). Build pickers
-from the ordered `EXTERNAL_ASSET_KINDS` (and position-type pickers from
-`DEFAULT_POSITION_TYPES`), both exported by `@sld-kit/schema`, rather than a
-hand-written list, so a future kind
+from the exported, ordered `EXTERNAL_ASSET_KINDS` (and position-type pickers
+from `DEFAULT_POSITION_TYPES`) rather than a hand-written list, so a future kind
 shows up everywhere at once. `EXTERNAL_POSITION_TYPES` lists the bay types that
 auto-spawn the external of the same name.
 
@@ -269,9 +270,8 @@ model. Explicit ids must be unique, and core catches clashes where they happen:
   `addLine` reject an id that is already taken. The document is left
   unchanged, and a failed command never enters undo history.
 
-`DuplicateIdError` (from `@sld-kit/schema`) extends `SldParseError` and carries
-the clashing `ids`, so a Node script or an editor can catch it and point at the
-offending element.
+`DuplicateIdError` extends `SldParseError` and carries the clashing `ids`, so a
+Node script or an editor can catch it and point at the offending element.
 `data` passed to `buildDocument` is deep-copied, so elements never share an
 object.
 
@@ -689,11 +689,12 @@ Measurements and the canvas side (culling, level of detail, panning) are in
 
 ## Serialization & compatibility
 
-The JSON format is defined by [`@sld-kit/schema`](../schema): its types, its
-JSON Schema files (usable from any language) and its validation rules.
-`Serializer` (diagrams) and `CompositeSerializer` (composites) are the bridge
-between that JSON and core's live documents: they validate through schema, then
-build an `SldDocument` / `CompositeDocument`, and write them back.
+The JSON format is defined by [`@sld-kit/schema`](../schema) (its types, its
+JSON Schema files, usable from any language, and its validation rules) and
+re-exported by core. `Serializer` (diagrams) and `CompositeSerializer`
+(composites) are the bridge between that JSON and core's live documents: they
+validate through the schema, then build an `SldDocument` / `CompositeDocument`,
+and write them back.
 
 `Serializer` validates and (if needed) migrates unknown input, throwing an
 English `SldParseError` with a user-presentable message on malformed data. Each
@@ -782,31 +783,22 @@ and stored otherwise; names are UTF-8 and checksums are verified on read.
 Auto-routed bends are recomputed on reopen. Details in
 [`docs/composite.md`](../../docs/composite.md#a-composite-with-its-diagrams-zip).
 
-## Moved in 0.25.0
+## The JSON format (`@sld-kit/schema`)
 
-The JSON format moved to its own package, [`@sld-kit/schema`](../schema), so
-tools in any language can share it. Core no longer exports these names; import
-them from `@sld-kit/schema` instead (same names, same behaviour):
-
-| Group | Names |
-| --- | --- |
-| Diagram JSON | `SldDocumentJson`, `ElementJson`, `BusBarJson`, `PositionJson`, `ConnectionJson`, `SubElementJson`, `DocumentMeta`, `GridDims`, `GeoLocation`, `ElementId`, `ElementKind`, `Endpoint`, `ExternalEndpoint`, `ExternalBranch` |
-| Diagram vocabulary | `DEFAULT_POSITION_TYPES`, `PositionType`, `EXTERNAL_ASSET_KINDS`, `ExternalAssetKind`, `EXTERNAL_POSITION_TYPES`, `ExternalDirection`, `SwitchState`, `LABEL_ANCHORS`, `LabelAnchor` |
-| Composite JSON | `CompositeDocumentJson`, `CompositeMeta`, `DiagramInstanceJson`, `CompositeLineJson`, `LineVertexJson`, `normalizeQuarterTurn` |
-| Composite vocabulary | `CompositeLineKind`, `DEFAULT_LINE_KIND`, `LineRouting`, `DEFAULT_LINE_ROUTING`, `LineNamePlacement`, `DEFAULT_LINE_NAME_PLACEMENT`, `LineNameAlong`, `LineNameSide`, `LineNameOrientation`, `LINE_NAME_ALONGS`, `LINE_NAME_SIDES`, `LINE_NAME_ORIENTATIONS` |
-| Versions, errors, detection | `SLD_SCHEMA_VERSION`, `COMPOSITE_SCHEMA_VERSION`, `SldParseError`, `DuplicateIdError`, `detectDocumentKind`, `DocumentKind` |
+Since 0.25.0 the file format is defined in its own zero-dependency package,
+[`@sld-kit/schema`](../schema), so tools in any language can share it: JSON
+Schema files, a rule catalogue with stable error codes, and a conformance suite.
+Core depends on it and **re-exports all of it**, so nothing changes for app
+code: `SldDocumentJson`, `SldParseError`, `DEFAULT_POSITION_TYPES` and every
+other format name still import from `@sld-kit/core`, along with the new ones
+(`checkDiagram`, `DIAGRAM_RULES`, …).
 
 ```ts
-// before (0.24)
-import { Serializer, SldParseError, type SldDocumentJson } from '@sld-kit/core';
-// after (0.25)
-import { Serializer } from '@sld-kit/core';
-import { SldParseError, type SldDocumentJson } from '@sld-kit/schema';
+import { Serializer, SldParseError, type SldDocumentJson } from '@sld-kit/core'; // app code
+import { checkDiagram } from '@sld-kit/schema'; // a tool that needs only the format
 ```
 
-`Serializer` and `CompositeSerializer` keep every method (`toJSON`, `fromJSON`,
-`validate`, `check`, `registerMigration`). Files are unchanged: every v1/v2
-document loads and saves exactly as before.
+Files are unchanged: every v1/v2 document loads and saves exactly as before.
 
 ## API surface
 
@@ -815,8 +807,8 @@ Everything is exported from the package root: document + elements
 options factory — and the `element` / `external` endpoint helpers), `Grid`,
 `LayoutEngine`,
 the `CommandStack` and command classes (plus `BatchCommand`, which groups several into one undo step), the batch-authoring helpers `autoWire`
-and `buildDocument`, `Serializer` (the JSON bridge; the format itself and
-`SldParseError` live in `@sld-kit/schema`),
+and `buildDocument`, `Serializer` / `SldParseError` (and the rest of the JSON
+format, re-exported from `@sld-kit/schema`),
 `SvgExporter` / `SvgBuilder`, the `SymbolRegistry` and default symbols, the
 theme (`SldTheme`, `DEFAULT_THEME`, `resolveTheme`, `positionColors`, and the
 generic formatting seam `ElementFormat` / `elementFormat` / `firstFormat`),
