@@ -1,0 +1,30 @@
+# docs/ — the website content
+
+Everything here is **published** at `https://adrisanchu.github.io/sld-kit/docs/` (rendered by `examples/svelte`). It is written for **users** of the packages: how to use them, not how they work inside (that goes to `design/`) and not plans or ideas (those stay out of the repo).
+
+## Files
+
+`docs/<pkg>/NN-section/NN-page.md`, `<pkg>` = `schema` or `core`. Numeric prefixes order the navigation and are stripped from URLs (`schema/20-validation/20-rules.md` → `/docs/schema/validation/rules/`); a section's title comes from its folder name. Unnumbered files are ignored (drafts).
+
+Every page starts with frontmatter; quote a description that contains a colon:
+
+```md
+---
+title: Validating files
+description: 'Check an SLD file and read its errors: each has a stable rule code and a JSON Pointer.'
+---
+```
+
+`description` is required (≤ 160 characters): it is the search-result snippet and the page's lead paragraph, so don't repeat it as the first sentence.
+
+## Markdown extensions
+
+- `> TYPES: <category>` — every symbol of a reference category (categories come from source files: `CATEGORY_RULES` in `examples/svelte/src/lib/server/docs/api.ts`). `> MODULE: @sld-kit/schema` — a whole package. `> RULES: diagram` / `composite` — the rule table.
+- `[text](@core#Symbol)` / `[text](@schema#Symbol)` — link to a symbol's reference section (`@core#X` also finds schema symbols, which core re-exports). An unknown symbol fails the build.
+- Site links start with `/docs/…` (the base path is added). Link pages with a trailing slash.
+- `/// file: name.ts` as a code block's first line shows a filename header.
+- `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]` — callouts.
+
+## Style
+
+Lead with what the reader can do; short sentences; one example per idea, runnable as shown. Use only the fictional "Example" substation data. Check a change with `BASE_PATH=/sld-kit pnpm run build:example` (the build fails on broken links and unknown symbols).

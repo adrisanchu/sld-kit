@@ -33,6 +33,10 @@ any new adapter (Vue, Svelte 5) must honour.
   decides what to do. Dialogs live in the app, never in the package.
 - **No bundled UI kit.** Zero runtime dependencies. The only icon dependency is a peer
   (`lucide-svelte` / `lucide-react`).
+- **One engine peer.** `@sld-kit/core` is the only `@sld-kit/*` peer: the format
+  (`@sld-kit/schema`) comes with it, one shared copy, so `instanceof SldParseError` holds.
+  Import format names (`PositionType`, `EXTERNAL_ASSET_KINDS`, …) from `@sld-kit/core`;
+  never add `@sld-kit/schema` to an adapter.
 - **Injectable strings.** Every visible string ships an English default and is overridable
   through a `labels` prop, so apps localize without forking.
 - **Injectable theming.** Colors come from the consumer's CSS. Components emit one class
@@ -40,6 +44,16 @@ any new adapter (Vue, Svelte 5) must honour.
   `--sld-pos` custom property that class sets. Dark mode and re-theming are app-side.
 - **Numbers vs. colors.** `SldViewStyle` owns every stroke width, opacity, dash pattern
   and handle radius; CSS owns every color. Keep the split.
+- **The export is the screen.** A canvas's `exportSvg()` renders a clean view (no
+  selection, hover or chrome, layout-size texts) for one synchronous render, and
+  `snapshot.ts` bakes every computed style into Office-safe attributes (colours as
+  `#rrggbb`). `snapshot.ts` is byte-identical in both adapters (a React test enforces it,
+  #96). Any new canvas chrome must carry `data-sld-chrome` (it stays mounted during the
+  export, so entry animations don't replay), and any new visual option must reach the
+  export too. The composite canvas draws into a `data-sld-view` pan group (a pan
+  translates it; the snapshot flattens it), and its culling, level of detail and
+  decluttering are off while exporting, so an export is the same at any zoom: keep any
+  new view-dependent shortcut off in the export too.
 
 > **Tailwind purge warning.** Adapters emit Tailwind utility classes but ship no Tailwind
 > config. The consuming app **must** include the built package in its Tailwind sources or
