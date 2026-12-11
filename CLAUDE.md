@@ -6,15 +6,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A pnpm monorepo publishing `@sld-kit/*` npm packages for **single-line (electrical) diagrams (SLD)**: an open JSON file format, a headless TypeScript engine over it, and Svelte / React adapters. The dependency graph is **linear: schema → core → adapters**, and core re-exports the whole format, so apps import everything from `@sld-kit/core`.
 
-| Folder                              | What                                                                                                               | Notes                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `packages/schema`                   | `@sld-kit/schema`: the JSON format (types, validation with rule codes, JSON Schema, conformance suite). Zero deps. | `packages/schema/CLAUDE.md`                                               |
-| `packages/core`                     | `@sld-kit/core`: model, layout, commands, composites, SVG export. Depends only on schema.                          | `packages/core/CLAUDE.md`                                                 |
-| `packages/svelte`, `packages/react` | The adapters, at full parity. Peer on core only.                                                                   | their `CLAUDE.md` + `packages/README.md` (adapter contract, parity table) |
-| `examples/`                         | Private apps: the site + docs (`svelte`), the React editor, the box view, a Node quickstart.                       | `examples/CLAUDE.md`, `examples/svelte/CLAUDE.md`                         |
-| `docs/`                             | The website content (markdown), published at `/sld-kit/docs/`.                                                     | `docs/CLAUDE.md`                                                          |
-| `design/`                           | Maintainer docs: ADRs and internals. Not published.                                                                | `design/README.md`                                                        |
-| `scripts/`                          | Repo tooling (`check-packages.mjs`).                                                                               |                                                                           |
+| Folder                              | What                                                                                                                | Notes                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `packages/schema`                   | `@sld-kit/schema`: the JSON format (types, validation with rule codes, JSON Schema, conformance suite). Zero deps.  | `packages/schema/CLAUDE.md`                                               |
+| `packages/core`                     | `@sld-kit/core`: model, layout, commands, composites, SVG export. Depends only on schema.                           | `packages/core/CLAUDE.md`                                                 |
+| `packages/svelte`, `packages/react` | The adapters, at full parity. Peer on core only.                                                                    | their `CLAUDE.md` + `packages/README.md` (adapter contract, parity table) |
+| `extensions/vscode`                 | The VS Code extension: diagnostics, autocomplete and a live SVG preview. Private, shipped as a `.vsix`, not on npm. | `extensions/vscode/CLAUDE.md`                                             |
+| `examples/`                         | Private apps: the site + docs (`svelte`), the React editor, the box view, a Node quickstart.                        | `examples/CLAUDE.md`, `examples/svelte/CLAUDE.md`                         |
+| `docs/`                             | The website content (markdown), published at `/sld-kit/docs/`.                                                      | `docs/CLAUDE.md`                                                          |
+| `design/`                           | Maintainer docs: ADRs and internals. Not published.                                                                 | `design/README.md`                                                        |
+| `scripts/`                          | Repo tooling (`check-packages.mjs`).                                                                                |                                                                           |
 
 **One fact, one home:** how to use something → `docs/` (website); why or how it works inside → `design/`, updated in the same PR as the code; plans and ideas → outside the repo. Link between them instead of copying.
 

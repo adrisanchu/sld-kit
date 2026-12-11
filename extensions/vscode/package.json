@@ -1,0 +1,142 @@
+{
+  "name": "sld-kit-vscode",
+  "displayName": "SLD Kit",
+  "description": "Validation, autocomplete and a live SVG preview for SLD (single-line diagram) JSON files.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "sld-kit",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrisanchu/sld-kit.git",
+    "directory": "extensions/vscode"
+  },
+  "homepage": "https://adrisanchu.github.io/sld-kit/docs/schema/getting-started/vs-code-extension/",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Visualization"
+  ],
+  "keywords": [
+    "sld",
+    "single-line diagram",
+    "electrical",
+    "substation"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onLanguage:json",
+    "onLanguage:jsonc",
+    "workspaceContains:**/*.sld.json",
+    "workspaceContains:**/*.composite.json"
+  ],
+  "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "*.sld.json",
+        "url": "./dist/schemas/diagram.v2.schema.json"
+      },
+      {
+        "fileMatch": "*.composite.json",
+        "url": "./dist/schemas/composite.v2.schema.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sldKit.showPreview",
+        "title": "Open Preview",
+        "category": "SLD",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "sldKit.showPreviewToSide",
+        "title": "Open Preview to the Side",
+        "category": "SLD",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "sldKit.exportSvg",
+        "title": "Export SVG…",
+        "category": "SLD"
+      },
+      {
+        "command": "sldKit.addSchema",
+        "title": "Add $schema for Autocomplete",
+        "category": "SLD"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "sldKit.showPreviewToSide",
+          "when": "sldKit.isSldFile && !notebookEditorFocused",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "sldKit.showPreview",
+          "when": "sldKit.isSldFile"
+        },
+        {
+          "command": "sldKit.showPreviewToSide",
+          "when": "sldKit.isSldFile"
+        },
+        {
+          "command": "sldKit.exportSvg",
+          "when": "sldKit.isSldFile || activeWebviewPanelId == 'sldKit.preview'"
+        },
+        {
+          "command": "sldKit.addSchema",
+          "when": "sldKit.isSldFile"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "sldKit.showPreview",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorTextFocus && sldKit.isSldFile"
+      },
+      {
+        "command": "sldKit.showPreviewToSide",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorTextFocus && sldKit.isSldFile"
+      }
+    ],
+    "configuration": {
+      "title": "SLD Kit",
+      "properties": {
+        "sldKit.detectByContent": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Also treat a `.json` file as an SLD diagram or composite when its content looks like one. Files named `*.sld.json` / `*.composite.json` or with an SLD `$schema` are always recognised."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "dev": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "package": "pnpm run build && vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@sld-kit/core": "workspace:^",
+    "@sld-kit/schema": "workspace:^",
+    "@types/node": "^22.20.1",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "jsonc-parser": "^3.3.1",
+    "vitest": "^2.1.9"
+  }
+}

@@ -1,0 +1,8 @@
+# Everything is bundled into dist/: ship only the bundle, the schemas, the
+# webview assets and the manifest.
+**
+!dist/extension.cjs
+!dist/schemas/**
+!media/**
+!package.json
+!README.md

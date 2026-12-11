@@ -5,3 +5,6 @@ dist/
 .DS_Store
 coverage/
 *.tsbuildinfo
+
+# VS Code extension packages (pnpm --filter sld-kit-vscode package).
+*.vsix
