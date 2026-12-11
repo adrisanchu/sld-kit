@@ -55,6 +55,17 @@ A **composite** (`"kind": "composite"`) places several diagrams on one canvas by
 reference (`libraryId` = a diagram's `meta.id`). Children whose external
 connections share an id are linked automatically.
 
+## Generating files with an LLM
+
+Point the model at
+[`llms-small.txt`](https://adrisanchu.github.io/sld-kit/llms-small.txt): the
+format, every rule and worked examples in one file, sized for a prompt. Then
+validate what it writes and send the errors (code, JSON Pointer, message) back
+to it. The [guide](https://adrisanchu.github.io/sld-kit/docs/schema/getting-started/generating-with-an-llm/)
+shows the loop in JavaScript and Python, and
+[`llms.txt`](https://adrisanchu.github.io/sld-kit/llms.txt) indexes the whole
+documentation as markdown.
+
 ## JSON Schema files
 
 | Document  | Schema `$id`                                                    | In the package                             |
