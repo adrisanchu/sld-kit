@@ -9,6 +9,7 @@ import { docsTree, repoRoot, type DocPage, type DocsTree } from './content';
 
 export { PACKAGES, type Pkg } from './api';
 export { renderPage, type TocEntry } from './markdown';
+export { allPages, bundle, llmsIndex, pageMarkdown, pageMdUrl, textResponse, type LlmsContext } from './llms';
 export type { DocPage, DocsTree } from './content';
 
 // Located from the repo root, not this module: in a build, server code runs from a bundled chunk.

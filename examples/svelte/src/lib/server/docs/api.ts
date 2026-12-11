@@ -467,17 +467,29 @@ function variableSignature(r: Reflection): string {
   return `const ${r.name}: ${summarizedType(r.type)}${value};`;
 }
 
+/**
+ * What generated markdown is for: `html` feeds the site's renderer (anchors and
+ * styling hooks), `md` is the plain markdown published for agents (`.md` pages, llms.txt).
+ */
+export type OutputMode = 'html' | 'md';
+
 /** The markdown section for one symbol, its heading at `level` (2 or 3) with the symbol name as anchor. */
-export function symbolMarkdown(sym: ApiSymbol, model: ApiModel, level: number): string {
+export function symbolMarkdown(sym: ApiSymbol, model: ApiModel, level: number, mode: OutputMode = 'html'): string {
   const r = sym.reflection;
   const { pkg } = sym;
   const h = '#'.repeat(level);
-  const out: string[] = [`${h} ${sym.name} {#${sym.name}}`];
-  // Raw HTML (markdown isn't parsed inside an HTML block), so the source link is an <a>.
-  const source = sym.sourceUrl
-    ? `<span class="api-source"><a href="${sym.sourceUrl}" rel="noopener noreferrer">source</a></span>`
-    : '';
-  out.push(`<p class="api-meta"><span class="api-kind api-kind-${sym.kind}">${sym.kind}</span>${source}</p>`);
+  const out: string[] = [];
+  if (mode === 'md') {
+    out.push(`${h} ${sym.name}`);
+    out.push(`*${sym.kind}*${sym.sourceUrl ? ` · [source](${sym.sourceUrl})` : ''}`);
+  } else {
+    out.push(`${h} ${sym.name} {#${sym.name}}`);
+    // Raw HTML (markdown isn't parsed inside an HTML block), so the source link is an <a>.
+    const source = sym.sourceUrl
+      ? `<span class="api-source"><a href="${sym.sourceUrl}" rel="noopener noreferrer">source</a></span>`
+      : '';
+    out.push(`<p class="api-meta"><span class="api-kind api-kind-${sym.kind}">${sym.kind}</span>${source}</p>`);
+  }
 
   if (r.kind === KIND.Function) {
     for (const s of r.signatures ?? []) {
@@ -521,16 +533,22 @@ export function symbolMarkdown(sym: ApiSymbol, model: ApiModel, level: number): 
 }
 
 /** Every symbol of one category, each a section at `level`. */
-export function categoryMarkdown(pkg: Pkg, category: string, model: ApiModel, level = 2): string {
+export function categoryMarkdown(
+  pkg: Pkg,
+  category: string,
+  model: ApiModel,
+  level = 2,
+  mode: OutputMode = 'html'
+): string {
   const syms = model.symbols[pkg].filter((s) => s.category === category);
   if (!syms.length) throw new Error(`docs: unknown reference category "${category}" for @sld-kit/${pkg}`);
-  return syms.map((s) => symbolMarkdown(s, model, level)).join('\n\n');
+  return syms.map((s) => symbolMarkdown(s, model, level, mode)).join('\n\n');
 }
 
 /** A whole package: a section per category (at `level`), its symbols one level below. */
-export function moduleMarkdown(pkg: Pkg, model: ApiModel, level = 2): string {
+export function moduleMarkdown(pkg: Pkg, model: ApiModel, level = 2, mode: OutputMode = 'html'): string {
   return model.categories[pkg]
     .filter((c) => model.symbols[pkg].some((s) => s.category === c))
-    .map((c) => `${'#'.repeat(level)} ${c}\n\n${categoryMarkdown(pkg, c, model, level + 1)}`)
+    .map((c) => `${'#'.repeat(level)} ${c}\n\n${categoryMarkdown(pkg, c, model, level + 1, mode)}`)
     .join('\n\n');
 }
