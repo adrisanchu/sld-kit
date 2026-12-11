@@ -1,6 +1,7 @@
 ---
 title: Validating files
 description: Check an SLD file in TypeScript or JavaScript and read its errors, each with a stable rule code and a JSON Pointer to the bad value.
+llms: small
 ---
 
 Validation answers one question: can this file be loaded? It runs every check in the [rule catalogue](/docs/schema/validation/rules/) and reports each problem with a **code**, a **path** and a message.

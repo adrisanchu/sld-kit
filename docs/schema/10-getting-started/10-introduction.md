@@ -1,6 +1,7 @@
 ---
 title: Introduction
 description: The SLD JSON format stores a single-line diagram as a small, versioned file that any language can read, validate and write.
+llms: small
 ---
 
 `@sld-kit/schema` defines the **SLD JSON format**: how an electrical single-line diagram is stored and shared as a `.json` file. It is the contract every sld-kit tool reads and writes, and it is written so that tools in other languages can adopt it too.

@@ -1,6 +1,7 @@
 ---
 title: Introduction
 description: '@sld-kit/core is the headless TypeScript engine for single-line diagrams: model, commands, layout, composites and Office-safe SVG export.'
+llms: small
 ---
 
 `@sld-kit/core` is a headless, framework-agnostic engine for **single-line (electrical) diagrams**. It owns the document model, the grid layout, undoable commands, JSON serialization, composites and SVG export, and nothing else: no colours baked into geometry, no UI strings, no framework imports. You bring the renderer and the theme.

@@ -17,6 +17,10 @@ description: 'Check an SLD file and read its errors: each has a stable rule code
 
 `description` is required (≤ 160 characters): it is the search-result snippet and the page's lead paragraph, so don't repeat it as the first sentence.
 
+Add `llms: small` to put a page in `/llms-small.txt`, the short bundle agents load into a prompt (the format, the rules, generating diagrams). Keep that bundle about the format and authoring, ~10k tokens.
+
+Every page is also published as plain markdown for agents (`/docs/<pkg>/<path>.md`, and bundled in the `llms*.txt` files): placeholders expand without HTML and links become absolute. So write markdown and the extensions below only, no raw HTML.
+
 ## Markdown extensions
 
 - `> TYPES: <category>` — every symbol of a reference category (categories come from source files: `CATEGORY_RULES` in `examples/svelte/src/lib/server/docs/api.ts`). `> MODULE: @sld-kit/schema` — a whole package. `> RULES: diagram` / `composite` — the rule table.

@@ -11,6 +11,7 @@ publishes several npm packages under the `@sld-kit` scope.
 | [`packages/core`](packages/core)           | `@sld-kit/core`            | ✅ document model, layout, commands, serialization, SVG export, composite + box view    |
 | [`packages/svelte`](packages/svelte)       | `@sld-kit/svelte`          | ✅ Svelte 4: canvas, editor chrome, composite, flow overlays (box view pending, #54)    |
 | [`packages/react`](packages/react)         | `@sld-kit/react`           | ✅ React 18/19: full parity with Svelte, plus the grid-level box view                   |
+| [`extensions/vscode`](extensions/vscode)   | _(private, `.vsix`)_       | ✅ VS Code extension: rule-coded diagnostics, autocomplete, live SVG preview            |
 | [`examples/node`](examples/node)           | _(private, not published)_ | ✅ plain Node script: build a diagram, export an SVG                                    |
 | [`examples/svelte`](examples/svelte)       | _(private, not published)_ | ✅ SvelteKit + shadcn-svelte: landing, API showcase, editor, power flow (the live demo) |
 | [`examples/react`](examples/react)         | _(private, not published)_ | ✅ Vite + React + Tailwind v4 demo editor                                               |
@@ -91,6 +92,9 @@ pnpm run dev:example:react-box   # Vite dev server (React box view, port 5176)
   theming tokens, Tailwind setup.
 - [Documentation](https://adrisanchu.github.io/sld-kit/docs/) — guides and the
   API reference for the format and the engine (source in [`docs/`](docs)).
+- [`llms.txt`](https://adrisanchu.github.io/sld-kit/llms.txt) — the same docs as
+  markdown for AI agents; [`llms-small.txt`](https://adrisanchu.github.io/sld-kit/llms-small.txt)
+  holds the format, the rules and how to generate diagrams with an LLM, in one file.
 - [`design/`](design) — decisions (ADRs) and internals, for maintainers.
 
 ## License
