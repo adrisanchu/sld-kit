@@ -90,9 +90,47 @@
       <span class="landing-go mt-6">Start building <ArrowRight class="h-4 w-4" /></span>
     </a>
   </section>
+
+  <section class="mx-auto max-w-6xl px-6 pb-24 md:px-12">
+    <div class="landing-agents docs-rise docs-rise-3">
+      <p class="docs-eyebrow">For AI agents</p>
+      <p class="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">
+        The same docs as plain markdown, following <a href="https://llmstxt.org/" rel="noopener noreferrer">llms.txt</a
+        >: every page has a <code>.md</code> copy, and the short bundle fits in a system prompt.
+      </p>
+      <ul class="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+        <li><a href="{base}/llms.txt" data-sveltekit-reload>llms.txt</a> <span>index</span></li>
+        <li>
+          <a href="{base}/llms-small.txt" data-sveltekit-reload>llms-small.txt</a> <span>format + authoring</span>
+        </li>
+        <li><a href="{base}/llms-full.txt" data-sveltekit-reload>llms-full.txt</a> <span>everything</span></li>
+      </ul>
+    </div>
+  </section>
 </main>
 
 <style>
+  .landing-agents {
+    border-top: 1px solid hsl(var(--docs-rule));
+    padding-top: 1.5rem;
+  }
+  .landing-agents li a,
+  .landing-agents code {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+  }
+  .landing-agents a {
+    color: hsl(var(--docs-accent));
+  }
+  .landing-agents a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .landing-agents li span {
+    margin-left: 0.4rem;
+    font-size: 0.8rem;
+    color: hsl(var(--docs-muted));
+  }
   .landing-sld .draw {
     stroke: hsl(var(--docs-ink));
     stroke-width: 1.5;
