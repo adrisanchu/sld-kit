@@ -13,7 +13,7 @@
       "libraryId": "south-400",
       "x": 0,
       "y": 0,
-      "angleDeg": 90,
+      "angleDeg": 270,
       "labelAnchor": "top-left",
       "labelDirection": 0
     },
@@ -39,8 +39,8 @@
         },
         {
           "kind": "point",
-          "x": 250,
-          "y": 400
+          "x": 744,
+          "y": 197
         },
         {
           "kind": "anchor",
