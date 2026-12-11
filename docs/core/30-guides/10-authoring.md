@@ -1,6 +1,7 @@
 ---
 title: Authoring diagrams
 description: Wire a whole diagram in one call with autoWire, or describe it declaratively with buildDocument - feeders, double bus bars and three-winding transformers.
+llms: small
 ---
 
 Adding bays one command at a time suits an editor. To create a diagram from data (a spreadsheet, a database, an LLM), place everything first and wire it in one call, or describe it and let [`buildDocument`](@core#buildDocument) do the rest.

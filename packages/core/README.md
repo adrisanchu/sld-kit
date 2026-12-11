@@ -837,7 +837,7 @@ the view helpers `childrenInView` / `declutterTexts` / `openableInView` (+
 `DEFAULT_DECLUTTER`, `DEFAULT_OPEN_IN_VIEW`, `DEFAULT_MAX_DETAIL_CHILDREN`),
 and `tidyCommand`).
 
-See the [documentation](https://adrisanchu.github.io/sld-kit/docs/core/) for guides and the full API reference, and [`design/`](../../design) for internals.
+See the [documentation](https://adrisanchu.github.io/sld-kit/docs/core/) for guides and the full API reference, and [`design/`](../../design) for internals. For agents, [`llms.txt`](https://adrisanchu.github.io/sld-kit/llms.txt) serves the same docs as markdown, and [Generating diagrams with an LLM](https://adrisanchu.github.io/sld-kit/docs/core/guides/generating-with-an-llm/) has a model write a `buildDocument` spec.
 
 ## License
 

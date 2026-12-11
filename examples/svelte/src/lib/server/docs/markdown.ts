@@ -14,11 +14,14 @@
  * - `## Heading {#id}`: an explicit anchor (reference sections use the symbol name).
  *
  * Links starting with `/` are site-absolute and get the deploy base path.
+ *
+ * The same source also publishes as plain markdown for agents (`llms.ts`):
+ * placeholders expand in `md` mode and links resolve to absolute URLs.
  */
 import { Marked, type Tokens } from 'marked';
 import { createHighlighter, type Highlighter } from 'shiki';
 import { COMPOSITE_RULES, DIAGRAM_RULES, type ValidationRule } from '@sld-kit/core';
-import { categoryMarkdown, moduleMarkdown, PACKAGES, type ApiModel, type Pkg } from './api';
+import { categoryMarkdown, moduleMarkdown, PACKAGES, type ApiModel, type OutputMode, type Pkg } from './api';
 import type { DocPage, DocsTree } from './content';
 
 export interface TocEntry {
@@ -57,22 +60,22 @@ export function referenceIndex(tree: DocsTree): Map<string, string> {
   return index;
 }
 
-function rulesTable(kind: string): string {
+function rulesTable(kind: string, mode: OutputMode): string {
   const rules: readonly ValidationRule[] =
     kind === 'diagram' ? DIAGRAM_RULES : kind === 'composite' ? COMPOSITE_RULES : [];
   if (!rules.length) throw new Error(`docs: unknown rule set "${kind}" (use diagram or composite)`);
   const cell = (s: string) => s.replace(/\|/g, '\\|');
   const rows = rules.map(
     (r) =>
-      `| <code id="${r.code}">${r.code}</code> | ${cell(r.title)} | ${cell(r.description)} | ${r.structural ? 'Yes' : 'No'} |`
+      `| ${mode === 'md' ? `\`${r.code}\`` : `<code id="${r.code}">${r.code}</code>`} | ${cell(r.title)} | ${cell(r.description)} | ${r.structural ? 'Yes' : 'No'} |`
   );
   return ['| Code | Rule | Requires | JSON Schema |', '| --- | --- | --- | --- |', ...rows].join('\n');
 }
 
-/** Replace placeholder lines (outside code fences) with the generated markdown. */
-function expand(body: string, pkg: Pkg, model: ApiModel, file: string): string {
+/** Replace a page's placeholder lines (outside code fences) with the generated markdown. */
+export function expandPlaceholders(page: DocPage, model: ApiModel, mode: OutputMode): string {
   let fenced = false;
-  return body
+  return page.body
     .split('\n')
     .map((line) => {
       if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
@@ -80,14 +83,42 @@ function expand(body: string, pkg: Pkg, model: ApiModel, file: string): string {
       if (!m) return line;
       const arg = m[2].trim();
       try {
-        if (m[1] === 'TYPES') return categoryMarkdown(pkg, arg, model, 2);
-        if (m[1] === 'MODULE') return moduleMarkdown(arg.replace('@sld-kit/', '') as Pkg, model, 2);
-        return rulesTable(arg);
+        if (m[1] === 'TYPES') return categoryMarkdown(page.pkg, arg, model, 2, mode);
+        if (m[1] === 'MODULE') return moduleMarkdown(arg.replace('@sld-kit/', '') as Pkg, model, 2, mode);
+        return rulesTable(arg, mode);
       } catch (e) {
-        throw new Error(`${file}: ${(e as Error).message}`);
+        throw new Error(`${page.file}: ${(e as Error).message}`);
       }
     })
     .join('\n');
+}
+
+/** Where a symbol link points: a package's reference page, and the symbol's anchor on it. */
+export interface SymbolTarget {
+  pkg: Pkg;
+  path: string;
+  anchor?: string;
+}
+
+/**
+ * Resolve `@core` / `@schema` (a package's reference) or `@core#Symbol`. Throws
+ * on an unknown symbol, or one in a category no reference page includes.
+ */
+export function resolveSymbol(href: string, ctx: { model: ApiModel; tree: DocsTree; page: DocPage }): SymbolTarget {
+  const refs = referenceIndex(ctx.tree);
+  const m = /^@(core|schema)(?:#(.+))?$/.exec(href);
+  if (!m) throw new Error(`${ctx.page.file}: bad symbol link ${href} (use @core#Name or @schema#Name)`);
+  const pkg = m[1] as Pkg;
+  if (!m[2]) {
+    const path = refs.get(`${pkg}/*`) ?? [...refs.entries()].find(([k]) => k.startsWith(`${pkg}/`))?.[1];
+    if (!path) throw new Error(`${ctx.page.file}: no reference page for @${pkg}`);
+    return { pkg, path };
+  }
+  const sym = ctx.model.find(pkg, m[2]);
+  if (!sym) throw new Error(`${ctx.page.file}: unknown symbol ${href}`);
+  const path = refs.get(`${sym.pkg}/${sym.category}`) ?? refs.get(`${sym.pkg}/*`);
+  if (!path) throw new Error(`${ctx.page.file}: ${href} is in "${sym.category}", which no reference page includes`);
+  return { pkg: sym.pkg, path, anchor: sym.name };
 }
 
 const escapeHtml = (s: string) =>
@@ -118,24 +149,12 @@ export async function renderPage(
   ctx: { model: ApiModel; tree: DocsTree; base: string }
 ): Promise<RenderedPage> {
   const shiki = await getHighlighter();
-  const refs = referenceIndex(ctx.tree);
   const toc: TocEntry[] = [];
   const usedIds = new Set<string>();
 
   const symbolHref = (href: string): string => {
-    const m = /^@(core|schema)(?:#(.+))?$/.exec(href);
-    if (!m) return href;
-    const pkg = m[1] as Pkg;
-    if (!m[2]) {
-      const path = refs.get(`${pkg}/*`) ?? [...refs.entries()].find(([k]) => k.startsWith(`${pkg}/`))?.[1];
-      if (!path) throw new Error(`${page.file}: no reference page for @${pkg}`);
-      return `${ctx.base}/docs/${pkg}/${path}/`;
-    }
-    const sym = ctx.model.find(pkg, m[2]);
-    if (!sym) throw new Error(`${page.file}: unknown symbol ${href}`);
-    const path = refs.get(`${sym.pkg}/${sym.category}`) ?? refs.get(`${sym.pkg}/*`);
-    if (!path) throw new Error(`${page.file}: ${href} is in "${sym.category}", which no reference page includes`);
-    return `${ctx.base}/docs/${sym.pkg}/${path}/#${sym.name}`;
+    const t = resolveSymbol(href, { ...ctx, page });
+    return `${ctx.base}/docs/${t.pkg}/${t.path}/${t.anchor ? `#${t.anchor}` : ''}`;
   };
 
   const marked = new Marked({ gfm: true });
@@ -208,6 +227,6 @@ export async function renderPage(
     }
   });
 
-  const html = await marked.parse(expand(page.body, page.pkg, ctx.model, page.file));
+  const html = await marked.parse(expandPlaceholders(page, ctx.model, 'html'));
   return { html, toc };
 }

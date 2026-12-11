@@ -31,6 +31,8 @@ export const load: PageServerLoad = async ({ params }) => {
     toc,
     prev: link(list[i - 1]),
     next: link(list[i + 1]),
-    editUrl: `${REPO}/edit/main/${page.file}`
+    editUrl: `${REPO}/edit/main/${page.file}`,
+    // The same page as plain markdown, for agents (see `$lib/server/docs/llms.ts`).
+    mdUrl: `${base}/docs/${pkg}/${page.path}.md`
   };
 };

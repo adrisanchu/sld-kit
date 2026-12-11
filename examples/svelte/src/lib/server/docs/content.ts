@@ -7,7 +7,8 @@
  * Numeric prefixes order the navigation and are stripped from URLs; a
  * section's title comes from its folder name (`20-core-concepts` → "Core
  * concepts"). Each page starts with frontmatter holding `title` and
- * `description` (used for SEO).
+ * `description` (used for SEO), and optionally `llms: small` (the page is part
+ * of the short bundle for agents, `/llms-small.txt`).
  *
  * Server-only: runs at prerender (and per request in dev, so edits show up on reload).
  */
@@ -26,6 +27,8 @@ export interface DocPage {
   body: string;
   /** Repo-relative source path, for "Edit this page". */
   file: string;
+  /** In the short bundle for agents (`llms: small` in the frontmatter). */
+  small: boolean;
 }
 
 export interface DocSection {
@@ -101,6 +104,9 @@ function loadTree(): DocsTree {
         if (fields.description.length > 160) {
           throw new Error(`docs: ${file} description is ${fields.description.length} characters (max 160)`);
         }
+        if (fields.llms !== undefined && fields.llms !== 'small') {
+          throw new Error(`docs: ${file} has llms: ${fields.llms} (the only value is small)`);
+        }
         const page: DocPage = {
           pkg,
           path: `${sectionSlug}/${slugOf(pageFile)}`,
@@ -108,7 +114,8 @@ function loadTree(): DocsTree {
           description: fields.description,
           sectionTitle: section.title,
           body,
-          file
+          file,
+          small: fields.llms === 'small'
         };
         section.pages.push(page);
         pages[pkg].push(page);

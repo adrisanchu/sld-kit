@@ -1,6 +1,7 @@
 ---
 title: Diagram files
 description: Every field of an SLD diagram file, from the envelope to bus bars, positions, connections, external assets and the opaque data channel.
+llms: small
 ---
 
 A diagram file is one JSON object with four members: `version`, `meta`, `grid` and `elements`. Its type is [`SldDocumentJson`](@schema#SldDocumentJson).

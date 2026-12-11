@@ -12,6 +12,22 @@ The format ships as two **JSON Schema** files (draft-07), so any language with a
 
 Each `$id` is a real URL: the file is served there.
 
+## In your editor
+
+Name the schema in the file and any editor that reads JSON Schema (VS Code, JetBrains IDEs, Zed…) autocompletes and checks it:
+
+```json
+{
+  "$schema": "https://adrisanchu.github.io/sld-kit/schema/diagram/v2.json",
+  "version": 2,
+  "meta": { "id": "example-400", "name": "Example 400 kV" },
+  "grid": { "rows": 2, "cols": 1 },
+  "elements": []
+}
+```
+
+Readers ignore the extra property. In VS Code, the [SLD Kit extension](/docs/schema/getting-started/vs-code-extension/) adds the semantic rules and a live preview.
+
 ## Python
 
 ```python

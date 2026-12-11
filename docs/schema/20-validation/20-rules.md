@@ -1,6 +1,7 @@
 ---
 title: Rules
 description: Every check an SLD diagram or composite file must pass, each with a stable code, and which ones the JSON Schema files also enforce.
+llms: small
 ---
 
 Every validation error names one of these rules by its code. Codes never change meaning once published, so a tool can match on them and translate them. An implementation in another language reports the same codes for the same problems; the [conformance suite](/docs/schema/validation/conformance-suite/) shows exactly which.

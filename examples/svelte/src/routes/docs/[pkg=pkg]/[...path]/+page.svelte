@@ -5,6 +5,7 @@
   import { afterNavigate } from '$app/navigation';
   import { base } from '$app/paths';
   import { page } from '$app/stores';
+  import FileText from 'lucide-svelte/icons/file-text';
   import Pencil from 'lucide-svelte/icons/pencil';
   import type { PageData } from './$types';
 
@@ -66,6 +67,7 @@
   <meta property="og:title" content={fullTitle} />
   <meta property="og:description" content={data.description} />
   <meta property="og:url" content={canonical} />
+  <link rel="alternate" type="text/markdown" href={data.mdUrl} />
 </svelte:head>
 
 <div class="flex">
@@ -97,14 +99,19 @@
           </a>
         {/if}
       </nav>
-      <a
-        href={data.editUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="docs-toplink mt-8 inline-flex items-center gap-2 text-sm"
-      >
-        <Pencil class="h-3.5 w-3.5" /> Edit this page on GitHub
-      </a>
+      <div class="mt-8 flex flex-wrap gap-x-6 gap-y-2">
+        <a
+          href={data.editUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="docs-toplink inline-flex items-center gap-2 text-sm"
+        >
+          <Pencil class="h-3.5 w-3.5" /> Edit this page on GitHub
+        </a>
+        <a href={data.mdUrl} data-sveltekit-reload class="docs-toplink inline-flex items-center gap-2 text-sm">
+          <FileText class="h-3.5 w-3.5" /> View as Markdown
+        </a>
+      </div>
     </footer>
   </main>
 

@@ -63,5 +63,17 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-require-imports': 'off'
     }
+  },
+  {
+    // The VS Code extension's preview webview script: plain browser JS, plus
+    // the webview's `acquireVsCodeApi`.
+    files: ['extensions/vscode/media/**/*.js'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        acquireVsCodeApi: 'readonly'
+      }
+    }
   }
 );
