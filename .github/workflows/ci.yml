@@ -31,8 +31,8 @@ jobs:
       - run: pnpm run test
 
       # publint + attw (guards the publishable artifacts; rebuilds each package).
-      # Only schema, core and react: all tsup bundles with one self-contained
-      # index.d.ts. @sld-kit/svelte has NO verify:pack script on purpose —
+      # Only schema, core, cim and react: all tsup bundles with self-contained
+      # .d.ts entry points. @sld-kit/svelte has NO verify:pack script on purpose —
       # svelte-package ships the .svelte sources in dist/, so its index.d.ts
       # imports './SldCanvas.svelte', which attw cannot resolve (it reports a
       # false-positive "Internal resolution error" on both node16 rows).
@@ -41,6 +41,7 @@ jobs:
       # by adding the script.
       - run: pnpm --filter @sld-kit/schema run verify:pack
       - run: pnpm --filter @sld-kit/core run verify:pack
+      - run: pnpm --filter @sld-kit/cim run verify:pack
       - run: pnpm --filter @sld-kit/react run verify:pack
 
       # Packs every package as `pnpm publish` would: no `workspace:` range may

@@ -9,6 +9,7 @@ The published `@sld-kit/*` packages: the **file format**, one **headless engine*
 | [`core`](core)     | `@sld-kit/core`   | Document model, layout, undo/redo commands, JSON (de)serialization, PowerPoint-safe SVG export. Depends only on `schema` and re-exports it; ESM-only, framework-agnostic. |
 | [`svelte`](svelte) | `@sld-kit/svelte` | Svelte 4 components: headless pan/zoom canvas, element views, editor chrome.                                                                                              |
 | [`react`](react)   | `@sld-kit/react`  | React 18/19 components: the same surface, ported 1:1 from the Svelte adapter.                                                                                             |
+| [`cim`](cim)       | `@sld-kit/cim`    | CIM (IEC 61970 / 61968) interchange: translates documents into a CIM graph and writes CGMES RDF/XML. Peer on `core` only; not an adapter.                                 |
 
 The dependency graph is linear: **schema → core → adapters**. Core depends on
 `@sld-kit/schema` and re-exports all of it, so the format and the engine import from one

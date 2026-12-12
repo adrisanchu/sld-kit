@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PACKAGES = ['schema', 'core', 'svelte', 'react'];
+const PACKAGES = ['schema', 'core', 'cim', 'svelte', 'react'];
 const DEP_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
 const problems = [];
