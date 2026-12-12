@@ -19,4 +19,5 @@ Build core (and schema) first if `@sld-kit/core` can't be resolved.
 - **One translator, many diagrams.** `Translator` (`src/translate/toCim.ts`) accumulates diagrams; anything that needs every diagram (terminal numbering, transformer end numbers, open-end issues) happens in `finish()`.
 - **Codes, not text.** Translator issues carry a stable code and the element id; apps label them.
 - **No utility policy.** Default templates are generic. A utility's bay rules, name types and catalogue codes belong in its own integration, passed in through the hooks. Tests and fixtures use fictional data only.
-- **No dependencies on the export path.** The RDF/XML writer is string building. Only a future reader may add an XML parser.
+- **No dependencies on the export path.** The RDF/XML writer is string building. Only a future reader may add an XML parser; `fast-xml-parser` is a devDependency, used by tests to check well-formedness.
+- **Golden file.** `tests/__golden__/example.eq.xml` pins the whole EQ export of the fixtures byte for byte. When a change is intended, regenerate it with `UPDATE_GOLDEN=1 pnpm --filter @sld-kit/cim test` and review the diff: every changed mRID is an identity change for consumers.

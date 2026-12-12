@@ -54,6 +54,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
     "@sld-kit/core": "workspace:^",
+    "fast-xml-parser": "^4.5.7",
     "publint": "^0.3.0",
     "tsup": "^8.3.5",
     "vitest": "^2.1.8"
