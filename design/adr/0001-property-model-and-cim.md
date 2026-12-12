@@ -19,8 +19,10 @@
 >   first-class on purpose: switching state (`Position.state`,
 >   [ADR 0002](./0002-switch-state.md)) and geographic placement
 >   (`DocumentMeta.location`, #107).
-> - **D3 — not started.** The `@sld-kit/cim` adapter (roadmap phases 3–4) is
->   tracked in #117.
+> - **D3 — superseded by [ADR 0004](./0004-cim-package.md) (2026-12-12).** The
+>   separate `@sld-kit/cim` package stands, but it is export-first, expands
+>   bays through templates instead of `subElements`, and writes CGMES RDF/XML
+>   first. Tracked in #117.
 >
 > File paths and line-level details below describe the code as of July 2026.
 

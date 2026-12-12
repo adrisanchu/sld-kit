@@ -1,0 +1,66 @@
+{
+  "name": "@sld-kit/cim",
+  "version": "0.1.0",
+  "description": "CIM (IEC 61970 / 61968) interchange for single-line diagrams: translates @sld-kit/core documents into a CIM graph and writes CGMES RDF/XML.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "author": "Adrian Sanchez R",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrisanchu/sld-kit.git",
+    "directory": "packages/cim"
+  },
+  "homepage": "https://github.com/adrisanchu/sld-kit/tree/main/packages/cim#readme",
+  "keywords": [
+    "sld",
+    "single-line-diagram",
+    "electrical",
+    "cim",
+    "cgmes",
+    "iec-61970"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rdf": {
+      "types": "./dist/rdf.d.ts",
+      "import": "./dist/rdf.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "pnpm run build",
+    "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
+  },
+  "peerDependencies": {
+    "@sld-kit/core": "^0.25.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.4",
+    "@sld-kit/core": "workspace:^",
+    "fast-xml-parser": "^4.5.7",
+    "publint": "^0.3.0",
+    "tsup": "^8.3.5",
+    "vitest": "^2.1.8"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
