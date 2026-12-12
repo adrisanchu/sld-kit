@@ -9,7 +9,14 @@
 export { cimData, type CimData, type CimDeviceData, type CimName, type CimScalar } from './data';
 
 // ── Translation ──────────────────────────────────────────────────────────────
-export { toCim, DEFAULT_FEEDER_CLASSES, type ToCimOptions, type CimExport, type NameContext } from './translate/toCim';
+export {
+  toCim,
+  compositeToCim,
+  DEFAULT_FEEDER_CLASSES,
+  type ToCimOptions,
+  type CimExport,
+  type NameContext
+} from './translate/toCim';
 export {
   DEFAULT_BAY_TEMPLATES,
   defaultBayTemplate,

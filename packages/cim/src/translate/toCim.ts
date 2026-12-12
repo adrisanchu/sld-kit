@@ -1,8 +1,11 @@
 import type {
   BusBarJson,
+  CompositeDocumentJson,
   ConnectionJson,
+  DocumentResolver,
   Endpoint,
   ExternalAssetKind,
+  LineVertexJson,
   PositionJson,
   SldDocumentJson
 } from '@sld-kit/core';
@@ -56,15 +59,58 @@ export interface CimExport {
 }
 
 /**
- * Translate one diagram into CIM (EQ): a `Substation` (from `meta.substation`),
- * its `VoltageLevel` with a `BaseVoltage`, a `BusbarSection` per bus bar, a
- * `Bay` per position expanded through its bay template, and the feeder
- * equipment. Pure: the document is not changed. Problems are returned as
- * coded issues, never thrown.
+ * Translate diagrams into CIM (EQ). Each diagram is one voltage level: a
+ * `VoltageLevel` with its `BaseVoltage`, a `BusbarSection` per bus bar, a `Bay`
+ * per position expanded through its bay template, and the feeder equipment.
+ * Diagrams sharing `meta.substation` share a `Substation`. Feeders sharing an
+ * id across diagrams are one asset: a line gets a terminal in each substation,
+ * a transformer an end per voltage level (a three-winding transformer also
+ * picks up the diagram whose feeder id is its branch id).
+ *
+ * Pure: the documents are not changed. Problems come back as coded issues,
+ * never thrown.
  */
-export function toCim(doc: SldDocumentJson, options: ToCimOptions = {}): CimExport {
+export function toCim(input: SldDocumentJson | readonly SldDocumentJson[], options: ToCimOptions = {}): CimExport {
+  const docs: readonly SldDocumentJson[] = 'meta' in input ? [input] : input;
   const translator = new Translator(options);
-  translator.addDiagram(doc);
+  translator.prepare(docs);
+  for (const doc of docs) translator.addDiagram(doc);
+  return translator.finish();
+}
+
+/**
+ * Translate a composite: its children (resolved through `resolver`, as the
+ * composite engine does) like {@link toCim}, plus its manual lines. A line whose
+ * two ends anchor on feeders of two children makes those feeders one asset,
+ * as a shared feeder id would. Children that don't resolve are reported
+ * (`CIM004`) and skipped.
+ */
+export function compositeToCim(
+  composite: CompositeDocumentJson,
+  resolver: DocumentResolver,
+  options: ToCimOptions = {}
+): CimExport {
+  const translator = new Translator(options);
+  const docs: SldDocumentJson[] = [];
+  const resolved = new Map<string, SldDocumentJson>();
+  for (const child of composite.children) {
+    const doc = resolver.resolve(child.libraryId);
+    if (!doc || (doc as { kind?: unknown }).kind === 'composite') {
+      translator.report('CIM004', composite.meta.id, child.id, { libraryId: child.libraryId });
+      continue;
+    }
+    resolved.set(child.id, doc);
+    docs.push(doc);
+  }
+  const anchorOf = (v: LineVertexJson | undefined) =>
+    v?.kind === 'anchor' && resolved.has(v.instanceId) ? v.connectionId : undefined;
+  for (const line of composite.lines) {
+    const a = anchorOf(line.vertices[0]);
+    const b = anchorOf(line.vertices[line.vertices.length - 1]);
+    if (a && b) translator.linkFeeders(a, b);
+  }
+  translator.prepare(docs);
+  for (const doc of docs) translator.addDiagram(doc);
   return translator.finish();
 }
 
@@ -96,14 +142,70 @@ class Translator {
   private readonly feeders = new Map<string, FeederRecord>();
   /** Every feeder connection id seen, to resolve third-winding branch ids against. */
   private readonly feederIds = new Set<string>();
+  /** Union-find over feeder ids that name one asset (composite lines, branch ids). */
+  private readonly parent = new Map<string, string>();
+  /** The mRID pinned on any feeder of an asset group, keyed by the group's root id. */
+  private readonly pinnedAssets = new Map<string, string>();
   private subRegion?: CimObject;
 
   constructor(private readonly options: ToCimOptions) {
     this.ids = new MridResolver(options.identity);
   }
 
+  /** Declare two feeder ids (or a feeder and a branch id) one asset. */
+  linkFeeders(a: string, b: string): void {
+    const ra = this.root(a);
+    const rb = this.root(b);
+    // The smaller id roots the group, so the derived mRID doesn't depend on link order.
+    if (ra < rb) this.parent.set(rb, ra);
+    else if (rb < ra) this.parent.set(ra, rb);
+  }
+
+  private root(id: string): string {
+    let r = id;
+    for (let next = this.parent.get(r); next !== undefined; next = this.parent.get(r)) r = next;
+    return r;
+  }
+
+  /**
+   * Read every diagram before translating any: third-winding branch ids join
+   * their transformer, and an mRID pinned on any feeder of an asset becomes
+   * the whole asset's.
+   */
+  prepare(docs: readonly SldDocumentJson[]): void {
+    const feeders = docs.flatMap((doc) =>
+      doc.elements.filter((e): e is ConnectionJson => e.kind === 'connection' && isFeeder(e))
+    );
+    for (const conn of feeders) {
+      const end = conn.from.kind === 'external' ? conn.from : conn.to;
+      if (end.kind === 'external' && end.branch) this.linkFeeders(conn.id, end.branch.id);
+    }
+    for (const conn of feeders) {
+      const mRID = this.ids.pinned(conn);
+      const root = this.root(conn.id);
+      if (mRID && !this.pinnedAssets.has(root)) this.pinnedAssets.set(root, mRID);
+    }
+  }
+
+  private feederMrid(conn: ConnectionJson): string {
+    const root = this.root(conn.id);
+    return this.ids.pinned(conn) ?? this.pinnedAssets.get(root) ?? this.ids.asset(root);
+  }
+
   addDiagram(doc: SldDocumentJson): void {
     const documentId = doc.meta.id;
+    // One identity, one diagram: a repeat or a clash is reported and skipped whole.
+    if (this.graph.has(this.ids.diagram(doc.meta))) {
+      this.issue('CIM002', documentId);
+      return;
+    }
+    const clashes = doc.elements.filter(
+      (el) => el.kind !== 'connection' && this.graph.has(this.ids.element(documentId, el))
+    );
+    if (clashes.length > 0) {
+      for (const el of clashes) this.issue('CIM003', documentId, el.id);
+      return;
+    }
     const substation = this.substation(doc);
     const kv = doc.meta.voltageKv;
     const baseVoltage = kv === undefined ? undefined : this.baseVoltage(kv);
@@ -418,7 +520,7 @@ class Translator {
   private feeder(scope: DiagramScope, bay: CimObject, conn: ConnectionJson, outgoing: CimObject): CimObject {
     const end = (conn.from.kind === 'external' ? conn.from : conn.to) as Extract<Endpoint, { kind: 'external' }>;
     const data = cimData(conn);
-    const mRID = this.ids.feeder(conn);
+    const mRID = this.feederMrid(conn);
     const source = { documentId: scope.documentId, elementId: conn.id };
     const isTransformer = end.asset === 'transformer' || end.asset === 'transformer3w';
 
@@ -556,6 +658,11 @@ class Translator {
       enums: {},
       refs: { 'Name.IdentifiedObject': object.mRID, 'Name.NameType': typeId }
     });
+  }
+
+  /** Record an issue found outside a diagram (e.g. a composite child that doesn't resolve). */
+  report(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {
+    this.issue(code, documentId, elementId, params);
   }
 
   private issue(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {

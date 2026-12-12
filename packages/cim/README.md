@@ -3,9 +3,9 @@
 CIM (IEC 61970 / 61968) interchange for single-line diagrams built with
 [`@sld-kit/core`](https://www.npmjs.com/package/@sld-kit/core).
 
-> **Work in progress.** `toCim` translates one diagram into a CIM graph today.
-> Multi-diagram substations and the CGMES RDF/XML writer are being built; see
-> [#117](https://github.com/adrisanchu/sld-kit/issues/117).
+> **Work in progress.** `toCim` (diagrams) and `compositeToCim` (a composite
+> and its resolver) translate into a CIM graph today. The CGMES RDF/XML writer
+> is being built; see [#117](https://github.com/adrisanchu/sld-kit/issues/117).
 
 ```bash
 npm install @sld-kit/core @sld-kit/cim

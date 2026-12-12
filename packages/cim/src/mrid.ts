@@ -42,9 +42,23 @@ export class MridResolver {
     return pinned(element) ?? (isUuid(element.id) ? element.id : this.identity(`element/${documentId}/${element.id}`));
   }
 
-  /** A feeder's equipment mRID: shared by every diagram that carries the same feeder id. */
-  feeder(connection: ConnectionJson): string {
-    return pinned(connection) ?? (isUuid(connection.id) ? connection.id : this.identity(`feeder/${connection.id}`));
+  /**
+   * A feeder's equipment mRID: shared by every diagram that carries the same
+   * feeder id. `assetId` names the asset when several feeder ids are one asset
+   * (a composite line joining two feeders, a third winding's branch id).
+   */
+  feeder(connection: ConnectionJson, assetId: string = connection.id): string {
+    return pinned(connection) ?? this.asset(assetId);
+  }
+
+  /** The derived mRID of a feeder asset from its id. */
+  asset(assetId: string): string {
+    return isUuid(assetId) ? assetId : this.identity(`feeder/${assetId}`);
+  }
+
+  /** A pinned `data.cim.mRID` on any target. */
+  pinned(target: { data?: unknown }): string | undefined {
+    return pinned(target);
   }
 }
 

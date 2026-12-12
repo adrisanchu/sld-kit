@@ -76,3 +76,53 @@ export function inspect(graph: CimGraph) {
     node: (terminal: CimObject) => graph.get(terminal.refs['Terminal.ConnectivityNode'])
   };
 }
+
+/** The 220 kV level of the same substation: the other side of TR1, and a line bay (L2). */
+export function level220(): SldDocumentJson {
+  return diagram({
+    meta: { id: 'vl-220', name: '220 kV', substation: 'Example', voltageKv: 220 },
+    busbars: [{ id: 'b1', label: 'B1', row: 1 }],
+    bays: [
+      {
+        col: 0,
+        positions: [
+          {
+            id: 't2',
+            label: 'T2',
+            type: 'transformer',
+            row: 0,
+            feeder: { id: 'tr-1', asset: 'transformer', label: 'TR1' }
+          }
+        ]
+      },
+      {
+        col: 1,
+        positions: [
+          { id: 'l2', label: 'L2', type: 'line', row: 0, feeder: { id: 'line-2', asset: 'line', label: 'L2' } }
+        ]
+      }
+    ]
+  });
+}
+
+/** A one-bay 400 kV level in another substation, whose line feeder is `feederId`. */
+export function remote400(feederId = 'line-1', feederData?: unknown): SldDocumentJson {
+  return diagram({
+    meta: { id: 'remote-400', name: '400 kV', substation: 'Remote', voltageKv: 400 },
+    busbars: [{ id: 'b1', label: 'B1', row: 1 }],
+    bays: [
+      {
+        col: 0,
+        positions: [
+          {
+            id: 'r1',
+            label: 'R1',
+            type: 'line',
+            row: 0,
+            feeder: { id: feederId, asset: 'line', label: 'to Example', data: feederData }
+          }
+        ]
+      }
+    ]
+  });
+}

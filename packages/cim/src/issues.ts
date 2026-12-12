@@ -17,6 +17,22 @@ export const CIM_ISSUES = [
       'The diagram has no `meta.voltageKv`, so its VoltageLevel is exported without a BaseVoltage (CGMES requires one).'
   },
   {
+    code: 'CIM002',
+    title: 'Diagram exported twice',
+    description: 'Another diagram in the export has the same identity (`meta.id` or pinned mRID). This one is skipped.'
+  },
+  {
+    code: 'CIM003',
+    title: 'Identity clash',
+    description:
+      'An element has the same mRID as an element of a diagram already exported (for example a copied diagram that kept its ids). The diagram is skipped.'
+  },
+  {
+    code: 'CIM004',
+    title: 'Composite child not resolved',
+    description: "The resolver returned no diagram for the child's `libraryId`, so the child is not exported."
+  },
+  {
     code: 'CIM010',
     title: 'Bay is not connected to a bus bar',
     description: "The position connects to no bus bar. Its devices are exported, but the bay's first node is left open."
