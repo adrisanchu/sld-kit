@@ -76,15 +76,21 @@ ADR 0001 D3 planned a peer-dependency adapter converting a CIM subset to and fro
    (placement through `buildDocument`), the IEC 61968 asset side and the SSH
    `Switch.open` follow as separate steps.
 5. **Stable identity.**
-   - An element's mRID is `data.cim.mRID ?? element.id`; element ids are
-     already UUIDs (`newId()`).
+   - An element's mRID is its pinned `data.cim.mRID`, else its id when that is
+     a UUID (`newId()` mints UUIDs). Ids that are not UUIDs (a hand-written
+     spec, an importer's keys) are only unique per document, so they get a
+     name-based UUID of the document id and the element id.
+   - A feeder is an asset shared across diagrams (the same connection id means
+     the same asset), so its equipment's mRID comes from the feeder id alone.
+     That is how two diagrams' halves of a line or transformer meet.
    - Objects the translator synthesizes (devices, terminals, connectivity
      nodes, transformer ends, containers) get a name-based UUID (v5) of
      `<owner mRID>/<role>`. Exporting the same document twice gives the same
      mRIDs, so the identity born when a diagram is authored survives every
      later exchange.
    - An `assignMrids(doc)` helper stamps `data.cim.mRID` for teams that want the
-     identity written into the file.
+     identity written into the file. It matters when ids are not UUIDs: an
+     import that gives the document a fresh id would otherwise move them.
 
 ### Mapping (EQ export)
 

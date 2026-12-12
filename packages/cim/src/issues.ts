@@ -1,0 +1,82 @@
+/**
+ * The issue catalogue: everything the translator reports instead of guessing.
+ * Codes never change meaning once published. Apps label them from the code;
+ * the titles here are English defaults.
+ */
+export interface CimIssueInfo {
+  code: string;
+  title: string;
+  description: string;
+}
+
+export const CIM_ISSUES = [
+  {
+    code: 'CIM001',
+    title: 'Diagram has no voltage',
+    description:
+      'The diagram has no `meta.voltageKv`, so its VoltageLevel is exported without a BaseVoltage (CGMES requires one).'
+  },
+  {
+    code: 'CIM010',
+    title: 'Bay is not connected to a bus bar',
+    description: "The position connects to no bus bar. Its devices are exported, but the bay's first node is left open."
+  },
+  {
+    code: 'CIM011',
+    title: 'Link between two positions not exported',
+    description:
+      'A connection joins two positions directly (breaker-and-a-half diameters, stacked bays). The first version does not translate it.'
+  },
+  {
+    code: 'CIM012',
+    title: 'Coupler needs two bus bars',
+    description: 'A coupler template joins exactly two bus bars; this one connects to a different number.'
+  },
+  {
+    code: 'CIM013',
+    title: 'Open bay without a breaker',
+    description:
+      'The position is open, but its template has no Breaker to carry `Switch.normalOpen`. The state is lost.'
+  },
+  {
+    code: 'CIM014',
+    title: 'Template anchor not found',
+    description:
+      "A template attaches equipment to a device role or a feeder that this bay doesn't have, so that equipment is skipped."
+  },
+  {
+    code: 'CIM015',
+    title: 'Link between two bus bars not exported',
+    description: 'A connection joins two bus bars directly. Model the tie as a coupler position instead.'
+  },
+  {
+    code: 'CIM020',
+    title: 'Line has one end',
+    description:
+      'The line feeder appears in one diagram only, so its ACLineSegment has a single terminal. Export the remote diagram with it (same feeder id) to close it.'
+  },
+  {
+    code: 'CIM021',
+    title: 'Transformer has one end',
+    description:
+      'The transformer feeder appears in one diagram only, so its PowerTransformer has a single end. Export the other voltage levels with it (same feeder id).'
+  },
+  {
+    code: 'CIM022',
+    title: 'Third winding not resolved',
+    description: "The three-winding transformer's branch end does not appear in any exported diagram."
+  }
+] as const satisfies readonly CimIssueInfo[];
+
+export type CimIssueCode = (typeof CIM_ISSUES)[number]['code'];
+
+/** One problem found while translating. */
+export interface CimIssue {
+  code: CimIssueCode;
+  /** The diagram (`meta.id`) it was found in. */
+  documentId: string;
+  /** The element concerned, when there is one. */
+  elementId?: string;
+  /** Extra facts for the message (a role, a count). */
+  params?: Record<string, string | number>;
+}

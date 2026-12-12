@@ -1,0 +1,570 @@
+import type {
+  BusBarJson,
+  ConnectionJson,
+  Endpoint,
+  ExternalAssetKind,
+  PositionJson,
+  SldDocumentJson
+} from '@sld-kit/core';
+import { cimData, type CimData, type CimDeviceData, type CimName, type CimScalar } from '../data';
+import { CimGraph, type CimObject, type CimSource } from '../model/graph';
+import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
+import type { CimIssue, CimIssueCode } from '../issues';
+import {
+  defaultBayTemplate,
+  type BayTemplate,
+  type BayTemplateFn,
+  type TemplateSwitch,
+  type TerminalAnchor
+} from '../templates';
+
+/** The CIM class each feeder asset kind becomes by default. Override with `classFor` or `data.cim.cls`. */
+export const DEFAULT_FEEDER_CLASSES: Readonly<Record<ExternalAssetKind, string>> = {
+  line: 'ACLineSegment',
+  transformer: 'PowerTransformer',
+  transformer3w: 'PowerTransformer',
+  reactor: 'LinearShuntCompensator',
+  machine: 'SynchronousMachine',
+  demand: 'EnergyConsumer',
+  renewable: 'PowerElectronicsConnection',
+  storage: 'PowerElectronicsConnection'
+};
+
+/** What a `names` hook sees for each object it may name. */
+export interface NameContext {
+  object: CimObject;
+  /** The sld element the object comes from, if any. */
+  source?: CimSource;
+}
+
+export interface ToCimOptions {
+  /** Expands a position into devices. Return `undefined` to use the default template. */
+  bayTemplate?: BayTemplateFn;
+  /** The CIM class for a feeder asset kind. Return `undefined` to use {@link DEFAULT_FEEDER_CLASSES}. */
+  classFor?: (asset: ExternalAssetKind) => string | undefined;
+  /** Extra `Name`s for an object (e.g. reference-designation codes), added to those in `data.cim.names`. */
+  names?: (ctx: NameContext) => CimName[] | undefined;
+  /** Turns a derivation key into an mRID; default UUIDv5. Pinned `data.cim.mRID`s always win. */
+  identity?: IdentityFn;
+  /** The region the substation belongs to (CGMES requires one). Defaults to `Region` / `Subregion`. */
+  region?: { name?: string; subRegion?: string };
+}
+
+export interface CimExport {
+  graph: CimGraph;
+  issues: CimIssue[];
+}
+
+/**
+ * Translate one diagram into CIM (EQ): a `Substation` (from `meta.substation`),
+ * its `VoltageLevel` with a `BaseVoltage`, a `BusbarSection` per bus bar, a
+ * `Bay` per position expanded through its bay template, and the feeder
+ * equipment. Pure: the document is not changed. Problems are returned as
+ * coded issues, never thrown.
+ */
+export function toCim(doc: SldDocumentJson, options: ToCimOptions = {}): CimExport {
+  const translator = new Translator(options);
+  translator.addDiagram(doc);
+  return translator.finish();
+}
+
+/** A feeder's equipment and the terminals each diagram gave it. */
+interface FeederRecord {
+  equipment: CimObject;
+  asset: ExternalAssetKind;
+  documentId: string;
+  elementId: string;
+  /** One per diagram that carries the feeder: its terminal, and its end for transformers. */
+  sides: { terminal: CimObject; end?: CimObject; kv?: number }[];
+  /** Third-winding branch ids that still need a diagram. */
+  branches: Set<string>;
+}
+
+interface DiagramScope {
+  doc: SldDocumentJson;
+  documentId: string;
+  container: CimObject; // the VoltageLevel
+  substation: CimObject;
+  baseVoltage?: CimObject;
+  kv?: number;
+}
+
+class Translator {
+  private readonly graph = new CimGraph();
+  private readonly issues: CimIssue[] = [];
+  private readonly ids: MridResolver;
+  private readonly feeders = new Map<string, FeederRecord>();
+  /** Every feeder connection id seen, to resolve third-winding branch ids against. */
+  private readonly feederIds = new Set<string>();
+  private subRegion?: CimObject;
+
+  constructor(private readonly options: ToCimOptions) {
+    this.ids = new MridResolver(options.identity);
+  }
+
+  addDiagram(doc: SldDocumentJson): void {
+    const documentId = doc.meta.id;
+    const substation = this.substation(doc);
+    const kv = doc.meta.voltageKv;
+    const baseVoltage = kv === undefined ? undefined : this.baseVoltage(kv);
+    if (!baseVoltage) this.issue('CIM001', documentId);
+
+    const container = this.add(
+      {
+        cls: 'VoltageLevel',
+        mRID: this.ids.diagram(doc.meta),
+        name: doc.meta.name || documentId,
+        refs: {
+          'VoltageLevel.Substation': substation.mRID,
+          ...(baseVoltage ? { 'VoltageLevel.BaseVoltage': baseVoltage.mRID } : {})
+        }
+      },
+      { documentId },
+      cimData(doc.meta)
+    );
+    const scope: DiagramScope = { doc, documentId, container, substation, baseVoltage, kv };
+
+    // Classify the connections: bay ↔ bar links, feeders, and what v1 skips.
+    const bars = new Map<string, BusBarJson>();
+    const positions = new Map<string, PositionJson>();
+    for (const el of doc.elements) {
+      if (el.kind === 'busbar') bars.set(el.id, el);
+      else if (el.kind === 'position') positions.set(el.id, el);
+    }
+    const barsOf = new Map<string, BusBarJson[]>();
+    const feedersOf = new Map<string, ConnectionJson[]>();
+    for (const el of doc.elements) {
+      if (el.kind !== 'connection') continue;
+      if (isFeeder(el)) {
+        const end = el.from.kind === 'element' ? el.from : el.to;
+        if (end.kind === 'element' && positions.has(end.id)) push(feedersOf, end.id, el);
+        continue;
+      }
+      const a = el.from.kind === 'element' ? el.from.id : undefined;
+      const b = el.to.kind === 'element' ? el.to.id : undefined;
+      if (!a || !b) continue;
+      const barA = bars.get(a);
+      const barB = bars.get(b);
+      if (barA && barB) this.issue('CIM015', documentId, el.id);
+      else if (positions.has(a) && positions.has(b)) this.issue('CIM011', documentId, el.id);
+      else if (barA && positions.has(b)) push(barsOf, b, barA);
+      else if (barB && positions.has(a)) push(barsOf, a, barB);
+    }
+
+    // Bus bars, top row first.
+    const barNodes = new Map<string, CimObject>();
+    for (const bar of [...bars.values()].sort((x, y) => x.row - y.row)) {
+      const section = this.add(
+        {
+          cls: 'BusbarSection',
+          mRID: this.ids.element(documentId, bar),
+          name: bar.label,
+          refs: { 'Equipment.EquipmentContainer': container.mRID }
+        },
+        { documentId, elementId: bar.id },
+        cimData(bar)
+      );
+      const node = this.add(
+        {
+          cls: 'ConnectivityNode',
+          mRID: this.ids.child(section.mRID, 'node'),
+          name: bar.label,
+          refs: { 'ConnectivityNode.ConnectivityNodeContainer': container.mRID }
+        },
+        { documentId, elementId: bar.id }
+      );
+      this.terminal(section, 1, node, { documentId, elementId: bar.id });
+      barNodes.set(bar.id, node);
+    }
+
+    for (const position of positions.values()) {
+      const linked = (barsOf.get(position.id) ?? []).sort((x, y) => x.row - y.row);
+      this.bay(scope, position, linked, barNodes, feedersOf.get(position.id) ?? []);
+    }
+  }
+
+  /** Close what needs every diagram: terminal numbering, transformer ends, open ends. */
+  finish(): CimExport {
+    for (const record of this.feeders.values()) {
+      const { equipment, sides } = record;
+      sides.forEach((side, i) => {
+        side.terminal.attrs['ACDCTerminal.sequenceNumber'] = i + 1;
+        side.terminal.name = `${equipment.name}.T${i + 1}`;
+      });
+      const ends = sides.filter((s) => s.end).sort((x, y) => (y.kv ?? 0) - (x.kv ?? 0));
+      ends.forEach((side, i) => {
+        if (side.end) side.end.attrs['TransformerEnd.endNumber'] = i + 1;
+      });
+
+      const isTransformer = record.asset === 'transformer' || record.asset === 'transformer3w';
+      if (sides.length === 1 && record.asset === 'line') {
+        this.issue('CIM020', record.documentId, record.elementId);
+      }
+      if (sides.length === 1 && isTransformer) {
+        this.issue('CIM021', record.documentId, record.elementId);
+      }
+      for (const branch of record.branches) {
+        if (!this.feederIds.has(branch)) this.issue('CIM022', record.documentId, record.elementId, { branch });
+      }
+    }
+    return { graph: this.graph, issues: this.issues };
+  }
+
+  // ── Containers ──────────────────────────────────────────────────────────────
+
+  private region(): CimObject {
+    if (this.subRegion) return this.subRegion;
+    const regionName = this.options.region?.name ?? 'Region';
+    const subName = this.options.region?.subRegion ?? 'Subregion';
+    const region = this.add({
+      cls: 'GeographicalRegion',
+      mRID: this.ids.derive(`region/${regionName}`),
+      name: regionName
+    });
+    this.subRegion = this.add({
+      cls: 'SubGeographicalRegion',
+      mRID: this.ids.derive(`subregion/${regionName}/${subName}`),
+      name: subName,
+      refs: { 'SubGeographicalRegion.Region': region.mRID }
+    });
+    return this.subRegion;
+  }
+
+  private substation(doc: SldDocumentJson): CimObject {
+    const name = doc.meta.substation || doc.meta.name || doc.meta.id;
+    const mRID = this.ids.derive(`substation/${name}`);
+    return (
+      this.graph.get(mRID) ??
+      this.add({ cls: 'Substation', mRID, name, refs: { 'Substation.Region': this.region().mRID } })
+    );
+  }
+
+  private baseVoltage(kv: number): CimObject {
+    const mRID = this.ids.derive(`basevoltage/${kv}`);
+    return (
+      this.graph.get(mRID) ??
+      this.add({ cls: 'BaseVoltage', mRID, name: `${kv} kV`, attrs: { 'BaseVoltage.nominalVoltage': kv } })
+    );
+  }
+
+  // ── Bays ────────────────────────────────────────────────────────────────────
+
+  private bay(
+    scope: DiagramScope,
+    position: PositionJson,
+    bars: BusBarJson[],
+    barNodes: Map<string, CimObject>,
+    feeders: ConnectionJson[]
+  ): void {
+    const { documentId } = scope;
+    const elementId = position.id;
+    const source = { documentId, elementId };
+    const data = cimData(position);
+    const bay = this.add(
+      {
+        cls: 'Bay',
+        mRID: this.ids.element(documentId, position),
+        name: position.label,
+        refs: { 'Bay.VoltageLevel': scope.container.mRID }
+      },
+      source,
+      data
+    );
+    const template: BayTemplate =
+      this.options.bayTemplate?.(position, { doc: scope.doc, bars, feeders }) ?? defaultBayTemplate(position);
+
+    if (bars.length === 0) this.issue('CIM010', documentId, elementId);
+    let headBars = bars;
+    let tailBars: BusBarJson[] = [];
+    if (template.coupler) {
+      if (bars.length === 2) {
+        headBars = [bars[0]];
+        tailBars = [bars[1]];
+      } else {
+        this.issue('CIM012', documentId, elementId, { bars: bars.length });
+      }
+    }
+
+    let nodeCount = 0;
+    const node = (): CimObject => {
+      nodeCount += 1;
+      return this.add(
+        {
+          cls: 'ConnectivityNode',
+          mRID: this.ids.child(bay.mRID, `node${nodeCount}`),
+          name: `${position.label}.N${nodeCount}`,
+          refs: { 'ConnectivityNode.ConnectivityNodeContainer': bay.mRID }
+        },
+        source
+      );
+    };
+    const terminals = new Map<string, CimObject[]>();
+    const device = (sw: TemplateSwitch, role: string, name: string, from: CimObject, to: CimObject): CimObject => {
+      const overrides = data?.devices?.[role];
+      const obj = this.device(bay, sw.cls, role, name, overrides, source);
+      obj.attrs['Switch.normalOpen'] ??= sw.normalOpen ?? false;
+      obj.attrs['Switch.retained'] ??= sw.cls === 'Breaker';
+      terminals.set(role, [this.terminal(obj, 1, from, source), this.terminal(obj, 2, to, source)]);
+      return obj;
+    };
+    const barNode = (bar: BusBarJson): CimObject => {
+      const found = barNodes.get(bar.id);
+      if (!found) throw new Error(`toCim: bus bar ${bar.id} has no node`);
+      return found;
+    };
+    const busSwitch = (sw: TemplateSwitch, bar: BusBarJson, first: CimObject): void => {
+      device(sw, `${sw.role}:${bar.id}`, `${position.label}.${sw.role}.${bar.label}`, barNode(bar), first);
+    };
+
+    // Bus side.
+    let current: CimObject;
+    if (template.busSwitch) {
+      current = node();
+      for (const bar of headBars) busSwitch(template.busSwitch, bar, current);
+    } else {
+      current = headBars.length > 0 ? barNode(headBars[0]) : node();
+    }
+    const first = current;
+
+    // Series chain.
+    const chain: CimObject[] = [];
+    for (const sw of template.chain) {
+      const next = node();
+      chain.push(device(sw, sw.role, `${position.label}.${sw.role}`, current, next));
+      current = next;
+    }
+    const outgoing = current;
+    const tailSwitch = template.busSwitch;
+    if (tailSwitch) for (const bar of tailBars) busSwitch(tailSwitch, bar, outgoing);
+
+    // Switching state lives on the bay's breaker.
+    if (position.state === 'open') {
+      const breaker = chain.find((d) => d.cls === 'Breaker');
+      if (breaker) breaker.attrs['Switch.normalOpen'] = true;
+      else this.issue('CIM013', documentId, elementId);
+    }
+
+    // Earthing switches.
+    for (const earth of template.earthing ?? []) {
+      const obj = this.device(
+        bay,
+        earth.cls ?? 'GroundDisconnector',
+        earth.role,
+        `${position.label}.${earth.role}`,
+        data?.devices?.[earth.role],
+        source
+      );
+      obj.attrs['Switch.normalOpen'] ??= earth.normalOpen ?? true;
+      obj.attrs['Switch.retained'] ??= false;
+      this.terminal(obj, 1, earth.at === 'first' ? first : outgoing, source);
+    }
+
+    // Feeders on the outgoing node.
+    const feederTerminals = feeders.map((conn) => this.feeder(scope, bay, conn, outgoing));
+
+    // Auxiliary equipment on a terminal, outside the topology.
+    for (const aux of template.auxiliary ?? []) {
+      const terminal = this.anchor(aux.at, terminals, feederTerminals);
+      if (!terminal) {
+        this.issue('CIM014', documentId, elementId, { role: aux.role });
+        continue;
+      }
+      const obj = this.device(
+        bay,
+        aux.cls,
+        aux.role,
+        `${position.label}.${aux.role}`,
+        data?.devices?.[aux.role],
+        source
+      );
+      obj.refs['AuxiliaryEquipment.Terminal'] = terminal.mRID;
+    }
+  }
+
+  private anchor(
+    at: TerminalAnchor,
+    terminals: Map<string, CimObject[]>,
+    feederTerminals: CimObject[]
+  ): CimObject | undefined {
+    if ('feeder' in at) return feederTerminals[0];
+    return terminals.get(at.device)?.[at.terminal - 1];
+  }
+
+  /** A device of a bay, with its per-role overrides from `data.cim.devices`. */
+  private device(
+    bay: CimObject,
+    cls: string,
+    role: string,
+    name: string,
+    overrides: CimDeviceData | undefined,
+    source: CimSource
+  ): CimObject {
+    return this.add(
+      {
+        cls,
+        mRID: overrides?.mRID || this.ids.child(bay.mRID, role),
+        name: overrides?.name ?? name,
+        attrs: { ...overrides?.attrs },
+        refs: { 'Equipment.EquipmentContainer': bay.mRID }
+      },
+      { ...source, role },
+      overrides ? { names: overrides.names } : undefined
+    );
+  }
+
+  // ── Feeders ─────────────────────────────────────────────────────────────────
+
+  /** The feeder's equipment (shared across diagrams by feeder id) and this diagram's terminal on it. */
+  private feeder(scope: DiagramScope, bay: CimObject, conn: ConnectionJson, outgoing: CimObject): CimObject {
+    const end = (conn.from.kind === 'external' ? conn.from : conn.to) as Extract<Endpoint, { kind: 'external' }>;
+    const data = cimData(conn);
+    const mRID = this.ids.feeder(conn);
+    const source = { documentId: scope.documentId, elementId: conn.id };
+    const isTransformer = end.asset === 'transformer' || end.asset === 'transformer3w';
+
+    let record = this.feeders.get(mRID);
+    if (!record) {
+      const name = conn.label || end.label;
+      const cls = data?.cls ?? this.options.classFor?.(end.asset) ?? DEFAULT_FEEDER_CLASSES[end.asset];
+      const refs: Record<string, string> = {};
+      if (end.asset === 'line') {
+        const line = this.add(
+          { cls: 'Line', mRID: this.ids.child(mRID, 'line'), name, refs: { 'Line.Region': this.region().mRID } },
+          source
+        );
+        refs['Equipment.EquipmentContainer'] = line.mRID;
+        if (scope.baseVoltage) refs['ConductingEquipment.BaseVoltage'] = scope.baseVoltage.mRID;
+      } else if (isTransformer) {
+        refs['Equipment.EquipmentContainer'] = scope.substation.mRID;
+      } else {
+        refs['Equipment.EquipmentContainer'] = bay.mRID;
+      }
+      const equipment = this.add({ cls, mRID, name, refs }, source, data);
+      record = { equipment, asset: end.asset, ...source, sides: [], branches: new Set() };
+      this.feeders.set(mRID, record);
+    }
+    if (end.branch) {
+      record.branches.add(end.branch.id);
+    }
+
+    const terminal = this.terminal(
+      record.equipment,
+      1,
+      outgoing,
+      source,
+      this.ids.child(mRID, `T@${scope.container.mRID}`)
+    );
+    const side: FeederRecord['sides'][number] = { terminal, kv: scope.kv };
+    if (isTransformer) {
+      side.end = this.add(
+        {
+          cls: 'PowerTransformerEnd',
+          mRID: this.ids.child(mRID, `end@${scope.container.mRID}`),
+          name: `${record.equipment.name}.${scope.container.name}`,
+          attrs: {
+            'TransformerEnd.endNumber': 1,
+            ...(scope.kv !== undefined ? { 'PowerTransformerEnd.ratedU': scope.kv } : {})
+          },
+          refs: {
+            'PowerTransformerEnd.PowerTransformer': mRID,
+            'TransformerEnd.Terminal': terminal.mRID,
+            ...(scope.baseVoltage ? { 'TransformerEnd.BaseVoltage': scope.baseVoltage.mRID } : {})
+          }
+        },
+        source
+      );
+    }
+    record.sides.push(side);
+    this.feederIds.add(conn.id);
+    return terminal;
+  }
+
+  // ── Primitives ──────────────────────────────────────────────────────────────
+
+  private terminal(
+    equipment: CimObject,
+    sequence: number,
+    node: CimObject | undefined,
+    source: CimSource,
+    mRID = this.ids.child(equipment.mRID, `T${sequence}`)
+  ): CimObject {
+    return this.add(
+      {
+        cls: 'Terminal',
+        mRID,
+        name: `${equipment.name}.T${sequence}`,
+        attrs: { 'ACDCTerminal.sequenceNumber': sequence },
+        enums: { 'Terminal.phases': 'PhaseCode.ABC' },
+        refs: {
+          'Terminal.ConductingEquipment': equipment.mRID,
+          ...(node ? { 'Terminal.ConnectivityNode': node.mRID } : {})
+        }
+      },
+      source
+    );
+  }
+
+  /**
+   * Add an identified object, applying an element's `data.cim` (class override,
+   * attributes, names) and the `names` hook.
+   */
+  private add(
+    init: {
+      cls: string;
+      mRID: string;
+      name?: string;
+      attrs?: Record<string, CimScalar>;
+      enums?: Record<string, string>;
+      refs?: Record<string, string>;
+    },
+    source?: CimSource,
+    data?: Pick<CimData, 'cls' | 'attrs' | 'names'>
+  ): CimObject {
+    const object = this.graph.add({
+      mRID: init.mRID,
+      cls: data?.cls ?? init.cls,
+      identified: true,
+      name: init.name,
+      attrs: { ...init.attrs, ...data?.attrs },
+      enums: { ...init.enums },
+      refs: { ...init.refs },
+      ...(source ? { source } : {})
+    });
+    const names = [...(data?.names ?? []), ...(this.options.names?.({ object, source }) ?? [])];
+    for (const n of names) this.name(object, n);
+    return object;
+  }
+
+  /** A `Name` of a `NameType` on an object (neither is an IdentifiedObject). */
+  private name(object: CimObject, { type, name }: CimName): void {
+    const typeId = this.ids.derive(`nametype/${type}`);
+    if (!this.graph.has(typeId)) {
+      this.graph.add({
+        mRID: typeId,
+        cls: 'NameType',
+        identified: false,
+        attrs: { 'NameType.name': type },
+        enums: {},
+        refs: {}
+      });
+    }
+    this.graph.add({
+      mRID: this.ids.child(object.mRID, `name/${type}`),
+      cls: 'Name',
+      identified: false,
+      attrs: { 'Name.name': name },
+      enums: {},
+      refs: { 'Name.IdentifiedObject': object.mRID, 'Name.NameType': typeId }
+    });
+  }
+
+  private issue(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {
+    this.issues.push({ code, documentId, ...(elementId ? { elementId } : {}), ...(params ? { params } : {}) });
+  }
+}
+
+function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
