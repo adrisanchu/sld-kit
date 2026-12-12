@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>sld-kit — box view</title>
+    <script>
+      // Light / dark before the first paint, from the choice the landing site
+      // saves (mode-watcher: light | dark | system, default system).
+      (function () {
+        var mode = 'system';
+        try {
+          mode = localStorage.getItem('mode-watcher-mode') || 'system';
+        } catch (e) {}
+        var dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

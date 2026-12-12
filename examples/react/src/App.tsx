@@ -41,6 +41,7 @@ import {
 import { Moon, Sun } from 'lucide-react';
 import { buildExample400 } from './fixture';
 import { Overview } from './Overview';
+import { useThemeMode } from './theme';
 
 /** Map the toolbar's label-visibility mode to the canvas's three toggles. */
 const LABELS: Record<LabelMode, { pos: boolean; conn: boolean; bar: boolean }> = {
@@ -134,16 +135,10 @@ export default function App() {
   const [selectedLane, setSelectedLane] = useState<Lane | null>(null);
   const [ghost, setGhost] = useState<{ cell: Cell; valid: boolean } | null>(null);
   const [boundary, setBoundary] = useState<number | null>(null);
-  const [dark, setDark] = useState(false);
+  const { dark, toggle: toggleDark } = useThemeMode();
   const [view, setView] = useState<'single' | 'overview'>('single');
 
   const run = useCallback((cmd: Command) => stack.execute(cmd, doc), [stack, doc]);
-
-  const toggleDark = () => {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-  };
 
   const chooseTool = (t: SldTool) => {
     setTool(t);
