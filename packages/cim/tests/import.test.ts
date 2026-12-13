@@ -269,3 +269,32 @@ describe('fromCim — files from other tools', () => {
     expect(feeders).toHaveLength(1);
   });
 });
+
+describe('fromCim — bays as other tools write them', () => {
+  it('takes in bus disconnectors kept in the voltage level, and reads a bay without instruments by its switches', () => {
+    const { graph, add, equipment } = cim();
+    add('Substation', 'SUB');
+    add('VoltageLevel', 'VL', { 'VoltageLevel.Substation': 'SUB' });
+    for (const n of ['N-BB', 'N1', 'N2', 'N3'])
+      add('ConnectivityNode', n, { 'ConnectivityNode.ConnectivityNodeContainer': 'VL' });
+    equipment('BusbarSection', 'BB', 'VL', ['N-BB']);
+    add('Bay', 'BAY', { 'Bay.VoltageLevel': 'VL' });
+    equipment('Disconnector', 'D-BUS', 'VL', ['N-BB', 'N1']);
+    equipment('Breaker', 'CB', 'BAY', ['N1', 'N2']);
+    equipment('Disconnector', 'D-LINE', 'BAY', ['N2', 'N3']);
+    add('Line', 'LINE');
+    equipment('ACLineSegment', 'LN', 'LINE', ['N3']);
+    const { documents, issues } = fromCim(graph, { timestamp });
+    expect(positions(documents[0])[0].type).toBe('line');
+    expect(issues.find((i) => i.code === 'CIM043')?.params).toEqual({
+      type: 'line',
+      missing: 'earthingSwitch, currentTransformer, voltageTransformer, surgeArrester',
+      extra: 0
+    });
+    expect(issues.map((i) => i.code)).not.toContain('CIM044');
+    expect(issues.map((i) => i.code)).not.toContain('CIM046');
+    // The re-export puts it in the bay: reported, not lost.
+    const moved = issues.find((i) => i.code === 'CIM047' && i.params?.cls === 'Disconnector');
+    expect(String(moved?.params?.keys)).toContain('Equipment.EquipmentContainer');
+  });
+});

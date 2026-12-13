@@ -75,17 +75,27 @@ export function scanBay(bay: CimObject, ctx: LevelContext, isFeeder: (o: CimObje
       continue;
     }
     if (isFeeder(o)) continue;
-    const terminals = ctx.index.terminals(o);
-    if (o.refs['AuxiliaryEquipment.Terminal']) scan.auxiliary.push(o);
-    else if (terminals.length === 2) scan.twoTerminal.push(o);
-    else if (terminals.length === 1) scan.oneTerminal.push(o);
-    else scan.other.push(o);
-    for (const t of terminals) {
-      const node = ctx.index.node(t);
-      if (node && !ctx.barOfNode.has(node)) scan.nodes.add(node);
-    }
+    addDevice(scan, o, ctx);
   }
   return scan;
+}
+
+/** Add a device to a bay: by its terminals, a switch (two), an earthing device (one) or auxiliary equipment. */
+export function addDevice(scan: BayScan, o: CimObject, ctx: LevelContext): void {
+  const terminals = ctx.index.terminals(o);
+  if (o.refs['AuxiliaryEquipment.Terminal']) scan.auxiliary.push(o);
+  else if (terminals.length === 2) scan.twoTerminal.push(o);
+  else if (terminals.length === 1) scan.oneTerminal.push(o);
+  else scan.other.push(o);
+  for (const t of terminals) {
+    const node = ctx.index.node(t);
+    if (node && !ctx.barOfNode.has(node)) scan.nodes.add(node);
+  }
+}
+
+/** Every device a bay holds. */
+export function devicesOf(scan: BayScan): CimObject[] {
+  return [...scan.twoTerminal, ...scan.oneTerminal, ...scan.auxiliary, ...scan.other];
 }
 
 /**
@@ -269,24 +279,31 @@ export function parseBay(
     else missing.push(aux.role);
   }
 
-  const leftovers = [...scan.twoTerminal, ...scan.oneTerminal, ...scan.auxiliary, ...scan.other].filter(
-    (d) => !used.has(d.mRID)
-  );
+  const leftovers = devicesOf(scan).filter((d) => !used.has(d.mRID));
   return { type, template, bars, devices, missing, leftovers, skipped, breaker };
 }
 
 /**
- * Pick the template a bay reads best against: the first exact match (fewest
- * skipped items first, then candidate order), else the closest partial one.
+ * Pick the template a bay reads best against: fewest devices left over, then
+ * fewest template items missing, then fewest skipped; ties go to the earlier
+ * candidate. An exact match (nothing left over or missing) always wins.
  */
 export function bestParse(parses: (BayParse | undefined)[]): BayParse | undefined {
+  // Devices the template can't explain weigh most: a file without instrument
+  // transformers or earthing switches (most real ones) still reads as the
+  // template whose switches it has, not as a bare one.
+  const score = (p: BayParse) => [p.leftovers.length, p.missing.length, p.skipped];
   let best: BayParse | undefined;
-  const score = (p: BayParse) => p.missing.length + p.leftovers.length;
   for (const p of parses) {
     if (!p) continue;
-    if (!best || score(p) < score(best) || (score(p) === score(best) && p.skipped < best.skipped)) best = p;
+    if (!best || compare(score(p), score(best)) < 0) best = p;
   }
   return best;
+}
+
+function compare(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
 }
 
 /** Is this terminal a switching device's of the bay (not a feeder's, an earthing switch's or a bus bar's)? */

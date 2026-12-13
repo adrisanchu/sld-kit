@@ -20,7 +20,16 @@ import type { CimGraph, CimObject } from '../model/graph';
 import { MridResolver, type IdentityFn } from '../mrid';
 import { resolveBayTemplate, type BayTemplateFn } from '../templates';
 import { DEFAULT_FEEDER_CLASSES, toCim, type ToCimOptions } from '../translate/toCim';
-import { bestParse, parseBay, scanBay, type BayParse, type BayScan, type LevelContext } from './bays';
+import {
+  addDevice,
+  bestParse,
+  devicesOf,
+  parseBay,
+  scanBay,
+  type BayParse,
+  type BayScan,
+  type LevelContext
+} from './bays';
 import { GraphIndex } from './graphIndex';
 
 /**
@@ -183,17 +192,33 @@ class Importer {
     }
     const level: LevelContext = { index, barOfNode, bars, barId: (bar) => bar.mRID };
 
-    // Equipment straight in the voltage level: no position can hold it.
-    const loose = contents.filter(
-      (o) => o.refs['Equipment.EquipmentContainer'] === vl.mRID && o.cls !== 'BusbarSection' && o.cls !== 'Bay'
-    );
+    const bays = contents.filter((o) => o.cls === 'Bay' && o.refs['Bay.VoltageLevel'] === vl.mRID);
+    const isFeeder = (o: CimObject) => this.assetOf(o.cls) !== undefined;
+    const scans = bays.map((bay) => scanBay(bay, level, isFeeder));
+
+    // Equipment straight in the voltage level. Many tools keep a bay's bus
+    // disconnectors there: a device whose nodes (bar nodes aside) are all one
+    // bay's joins that bay. Feeders are placed later, by their terminals. What
+    // is left, no position can hold.
+    const scanOfNode = new Map<string, BayScan>();
+    for (const scan of scans) for (const node of scan.nodes) scanOfNode.set(node, scan);
+    const loose: CimObject[] = [];
+    for (const o of contents) {
+      if (o.refs['Equipment.EquipmentContainer'] !== vl.mRID || o.cls === 'BusbarSection' || o.cls === 'Bay') continue;
+      const anchor = index.get(o.refs['AuxiliaryEquipment.Terminal']);
+      const nodes = (anchor ? [anchor] : index.terminals(o))
+        .map((t) => index.node(t))
+        .filter((n): n is string => n !== undefined && !barOfNode.has(n));
+      const owners = new Set(nodes.map((n) => scanOfNode.get(n)));
+      const [owner] = owners;
+      if (isFeeder(o) && owner) continue;
+      if (owners.size === 1 && owner) addDevice(owner, o, level);
+      else loose.push(o);
+    }
     if (loose.length > 0) {
       this.issue('CIM044', documentId, undefined, { count: loose.length });
       for (const o of loose) this.explain(o);
     }
-
-    const bays = contents.filter((o) => o.cls === 'Bay' && o.refs['Bay.VoltageLevel'] === vl.mRID);
-    const scans = bays.map((bay) => scanBay(bay, level, (o) => this.assetOf(o.cls) !== undefined));
     return { vl, documentId, substation, level, scans };
   }
 
@@ -208,12 +233,12 @@ class Importer {
         }
       }
     }
+    const devices = new Set(levels.flatMap((l) => l.scans.flatMap((s) => devicesOf(s).map((d) => d.mRID))));
     for (const o of this.graph.objects()) {
       if (o.partial || o.cls === 'Terminal' || o.cls === 'BusbarSection') continue;
       const terminals = this.index.terminals(o);
       if (terminals.length === 0) continue;
-      const container = this.index.get(o.refs['Equipment.EquipmentContainer']);
-      const inBay = container?.cls === 'Bay';
+      const inBay = devices.has(o.mRID) || this.index.get(o.refs['Equipment.EquipmentContainer'])?.cls === 'Bay';
       for (const t of terminals) {
         const at = scanOfNode.get(this.index.node(t) ?? '');
         if (!at) continue;
@@ -366,7 +391,7 @@ class Importer {
     };
     if (!parse) {
       this.issue('CIM042', documentId, bay.mRID);
-      for (const d of [...scan.twoTerminal, ...scan.oneTerminal, ...scan.auxiliary, ...scan.other]) this.explain(d);
+      for (const d of devicesOf(scan)) this.explain(d);
       for (const node of scan.nodes) this.explained.add(node);
     } else if (parse.missing.length > 0 || parse.leftovers.length > 0) {
       this.issue('CIM043', documentId, bay.mRID, {

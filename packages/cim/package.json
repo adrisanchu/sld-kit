@@ -49,6 +49,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "preview": "node scripts/preview.mjs",
     "prepublishOnly": "pnpm run build",
     "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
   },
