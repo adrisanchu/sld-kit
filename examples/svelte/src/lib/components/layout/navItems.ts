@@ -9,6 +9,8 @@ import BookOpen from 'lucide-svelte/icons/book-open';
 export interface NavItem {
   href: string;
   label: string;
+  /** A shorter label for tight spots (the docs header); defaults to `label`. */
+  short?: string;
   icon: ComponentType;
   /** Does `rel` (pathname with the base prefix stripped) belong to this item? */
   match: (rel: string) => boolean;
@@ -18,8 +20,14 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/docs/', label: 'Docs', icon: BookOpen, match: (rel) => rel.startsWith('/docs') },
-  { href: '/showcase', label: 'API Showcase', icon: Code, match: (rel) => rel.startsWith('/showcase') },
-  { href: '/sld', label: 'Live Editor', icon: PencilRuler, match: (rel) => rel.startsWith('/sld') },
+  {
+    href: '/showcase',
+    label: 'API Showcase',
+    short: 'Showcase',
+    icon: Code,
+    match: (rel) => rel.startsWith('/showcase')
+  },
+  { href: '/sld', label: 'Live Editor', short: 'Editor', icon: PencilRuler, match: (rel) => rel.startsWith('/sld') },
   { href: '/power-flow', label: 'Power Flow', icon: Zap, match: (rel) => rel.startsWith('/power-flow') },
   // React build merged in by deploy-pages.yml until #54 makes it a native route.
   { href: '/box/', label: 'Box view', icon: Boxes, external: true, match: () => false }
