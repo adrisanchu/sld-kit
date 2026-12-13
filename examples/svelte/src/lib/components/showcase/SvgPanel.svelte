@@ -1,22 +1,14 @@
 <script lang="ts">
   // Renders an exported SVG string with copy / download actions.
   // The SVG is office-safe (presentation attributes only), so {@html} is fine.
-  import { toast } from 'svelte-sonner';
-  import Copy from 'lucide-svelte/icons/copy';
   import Download from 'lucide-svelte/icons/download';
-  import { Button } from '$lib/components/ui/button';
+  import CopyIcon from './CopyIcon.svelte';
+  import PaneHeader from './PaneHeader.svelte';
 
   export let svg = '';
   export let filename = 'diagram.svg';
-
-  async function copySvg() {
-    try {
-      await navigator.clipboard.writeText(svg);
-      toast.success('SVG copied to clipboard');
-    } catch {
-      toast.error('Could not copy SVG');
-    }
-  }
+  /** What produced it, shown after the filename. */
+  export let note = '';
 
   function downloadSvg() {
     const blob = new Blob([svg], { type: 'image/svg+xml' });
@@ -29,15 +21,20 @@
   }
 </script>
 
-<div class="flex h-full flex-col rounded-md border border-border">
-  <div class="flex items-center justify-end gap-1 border-b border-border p-1.5">
-    <Button variant="ghost" size="sm" class="h-7 gap-1.5 px-2 text-xs" on:click={copySvg}>
-      <Copy class="h-3.5 w-3.5" /> Copy SVG
-    </Button>
-    <Button variant="ghost" size="sm" class="h-7 gap-1.5 px-2 text-xs" on:click={downloadSvg}>
-      <Download class="h-3.5 w-3.5" /> Download
-    </Button>
-  </div>
+<div class="flex h-full flex-col overflow-hidden rounded-md border border-border">
+  <PaneHeader title={filename} {note}>
+    <button
+      type="button"
+      on:click={downloadSvg}
+      disabled={!svg}
+      class="rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+      title="Download {filename}"
+      aria-label="Download {filename}"
+    >
+      <Download class="h-4 w-4" />
+    </button>
+    <CopyIcon text={svg} label="Copy the SVG" />
+  </PaneHeader>
   <div class="svg-frame flex flex-1 items-center justify-center overflow-auto p-4">
     {#if svg}
       <div class="max-h-full max-w-full [&>svg]:h-auto [&>svg]:max-h-full [&>svg]:max-w-full">

@@ -6,13 +6,81 @@
  * are seeded into the editor and executed live by `runExample`, so they double as
  * copy-pasteable documentation of the public API. They mirror the demo fixtures
  * (South 400 / West 400) but are trimmed to read well on their own.
+ *
+ * The `cim` example is a diagram file instead of code: the visitor edits JSON,
+ * and `runCimExample` turns it into the SVG and the CGMES EQ export.
  */
+import { buildDocument, Serializer, type SldDocumentJson } from '@sld-kit/core';
+
 export interface ShowcaseExample {
   id: string;
   label: string;
   description: string;
+  /** What the visitor edits: builder code (default) or a diagram file for the CIM export. */
+  kind?: 'code' | 'cim';
   code: string;
 }
+
+/** JSON with one element per line, as the docs show diagram files. */
+function diagramFile(json: SldDocumentJson): string {
+  const inline = (v: unknown): string =>
+    Array.isArray(v)
+      ? `[${v.map(inline).join(', ')}]`
+      : v && typeof v === 'object'
+        ? `{ ${Object.entries(v)
+            .map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`)
+            .join(', ')} }`
+        : JSON.stringify(v);
+  const lines = Object.entries(json).map(([key, value]) =>
+    Array.isArray(value)
+      ? `  ${JSON.stringify(key)}: [\n${value.map((v) => `    ${inline(v)}`).join(',\n')}\n  ]`
+      : `  ${JSON.stringify(key)}: ${inline(value)}`
+  );
+  return `{\n${lines.join(',\n')}\n}\n`;
+}
+
+// A double-busbar 400 kV level: a line bay, a coupler and a transformer bay.
+// Built (and so validated) by core; timestamps dropped to keep it short.
+const cimDiagram = (() => {
+  const json = Serializer.toJSON(
+    buildDocument({
+      meta: { id: 'example-400', name: 'Example 400 kV', substation: 'Example', voltageKv: 400 },
+      busbars: [
+        { id: 'bb1', label: 'BB1', row: 0 },
+        { id: 'bb2', label: 'BB2', row: 2 }
+      ],
+      bays: [
+        {
+          col: 0,
+          positions: [
+            {
+              id: 'l1',
+              type: 'line',
+              label: 'L1',
+              row: 1,
+              feeder: { id: 'line-north-1', asset: 'line', label: 'NORTH 1' }
+            }
+          ]
+        },
+        { col: 1, positions: [{ id: 'c1', type: 'coupler', label: 'C1', row: 1 }] },
+        {
+          col: 2,
+          positions: [
+            {
+              id: 't1',
+              type: 'transformer',
+              label: 'T1',
+              row: 1,
+              feeder: { id: 'tr-1', asset: 'transformer', label: 'TR1' }
+            }
+          ]
+        }
+      ]
+    })
+  );
+  const { id, name, substation, voltageKv } = json.meta;
+  return diagramFile({ ...json, meta: { id, name, substation, voltageKv } } as SldDocumentJson);
+})();
 
 const declarative = `import { buildDocument } from '@sld-kit/core';
 
@@ -124,5 +192,13 @@ export const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     description:
       'The persisted model carries no colours. Pass a partial `theme` at export time to restyle any position type or structural stroke.',
     code: theming
+  },
+  {
+    id: 'cim',
+    label: 'CIM export',
+    kind: 'cim',
+    description:
+      'Edit a diagram file: `@sld-kit/cim` exports it as a CGMES 3.0 equipment (EQ) file, every bay expanded into its devices, with coded issues for what it cannot map.',
+    code: cimDiagram
   }
 ];

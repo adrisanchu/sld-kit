@@ -63,30 +63,34 @@
           <span class="text-foreground">React</span> and <span class="text-foreground">Svelte</span> adapters for live
           editing, and <span class="text-foreground">CIM</span> export to hand the grid model on.
         </p>
-        <div class="mt-8 flex flex-wrap items-center gap-3">
+        <!-- Two calls to action, then the quieter destinations. The buttons share
+             a row from sm up and stack full-width on phones, so they never wrap
+             into a ragged second line. -->
+        <div class="mt-8 grid gap-3 sm:flex sm:flex-wrap">
           <a
             href="{base}/showcase"
-            class="group inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-transform hover:-translate-y-0.5"
+            class="group inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-transform hover:-translate-y-0.5"
           >
             Explore the API <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </a>
           <a
             href="{base}/docs/"
-            class="inline-flex items-center gap-2 rounded-md border border-input px-5 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
+            class="inline-flex items-center justify-center gap-2 rounded-md border border-input px-5 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
           >
             <BookOpen class="h-4 w-4" /> Read the docs
           </a>
-          <a
-            href="{base}/sld"
-            class="inline-flex items-center gap-2 rounded-md border border-input px-5 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
-          >
-            Open the editor
+        </div>
+        <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-muted-foreground">
+          <a href="{base}/sld" class="group inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
+            <PencilRuler class="h-4 w-4" /> Open the editor
+            <ArrowRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </a>
+          <span class="h-4 w-px bg-border" aria-hidden="true"></span>
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-2 px-2 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            class="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
           >
             <Github class="h-4 w-4" /> GitHub
           </a>

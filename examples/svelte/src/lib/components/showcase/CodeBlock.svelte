@@ -1,23 +1,27 @@
 <script lang="ts">
-  // Read-only, syntax-highlighted code block with a copy button.
+  // Read-only, syntax-highlighted code block with a copy button. With a
+  // `title`, it gets a header like the docs' code blocks (filename + copy
+  // icon); without one, the copy button floats over the top-right corner.
   // Adapted from dpe-app's CodeBlock; highlighting is reactive so it can display
   // the live-generated JSON as the showcase re-runs.
-  import { toast } from 'svelte-sonner';
-  import Copy from 'lucide-svelte/icons/copy';
-  import Check from 'lucide-svelte/icons/check';
   import hljs from 'highlight.js/lib/core';
   import json from 'highlight.js/lib/languages/json';
   import javascript from 'highlight.js/lib/languages/javascript';
   import typescript from 'highlight.js/lib/languages/typescript';
+  import xml from 'highlight.js/lib/languages/xml';
+  import CopyIcon from './CopyIcon.svelte';
+  import PaneHeader from './PaneHeader.svelte';
 
   hljs.registerLanguage('json', json);
   hljs.registerLanguage('javascript', javascript);
   hljs.registerLanguage('typescript', typescript);
+  hljs.registerLanguage('xml', xml);
 
   export let lang = '';
   export let text = '';
-
-  let copied = false;
+  /** Header title (a filename); none floats the copy button instead. */
+  export let title = '';
+  export let note = '';
 
   $: highlighted = highlight(text, lang);
 
@@ -31,39 +35,29 @@
       return value;
     }
   }
-
-  async function copyToClipboard() {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-      setTimeout(() => (copied = false), 1500);
-      toast.success('Copied to clipboard');
-    } catch {
-      toast.error('Could not copy to clipboard');
-    }
-  }
 </script>
 
-<div class="group relative h-full">
-  <button
-    on:click={copyToClipboard}
-    class="absolute right-2 top-2 z-10 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 {copied
-      ? 'text-green-500'
-      : 'text-muted-foreground hover:text-foreground'}"
-    title="Copy"
-    aria-label="Copy code"
-  >
-    {#if copied}
-      <Check class="h-3.5 w-3.5" />
-    {:else}
-      <Copy class="h-3.5 w-3.5" />
-    {/if}
-  </button>
-  <pre class="h-full overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed"><code
-      class="hljs"
-      >{#if highlighted}{@html highlighted}{:else}{text}{/if}</code
-    ></pre>
-</div>
+{#if title}
+  <div class="flex h-full flex-col overflow-hidden rounded-md border border-border bg-muted/40">
+    <PaneHeader {title} {note}>
+      <slot name="actions" />
+      <CopyIcon {text} label="Copy {title}" />
+    </PaneHeader>
+    <pre class="titled min-h-0 flex-1 overflow-auto p-3 text-xs leading-relaxed"><code class="hljs"
+        >{#if highlighted}{@html highlighted}{:else}{text}{/if}</code
+      ></pre>
+  </div>
+{:else}
+  <div class="group relative h-full">
+    <div class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100">
+      <CopyIcon {text} label="Copy code" />
+    </div>
+    <pre class="h-full overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed"><code
+        class="hljs"
+        >{#if highlighted}{@html highlighted}{:else}{text}{/if}</code
+      ></pre>
+  </div>
+{/if}
 
 <style>
   pre :global(.hljs) {
@@ -98,7 +92,7 @@
     color: #6f42c1;
   }
 
-  :global(.dark) pre {
+  :global(.dark) pre:not(.titled) {
     border-color: hsl(var(--muted-foreground) / 0.25);
   }
   :global(.dark) pre :global(.hljs) {
