@@ -57,9 +57,9 @@
           <span class="text-primary">as code.</span>
         </h1>
         <p class="mt-6 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-          <span class="font-mono text-foreground">@sld-kit</span> is a toolkit for building single-line (electrical)
-          diagrams: a headless document model, layout engine, undo/redo, JSON serialization and office-safe SVG export —
-          with
+          <span class="whitespace-nowrap font-mono text-foreground">@sld-kit</span> is a toolkit for building
+          single-line (electrical) diagrams: a headless document model, layout engine, undo/redo, JSON serialization and
+          office-safe SVG export — with
           <span class="text-foreground">React</span> and <span class="text-foreground">Svelte</span> adapters for live
           editing, and <span class="text-foreground">CIM</span> export to hand the grid model on.
         </p>

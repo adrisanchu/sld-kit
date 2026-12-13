@@ -59,7 +59,7 @@
 
     <p class="mt-3 text-sm text-muted-foreground">
       {#each descriptionParts as part, i (i)}{#if i % 2}<code
-            class="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{part}</code
+            class="whitespace-nowrap rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{part}</code
           >{:else}{part}{/if}{/each}
     </p>
 
@@ -98,6 +98,9 @@
         </div>
 
         <div class="flex min-h-[22rem] flex-col gap-2 lg:min-h-0">
+          <div class="min-h-0 max-lg:h-[85vh] lg:flex-1">
+            <CodeBlock lang="xml" text={cim.xml ?? ''} title="example-400.eq.xml" note="toCgmesXml" />
+          </div>
           {#if cim.issues.length}
             <ul class="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
               {#each cim.issues as issue, i (i)}
@@ -109,9 +112,6 @@
               {/each}
             </ul>
           {/if}
-          <div class="min-h-0 max-lg:h-[85vh] lg:flex-1">
-            <CodeBlock lang="xml" text={cim.xml ?? ''} title="example-400.eq.xml" note="toCgmesXml" />
-          </div>
         </div>
       {:else}
         <div class="flex min-h-[22rem] flex-col lg:min-h-0">
@@ -129,7 +129,7 @@
 
   <p class="text-center text-xs text-muted-foreground">
     Runs entirely in your browser — the code is transpiled and executed client-side against the real
-    <code class="rounded bg-muted px-1 py-0.5">@sld-kit/core</code> and
-    <code class="rounded bg-muted px-1 py-0.5">@sld-kit/cim</code> packages.
+    <code class="whitespace-nowrap rounded bg-muted px-1 py-0.5">@sld-kit/core</code> and
+    <code class="whitespace-nowrap rounded bg-muted px-1 py-0.5">@sld-kit/cim</code> packages.
   </p>
 </div>
