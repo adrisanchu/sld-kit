@@ -7,19 +7,9 @@
 import type { CimScalar } from '../data';
 import { SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
 import type { CimGraph, CimObject } from '../model/graph';
+import { CGMES_NAMESPACES, CGMES_PROFILES } from './cgmes';
 
-/** XML namespaces of a CGMES 3.0 instance file, keyed by their usual prefix. */
-export const CGMES_NAMESPACES = {
-  rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
-  cim: 'http://iec.ch/TC57/CIM100#',
-  eu: 'http://iec.ch/TC57/CIM100-European#',
-  md: 'http://iec.ch/TC57/61970-552/ModelDescription/1#'
-} as const;
-
-/** CGMES 3.0 profile URIs, as written to `md:Model.profile`. */
-export const CGMES_PROFILES = {
-  EQ: 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0'
-} as const;
+export { CGMES_NAMESPACES, CGMES_PROFILES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
 
 /** The `md:FullModel` header of the written file. */
 export interface CgmesXmlOptions {

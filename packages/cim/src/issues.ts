@@ -1,5 +1,5 @@
 /**
- * The issue catalogue: everything the translator reports instead of guessing.
+ * The issue catalogue: everything the translator and the reader report instead of guessing.
  * Codes never change meaning once published. Apps label them from the code;
  * the titles here are English defaults.
  */
@@ -82,16 +82,45 @@ export const CIM_ISSUES = [
     code: 'CIM022',
     title: 'Third winding not resolved',
     description: "The three-winding transformer's branch end does not appear in any exported diagram."
+  },
+  {
+    code: 'CIM030',
+    title: 'File not readable',
+    description:
+      'The file is not well-formed XML, has no `rdf:RDF` root, or is a difference model. It is skipped; `params.reason` says why.'
+  },
+  {
+    code: 'CIM031',
+    title: 'Object without an id',
+    description: 'An object has neither `rdf:ID` nor `rdf:about`, so nothing can refer to it. It is skipped.'
+  },
+  {
+    code: 'CIM032',
+    title: 'Object defined twice',
+    description:
+      'Two files (or two places in one) give different values for the same object and key. The first value read is kept.'
+  },
+  {
+    code: 'CIM033',
+    title: 'Reference not resolved',
+    description:
+      'A reference, or an `rdf:about` extension, points at an object no file defines (often one in a boundary set). The reference is kept.'
+  },
+  {
+    code: 'CIM034',
+    title: 'Value not read',
+    description:
+      'A value in a namespace the reader does not know (`params.namespace`), or a nested value it cannot represent. It is dropped.'
   }
 ] as const satisfies readonly CimIssueInfo[];
 
 /** A code from {@link CIM_ISSUES}. */
 export type CimIssueCode = (typeof CIM_ISSUES)[number]['code'];
 
-/** One problem found while translating. */
+/** One problem found while translating or reading. */
 export interface CimIssue {
   code: CimIssueCode;
-  /** The diagram (`meta.id`) it was found in. */
+  /** The diagram (`meta.id`) it was found in; for the reader, the file's model id (or `#<index>`). */
   documentId: string;
   /** The element concerned, when there is one. */
   elementId?: string;

@@ -31,6 +31,10 @@
     "./rdf": {
       "types": "./dist/rdf.d.ts",
       "import": "./dist/rdf.js"
+    },
+    "./read": {
+      "types": "./dist/read.d.ts",
+      "import": "./dist/read.js"
     }
   },
   "main": "./dist/index.js",
@@ -48,13 +52,15 @@
     "prepublishOnly": "pnpm run build",
     "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
   },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
+  },
   "peerDependencies": {
     "@sld-kit/core": "^0.25.0"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
     "@sld-kit/core": "workspace:^",
-    "fast-xml-parser": "^4.5.7",
     "publint": "^0.3.0",
     "tsup": "^8.3.5",
     "vitest": "^2.1.8"

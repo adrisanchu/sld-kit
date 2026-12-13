@@ -28,6 +28,11 @@ export interface CimObject {
   refs: Record<string, string>;
   /** Where the object came from in the sld document, for tests and tooling. Never serialized. */
   source?: CimSource;
+  /**
+   * Set by the reader on an object that a file only extends (`rdf:about`) and
+   * no file defines (`rdf:ID`): its class and identity come from elsewhere.
+   */
+  partial?: boolean;
 }
 
 /** The sld element (and template role) an object was translated from. */
@@ -51,6 +56,42 @@ export class CimGraph {
     }
     this.byId.set(object.mRID, object);
     return object;
+  }
+
+  /**
+   * Merge `object` into the object with the same mRID, or add it when there is
+   * none. Values already present win: the keys whose value differed (and
+   * `'class'` when the classes differ) are returned, and nothing else changes.
+   * A missing name is taken over; a partial object becomes whole when merged
+   * with one that is not partial.
+   */
+  merge(object: CimObject): string[] {
+    const existing = this.byId.get(object.mRID);
+    if (!existing) {
+      this.add(object);
+      return [];
+    }
+    const conflicts: string[] = [];
+    if (existing.partial && !object.partial) {
+      existing.cls = object.cls;
+      existing.identified = object.identified;
+      delete existing.partial;
+    } else if (existing.cls !== object.cls && !object.partial) {
+      conflicts.push('class');
+    }
+    if (existing.name === undefined) {
+      if (object.name !== undefined) existing.name = object.name;
+    } else if (object.name !== undefined && object.name !== existing.name) {
+      conflicts.push('IdentifiedObject.name');
+    }
+    for (const group of ['attrs', 'enums', 'refs'] as const) {
+      const into = existing[group] as Record<string, unknown>;
+      for (const [key, value] of Object.entries(object[group])) {
+        if (!(key in into)) into[key] = value;
+        else if (into[key] !== value) conflicts.push(key);
+      }
+    }
+    return conflicts;
   }
 
   get(mRID: string): CimObject | undefined {
