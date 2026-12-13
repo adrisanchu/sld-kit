@@ -3,30 +3,26 @@
   // and pages. Shared by the desktop column and the mobile drawer.
   import { base } from '$app/paths';
   import type { NavSection } from '../../routes/docs/+layout.server';
+  import { DOC_PKG_IDS, type DocPkg } from './packages';
 
-  export let nav: Record<'schema' | 'core', NavSection[]>;
-  export let pkg: 'schema' | 'core';
+  export let nav: Record<DocPkg, NavSection[]>;
+  export let pkg: DocPkg;
   /** Current page path below `/docs/<pkg>/` (no slashes around it), or '' on the landing. */
   export let current = '';
   export let onNavigate: (() => void) | undefined = undefined;
-
-  const PKGS = [
-    { id: 'schema', label: 'schema' },
-    { id: 'core', label: 'core' }
-  ] as const;
 </script>
 
 <nav aria-label="Documentation" class="flex flex-col gap-7">
   <div>
     <p class="docs-nav-section mb-2">Package · @sld-kit/</p>
     <div class="docs-pkg-switch" role="tablist" aria-label="Package">
-      {#each PKGS as p (p.id)}
+      {#each DOC_PKG_IDS as id (id)}
         <a
-          href="{base}/docs/{p.id}/"
+          href="{base}/docs/{id}/"
           role="tab"
-          aria-selected={p.id === pkg}
-          aria-current={p.id === pkg ? 'true' : undefined}
-          on:click={onNavigate}>{p.label}</a
+          aria-selected={id === pkg}
+          aria-current={id === pkg ? 'true' : undefined}
+          on:click={onNavigate}>{id}</a
         >
       {/each}
     </div>

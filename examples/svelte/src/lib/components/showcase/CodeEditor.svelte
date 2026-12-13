@@ -9,13 +9,15 @@
   import { mode } from 'mode-watcher';
 
   export let value = '';
+  /** Draw its own border; off when a pane around it already has one. */
+  export let framed = true;
 
   const lang = javascript({ typescript: true });
 
   $: theme = $mode === 'dark' ? githubDark : githubLight;
 </script>
 
-<div class="showcase-editor h-full overflow-auto rounded-md border border-border">
+<div class="showcase-editor h-full overflow-auto {framed ? 'rounded-md border border-border' : ''}">
   <!-- Re-key on mode so the theme reliably swaps when the app toggles light/dark. -->
   {#key $mode}
     <CodeMirror

@@ -3,6 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // Light / dark before the first paint. ModeWatcher does the same, but on
+      // the client-only routes its script only lands once the app has booted.
+      // Same key and values as mode-watcher (light | dark | system); the React
+      // box view reads it too.
+      (function () {
+        var mode = 'system';
+        try {
+          mode = localStorage.getItem('mode-watcher-mode') || 'system';
+        } catch (e) {}
+        var dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

@@ -4,7 +4,7 @@
  */
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadApiModel, type ApiModel, type Pkg } from './api';
+import { loadApiModel, PACKAGES, type ApiModel, type Pkg } from './api';
 import { docsTree, repoRoot, type DocPage, type DocsTree } from './content';
 
 export { PACKAGES, type Pkg } from './api';
@@ -36,4 +36,4 @@ export function findPage(tree: DocsTree, pkg: Pkg, path: string): DocPage | unde
 }
 
 /** Display names, for titles and the package switcher. */
-export const PKG_LABEL: Record<Pkg, string> = { schema: '@sld-kit/schema', core: '@sld-kit/core' };
+export const PKG_LABEL = Object.fromEntries(PACKAGES.map((pkg) => [pkg, `@sld-kit/${pkg}`])) as Record<Pkg, string>;

@@ -19,6 +19,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/newsreader": "^5.3.1",
+    "@sld-kit/cim": "workspace:*",
     "@sld-kit/core": "workspace:*",
     "@sld-kit/svelte": "workspace:*",
     "@uiw/codemirror-theme-github": "^4.25.11",

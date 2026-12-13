@@ -40,6 +40,7 @@ export interface NameContext {
   source?: CimSource;
 }
 
+/** Hooks for the policy the package doesn't own: templates, classes, names, identity and region. */
 export interface ToCimOptions {
   /** Expands a position into devices. Return `undefined` to use the default template. */
   bayTemplate?: BayTemplateFn;
@@ -53,6 +54,7 @@ export interface ToCimOptions {
   region?: { name?: string; subRegion?: string };
 }
 
+/** What a translation returns: the CIM graph, and everything it couldn't map. */
 export interface CimExport {
   graph: CimGraph;
   issues: CimIssue[];

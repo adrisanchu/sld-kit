@@ -15,9 +15,15 @@
  *
  * This is a client-only static demo, so evaluating the visitor's own code in
  * their own browser via `new Function` is acceptable.
+ *
+ * The CIM example takes a diagram file instead of code (`runCimExample`): the
+ * JSON goes through `Serializer.fromJSON` (validated), then to the SVG and,
+ * through `@sld-kit/cim`, to a CGMES EQ file plus the translator's issues.
  */
 import * as sldCore from '@sld-kit/core';
 import type { SldDocument, SvgExportOptions } from '@sld-kit/core';
+import { CIM_ISSUES, toCim } from '@sld-kit/cim';
+import { toCgmesXml } from '@sld-kit/cim/rdf';
 import { transform } from 'sucrase';
 
 export interface RunResult {
@@ -26,6 +32,22 @@ export interface RunResult {
   /** `SvgExporter.export(doc, exportOptions)`, or `null` on error. */
   svg: string | null;
   /** A user-presentable error message, or `null` when the run succeeded. */
+  error: string | null;
+}
+
+/** One issue of the CIM translator, with its catalogue title. */
+export interface CimRunIssue {
+  code: string;
+  title: string;
+  elementId?: string;
+}
+
+export interface CimRunResult {
+  /** `SvgExporter.export(doc)`, or `null` on error. */
+  svg: string | null;
+  /** `toCgmesXml(toCim(json).graph)`, or `null` on error. */
+  xml: string | null;
+  issues: CimRunIssue[];
   error: string | null;
 }
 
@@ -62,5 +84,24 @@ export function runExample(code: string): RunResult {
     return { json, svg, error: null };
   } catch (err) {
     return { json: null, svg: null, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Parse + validate a diagram file and derive its SVG and its CIM (CGMES EQ) export. */
+export function runCimExample(text: string): CimRunResult {
+  try {
+    const doc = sldCore.Serializer.fromJSON(JSON.parse(text));
+    const svg = new sldCore.SvgExporter().export(doc);
+    const { graph, issues } = toCim(sldCore.Serializer.toJSON(doc));
+    const xml = toCgmesXml(graph, { created: new Date().toISOString() });
+    const titles = new Map<string, string>(CIM_ISSUES.map((i) => [i.code, i.title]));
+    return {
+      svg,
+      xml,
+      issues: issues.map((i) => ({ code: i.code, title: titles.get(i.code) ?? i.code, elementId: i.elementId })),
+      error: null
+    };
+  } catch (err) {
+    return { svg: null, xml: null, issues: [], error: err instanceof Error ? err.message : String(err) };
   }
 }

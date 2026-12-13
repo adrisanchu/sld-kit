@@ -9,6 +9,7 @@ export interface CimIssueInfo {
   description: string;
 }
 
+/** Every issue the translator reports, with an English title and description per code. */
 export const CIM_ISSUES = [
   {
     code: 'CIM001',
@@ -84,6 +85,7 @@ export const CIM_ISSUES = [
   }
 ] as const satisfies readonly CimIssueInfo[];
 
+/** A code from {@link CIM_ISSUES}. */
 export type CimIssueCode = (typeof CIM_ISSUES)[number]['code'];
 
 /** One problem found while translating. */

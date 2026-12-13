@@ -18,39 +18,69 @@
   import Menu from 'lucide-svelte/icons/menu';
   import { toggleMode } from 'mode-watcher';
   import * as Sheet from '$lib/components/ui/sheet';
-  import { GITHUB_URL } from '$lib/components/layout/navItems';
+  import { GITHUB_URL, NAV_ITEMS } from '$lib/components/layout/navItems';
   import DocsNav from '$lib/docs/DocsNav.svelte';
+  import { isDocPkg } from '$lib/docs/packages';
   import type { LayoutData } from './$types';
 
   export let data: LayoutData;
 
   let drawerOpen = false;
 
-  $: pkg = ($page.params.pkg as 'schema' | 'core' | undefined) ?? 'schema';
+  $: pkg = isDocPkg($page.params.pkg) ? $page.params.pkg : 'schema';
   $: current = ($page.params.path ?? '').replace(/\/$/, '');
   $: onLanding = !$page.params.pkg;
+  // The rest of the site, so a reader can always get back to it: home, then
+  // the sidebar's destinations (the docs are prerendered routes of the same app).
+  $: rel = $page.url.pathname.slice(base.length) || '/';
+  $: siteLinks = [
+    { href: '/', label: 'Home', external: false, current: rel === '/' },
+    ...NAV_ITEMS.map((item) => ({
+      href: item.href,
+      label: item.short ?? item.label,
+      external: !!item.external,
+      current: item.match(rel)
+    }))
+  ];
 </script>
 
 <div class="docs min-h-dvh">
   <header class="docs-header">
     <div class="mx-auto flex h-full max-w-[90rem] items-center gap-6 px-4 sm:px-6">
-      {#if !onLanding}
-        <Sheet.Root bind:open={drawerOpen}>
-          <Sheet.Trigger asChild let:builder>
-            <button
-              use:builder.action
-              {...builder}
-              class="-ml-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground lg:hidden"
-              aria-label="Open the docs menu"
-            >
-              <Menu class="h-5 w-5" />
-            </button>
-          </Sheet.Trigger>
-          <Sheet.Content side="left" class="docs w-72 overflow-y-auto p-6">
+      <Sheet.Root bind:open={drawerOpen}>
+        <Sheet.Trigger asChild let:builder>
+          <button
+            use:builder.action
+            {...builder}
+            class="-ml-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground {onLanding
+              ? 'md:hidden'
+              : 'lg:hidden'}"
+            aria-label="Open the menu"
+          >
+            <Menu class="h-5 w-5" />
+          </button>
+        </Sheet.Trigger>
+        <Sheet.Content side="left" class="docs flex w-72 flex-col gap-7 overflow-y-auto p-6">
+          <nav aria-label="Site menu">
+            <p class="docs-nav-section mb-2.5">sld-kit</p>
+            <ul class="docs-nav-list">
+              {#each siteLinks as link (link.href)}
+                <li>
+                  <a
+                    href="{base}{link.href}"
+                    data-sveltekit-reload={link.external || undefined}
+                    aria-current={link.current ? 'page' : undefined}
+                    on:click={() => (drawerOpen = false)}>{link.label}</a
+                  >
+                </li>
+              {/each}
+            </ul>
+          </nav>
+          {#if !onLanding}
             <DocsNav nav={data.nav} {pkg} {current} onNavigate={() => (drawerOpen = false)} />
-          </Sheet.Content>
-        </Sheet.Root>
-      {/if}
+          {/if}
+        </Sheet.Content>
+      </Sheet.Root>
 
       <a href="{base}/docs/" class="docs-brand flex items-center gap-2.5" aria-label="SLD-KIT docs home">
         <span class="docs-mark" aria-hidden="true"></span>
@@ -58,9 +88,14 @@
       </a>
 
       <nav class="ml-auto flex items-center gap-5" aria-label="Site">
-        <a href="{base}/docs/" class="docs-toplink hidden sm:block" aria-current="page">Docs</a>
-        <a href="{base}/showcase" class="docs-toplink hidden sm:block">Showcase</a>
-        <a href="{base}/sld" class="docs-toplink hidden sm:block">Editor</a>
+        {#each siteLinks as link (link.href)}
+          <a
+            href="{base}{link.href}"
+            class="docs-toplink hidden md:block"
+            data-sveltekit-reload={link.external || undefined}
+            aria-current={link.current ? 'page' : undefined}>{link.label}</a
+          >
+        {/each}
         <a
           href={GITHUB_URL}
           target="_blank"

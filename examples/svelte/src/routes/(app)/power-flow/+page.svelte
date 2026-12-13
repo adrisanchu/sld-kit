@@ -174,8 +174,8 @@
     <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
       A read-only grid you can only <em>operate</em>. Click a substation to fly in, click a line switch to open/close
       it, and watch the (toy) flow re-route. Animation and interaction are generic
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/svelte</code> primitives; the power-flow meaning
-      lives entirely in this example.
+      <code class="whitespace-nowrap rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/svelte</code> primitives; the
+      power-flow meaning lives entirely in this example.
     </p>
   </header>
 

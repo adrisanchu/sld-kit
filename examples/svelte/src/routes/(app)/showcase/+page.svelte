@@ -12,8 +12,8 @@
     <p class="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">Example 01</p>
     <h1 class="mt-1 text-xl font-semibold tracking-tight">Core API showcase</h1>
     <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
-      Edit the builder code on the left; the JSON and SVG are regenerated live through the real
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/core</code> pipeline.
+      Edit the code on the left; the JSON, SVG and CIM output are regenerated live through the real
+      <code class="whitespace-nowrap rounded bg-muted px-1 py-0.5 font-mono text-xs">@sld-kit/core</code> pipeline.
     </p>
   </header>
 

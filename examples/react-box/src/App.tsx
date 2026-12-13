@@ -86,6 +86,7 @@ import {
   LockOpen,
   Magnet,
   Maximize,
+  Moon,
   Move,
   Plus,
   Pointer,
@@ -93,6 +94,7 @@ import {
   Sigma,
   Spline,
   SquarePen,
+  Sun,
   Tag,
   Trash2,
   Undo2,
@@ -116,6 +118,7 @@ import { SearchPopover } from './editor/SearchPopover';
 import { FilterPopover } from './editor/FilterPopover';
 import { FACETS } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
+import { useThemeMode } from './theme';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
 import { appendCommand, appendOrigin, boxSizes } from './importBatch';
 import {
@@ -436,7 +439,7 @@ export default function App() {
   // The click trailing a placing pointer-down must not reach the canvas (Draw
   // would read it as a line point).
   const swallowClick = useRef(false);
-  const [dark, setDark] = useState(false);
+  const { dark, toggle: toggleDark } = useThemeMode();
   // View settings, not saved in the document (like the Svelte editor's): what
   // positions are coloured by, which labels show, and the position tally.
   const [colorMode, setColorMode] = useState<ColorMode>('by-voltage');
@@ -1037,12 +1040,6 @@ export default function App() {
     [composite, run]
   );
 
-  const toggleDark = () => {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-  };
-
   // ── New substation: design it, then place it ───────────────────────────────
   const openCreate = () => {
     setDraft([]);
@@ -1348,10 +1345,12 @@ export default function App() {
         </div>
         <button
           type="button"
+          title="Toggle dark mode"
+          aria-label="Toggle dark mode"
           onClick={toggleDark}
-          className="rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-accent"
+          className="flex h-8 w-8 items-center justify-center rounded-md border border-border transition-colors hover:bg-accent"
         >
-          {dark ? 'Light' : 'Dark'}
+          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
       </header>
 

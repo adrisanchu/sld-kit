@@ -1,6 +1,6 @@
 <script lang="ts">
   // Docs home: what sld-kit is in one sentence, a small single-line diagram
-  // that draws itself, and the two ways in (the format, the engine).
+  // that draws itself, and the ways in (the format, the engine, CIM interchange).
   import { base } from '$app/paths';
   import { page } from '$app/stores';
   import ArrowRight from 'lucide-svelte/icons/arrow-right';
@@ -8,7 +8,7 @@
   $: canonical = `${$page.url.origin}${$page.url.pathname}`;
   const title = 'SLD-KIT docs · single-line diagrams as JSON';
   const description =
-    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), usable from any language, and the TypeScript engine (@sld-kit/core).';
+    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), the TypeScript engine (@sld-kit/core) and CIM / CGMES export (@sld-kit/cim).';
 </script>
 
 <svelte:head>
@@ -70,7 +70,7 @@
     </svg>
   </section>
 
-  <section class="mx-auto grid max-w-6xl gap-5 px-6 pb-24 md:grid-cols-2 md:px-12">
+  <section class="mx-auto grid max-w-6xl gap-5 px-6 pb-24 md:grid-cols-2 md:px-12 lg:grid-cols-3">
     <a href="{base}/docs/schema/" class="landing-card docs-rise docs-rise-3 group">
       <p class="docs-eyebrow">@sld-kit/schema · any language</p>
       <h2 class="mt-3 [font-family:var(--font-display)] text-[1.75rem] font-medium leading-tight">The file format</h2>
@@ -88,6 +88,15 @@
         export SVG that pastes straight into PowerPoint.
       </p>
       <span class="landing-go mt-6">Start building <ArrowRight class="h-4 w-4" /></span>
+    </a>
+    <a href="{base}/docs/cim/" class="landing-card docs-rise docs-rise-3 group">
+      <p class="docs-eyebrow">@sld-kit/cim · CGMES</p>
+      <h2 class="mt-3 [font-family:var(--font-display)] text-[1.75rem] font-medium leading-tight">CIM interchange</h2>
+      <p class="mt-3 text-[0.95rem] leading-relaxed text-muted-foreground">
+        Hand your diagrams to grid-model tools as a CGMES equipment file: every bay expanded into its devices, with
+        identities that stay the same on every export.
+      </p>
+      <span class="landing-go mt-6">Export to CIM <ArrowRight class="h-4 w-4" /></span>
     </a>
   </section>
 

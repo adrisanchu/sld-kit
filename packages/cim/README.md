@@ -21,52 +21,23 @@ for (const issue of issues) console.warn(issue.code, issue.elementId); // e.g. C
 For a composite, `compositeToCim(composite, resolver)` does the same, and also
 treats a drawn line between two children's feeders as one asset.
 
-## What the export contains
+## Documentation
 
-- Each diagram is a `VoltageLevel` with its `BaseVoltage`. Diagrams sharing
-  `meta.substation` share a `Substation`.
-- Each bus bar is a `BusbarSection` with its `ConnectivityNode`.
-- Each position is a `Bay`, expanded into devices by a **bay template**:
-  - a bus disconnector per connected bar;
-  - a breaker (and, for lines, a line disconnector), with a node between each pair of devices;
-  - instrument transformers and surge arresters on terminals, and an earthing switch on the outgoing node.
+The guides and the API reference are at
+[adrisanchu.github.io/sld-kit/docs/cim](https://adrisanchu.github.io/sld-kit/docs/cim/):
 
-  Pass `bayTemplate` to use your own.
+- [What gets exported](https://adrisanchu.github.io/sld-kit/docs/cim/guides/what-gets-exported/):
+  the mapping from diagrams, bars, bays and feeders to CIM.
+- [Bay templates](https://adrisanchu.github.io/sld-kit/docs/cim/guides/bay-templates/):
+  which devices a bay expands into, and how to plug in your own.
+- [Identity](https://adrisanchu.github.io/sld-kit/docs/cim/guides/identity/):
+  stable mRIDs, and `assignMrids` to pin them into a document.
+- [The `data.cim` namespace](https://adrisanchu.github.io/sld-kit/docs/cim/guides/the-data-cim-namespace/):
+  pinned mRIDs, classes, attributes, names and per-device values.
+- [Issue codes](https://adrisanchu.github.io/sld-kit/docs/cim/reference/issue-codes/).
 
-- Feeders sharing an id across diagrams are one asset. A line gets a terminal
-  in each substation. A transformer gets one `PowerTransformerEnd` per voltage
-  level, in its `Substation`.
-- An open position sets its breaker's `Switch.normalOpen`.
-- Problems come back as coded `issues` (`CIM_ISSUES` lists them), never as
-  exceptions.
-
-## Identity
-
-An element's mRID is its pinned `data.cim.mRID`, else its id if that is a
-UUID, else a name-based UUID of document and element id. Everything generated
-(devices, terminals, nodes) derives its mRID from its owner, so exporting the
-same diagrams twice gives the same file (with the same `created`).
-`assignMrids(doc)` writes the mRIDs into the document, so they survive tools
-that re-mint ids.
-
-## The `data.cim` namespace
-
-Core reserves the `cim` key of every element's `data` and never reads it. This
-package reads it:
-
-| Field     | Meaning                                                            |
-| --------- | ------------------------------------------------------------------ |
-| `mRID`    | Pinned identity                                                    |
-| `cls`     | CIM class override (e.g. `SynchronousMachine` for a feeder)        |
-| `names`   | Extra `Name`s, each `{ type, name }` (e.g. IEC 81346 codes)        |
-| `attrs`   | Class attributes keyed `Class.attribute` (`Switch.ratedCurrent`)   |
-| `devices` | Per-device overrides for a bay, keyed by template role (`breaker`) |
-
-## Not yet
-
-Diagram layout (DL) export, reading CIM files, the IEC 61968 asset side, and
-breaker-and-a-half diameters. See
-[#117](https://github.com/adrisanchu/sld-kit/issues/117) and
+Not yet: diagram layout (DL) export, reading CIM files, the IEC 61968 asset
+side, and breaker-and-a-half diameters. Design:
 [ADR 0004](https://github.com/adrisanchu/sld-kit/blob/main/design/adr/0004-cim-package.md).
 
 ## License
