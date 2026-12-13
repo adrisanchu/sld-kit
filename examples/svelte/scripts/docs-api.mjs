@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generates the API data the docs' reference pages are built from: TypeDoc's
- * JSON model of `@sld-kit/schema` and `@sld-kit/core`, read straight from their
+ * JSON model of each documented package, read straight from their
  * TypeScript sources (so it can't drift from the code). Runs before `dev` and
  * `build`; the output is gitignored.
  *
@@ -16,10 +16,20 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const out = fileURLToPath(new URL('../src/lib/server/docs/generated/', import.meta.url));
 mkdirSync(out, { recursive: true });
 
-for (const pkg of ['schema', 'core']) {
+// Package → entry points (its `exports`), as `src/lib/docs/packages.ts` lists the packages.
+const PACKAGES = {
+  schema: ['src/index.ts'],
+  core: ['src/index.ts'],
+  cim: ['src/index.ts', 'src/rdf/index.ts']
+};
+
+for (const [pkg, entries] of Object.entries(PACKAGES)) {
   const app = await Application.bootstrap({
-    entryPoints: [`${root}packages/${pkg}/src/index.ts`],
+    entryPoints: entries.map((entry) => `${root}packages/${pkg}/${entry}`),
     tsconfig: `${root}packages/${pkg}/tsconfig.json`,
+    // Source paths relative to the repo (`packages/<pkg>/src/…`) whatever the
+    // entry points: with several, TypeDoc would otherwise make them relative to `src/`.
+    basePath: root,
     excludePrivate: true,
     excludeInternal: true,
     skipErrorChecking: true,

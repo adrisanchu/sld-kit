@@ -24,7 +24,7 @@ JSON ──Serializer──▶ SldDocument ──LayoutEngine──▶ DiagramLa
 - **Commands are the only mutators.** Every edit is a [`Command`](@core#Command) on a [`CommandStack`](@core#CommandStack), so undo/redo history is always complete.
 - The live view and the [`SvgExporter`](@core#SvgExporter) share one layout engine, so what renders on screen equals what exports.
 
-The [Svelte](https://www.npmjs.com/package/@sld-kit/svelte) and [React](https://www.npmjs.com/package/@sld-kit/react) adapters draw core's layouts as interactive canvases and editor chrome.
+The [Svelte](https://www.npmjs.com/package/@sld-kit/svelte) and [React](https://www.npmjs.com/package/@sld-kit/react) adapters draw core's layouts as interactive canvases and editor chrome, and [`@sld-kit/cim`](/docs/cim/) exports diagrams as CIM (CGMES) for grid-model tools.
 
 ## Next steps
 

@@ -9,9 +9,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DOC_PKG_IDS, type DocPkg } from '../../docs/packages';
 
-export type Pkg = 'schema' | 'core';
-export const PACKAGES: readonly Pkg[] = ['schema', 'core'];
+export type Pkg = DocPkg;
+export const PACKAGES: readonly Pkg[] = DOC_PKG_IDS;
 
 // ── TypeDoc JSON (only the parts used here) ──────────────────────────────────
 
@@ -52,6 +53,7 @@ interface Reflection {
 }
 
 const KIND = {
+  Module: 2,
   Variable: 32,
   Function: 64,
   Class: 128,
@@ -97,6 +99,14 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
     [/^composite\/(arrange|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],
     [/^(batchImport|zip|bundle)\.ts$/, 'Import & bundles'],
     [/^composite\//, 'Composite layout']
+  ],
+  cim: [
+    [/^translate\//, 'Translation'],
+    [/^templates\.ts$/, 'Bay templates'],
+    [/^(data|issues)\.ts$/, 'Data & issues'],
+    [/^(identity|mrid)\.ts$/, 'Identity'],
+    [/^model\//, 'CIM graph'],
+    [/^rdf\//, 'CGMES RDF/XML']
   ]
 };
 
@@ -132,12 +142,18 @@ function loadProject(pkg: Pkg, dir: string): Reflection {
 
 /** Build the model from the TypeDoc JSON in `dir` (see `apiDataDir`). */
 export function loadApiModel(dir: string): ApiModel {
-  const symbols = { schema: [], core: [] } as Record<Pkg, ApiSymbol[]>;
-  const byId = { schema: new Map(), core: new Map() } as Record<Pkg, Map<number, ApiSymbol>>;
+  const symbols = Object.fromEntries(PACKAGES.map((pkg) => [pkg, []])) as unknown as Record<Pkg, ApiSymbol[]>;
+  const byId = Object.fromEntries(PACKAGES.map((pkg) => [pkg, new Map()])) as unknown as Record<
+    Pkg,
+    Map<number, ApiSymbol>
+  >;
   for (const pkg of PACKAGES) {
     const project = loadProject(pkg, dir);
     const prefix = `packages/${pkg}/src/`;
-    for (const r of project.children ?? []) {
+    // A package with several entry points (`@sld-kit/cim` and `@sld-kit/cim/rdf`)
+    // comes back as one module per entry: list their symbols together.
+    const exported = (project.children ?? []).flatMap((r) => (r.kind === KIND.Module ? (r.children ?? []) : [r]));
+    for (const r of exported) {
       const file = r.sources?.[0]?.fileName ?? '';
       // Core re-exports the schema: those symbols are documented once, under schema.
       if (!file.startsWith(prefix)) continue;
@@ -163,14 +179,14 @@ export function loadApiModel(dir: string): ApiModel {
     });
   }
   const index = (pkg: Pkg) => new Map(symbols[pkg].map((s) => [s.name, s]));
-  const indexes = { schema: index('schema'), core: index('core') };
+  const indexes = Object.fromEntries(PACKAGES.map((pkg) => [pkg, index(pkg)])) as Record<Pkg, Map<string, ApiSymbol>>;
+  const categories = Object.fromEntries(
+    PACKAGES.map((pkg) => [pkg, CATEGORY_RULES[pkg].map(([, c]) => c).filter((c, i, all) => all.indexOf(c) === i)])
+  ) as Record<Pkg, string[]>;
   return {
     symbols,
     byId,
-    categories: {
-      schema: CATEGORY_RULES.schema.map(([, c]) => c).filter((c, i, all) => all.indexOf(c) === i),
-      core: CATEGORY_RULES.core.map(([, c]) => c).filter((c, i, all) => all.indexOf(c) === i)
-    },
+    categories,
     find: (pkg, name) => indexes[pkg].get(name) ?? (pkg === 'core' ? indexes.schema.get(name) : undefined)
   };
 }

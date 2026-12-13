@@ -49,6 +49,7 @@ export interface TemplateEarthing {
   at: 'first' | 'outgoing';
 }
 
+/** How one bay expands into devices: bus switches, a series chain, auxiliary and earthing equipment. */
 export interface BayTemplate {
   /**
    * The switch created per connected bus bar, on the bus side. Its role gets

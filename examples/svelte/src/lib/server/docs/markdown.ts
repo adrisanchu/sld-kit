@@ -6,10 +6,10 @@
  *
  * - `> TYPES: <category>`: every symbol of that reference category, a section each;
  * - `> MODULE: @sld-kit/<pkg>`: every category of a package, its symbols below;
- * - `> RULES: diagram | composite`: the validation rule catalogue as a table;
+ * - `> RULES: diagram | composite | cim`: a rule (or CIM issue) catalogue as a table;
  * - `/// file: path/to/file.ts` as a code block's first line: a filename header;
  * - `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`: callouts;
- * - `[text](@core#Symbol)` / `[text](@schema#Symbol)`: a link to that symbol's
+ * - `[text](@core#Symbol)` / `[text](@schema#Symbol)` / `[text](@cim#Symbol)`: a link to that symbol's
  *   reference section (an unknown symbol fails the build);
  * - `## Heading {#id}`: an explicit anchor (reference sections use the symbol name).
  *
@@ -20,7 +20,8 @@
  */
 import { Marked, type Tokens } from 'marked';
 import { createHighlighter, type Highlighter } from 'shiki';
-import { COMPOSITE_RULES, DIAGRAM_RULES, type ValidationRule } from '@sld-kit/core';
+import { COMPOSITE_RULES, DIAGRAM_RULES } from '@sld-kit/core';
+import { CIM_ISSUES } from '@sld-kit/cim';
 import { categoryMarkdown, moduleMarkdown, PACKAGES, type ApiModel, type OutputMode, type Pkg } from './api';
 import type { DocPage, DocsTree } from './content';
 
@@ -61,13 +62,16 @@ export function referenceIndex(tree: DocsTree): Map<string, string> {
 }
 
 function rulesTable(kind: string, mode: OutputMode): string {
-  const rules: readonly ValidationRule[] =
-    kind === 'diagram' ? DIAGRAM_RULES : kind === 'composite' ? COMPOSITE_RULES : [];
-  if (!rules.length) throw new Error(`docs: unknown rule set "${kind}" (use diagram or composite)`);
   const cell = (s: string) => s.replace(/\|/g, '\\|');
+  const code = (c: string) => (mode === 'md' ? `\`${c}\`` : `<code id="${c}">${c}</code>`);
+  if (kind === 'cim') {
+    const rows = CIM_ISSUES.map((i) => `| ${code(i.code)} | ${cell(i.title)} | ${cell(i.description)} |`);
+    return ['| Code | Issue | What happens |', '| --- | --- | --- |', ...rows].join('\n');
+  }
+  const rules = kind === 'diagram' ? DIAGRAM_RULES : kind === 'composite' ? COMPOSITE_RULES : [];
+  if (!rules.length) throw new Error(`docs: unknown rule set "${kind}" (use diagram, composite or cim)`);
   const rows = rules.map(
-    (r) =>
-      `| ${mode === 'md' ? `\`${r.code}\`` : `<code id="${r.code}">${r.code}</code>`} | ${cell(r.title)} | ${cell(r.description)} | ${r.structural ? 'Yes' : 'No'} |`
+    (r) => `| ${code(r.code)} | ${cell(r.title)} | ${cell(r.description)} | ${r.structural ? 'Yes' : 'No'} |`
   );
   return ['| Code | Rule | Requires | JSON Schema |', '| --- | --- | --- | --- |', ...rows].join('\n');
 }
@@ -106,8 +110,9 @@ export interface SymbolTarget {
  */
 export function resolveSymbol(href: string, ctx: { model: ApiModel; tree: DocsTree; page: DocPage }): SymbolTarget {
   const refs = referenceIndex(ctx.tree);
-  const m = /^@(core|schema)(?:#(.+))?$/.exec(href);
-  if (!m) throw new Error(`${ctx.page.file}: bad symbol link ${href} (use @core#Name or @schema#Name)`);
+  const m = /^@([a-z]+)(?:#(.+))?$/.exec(href);
+  if (!m || !PACKAGES.includes(m[1] as Pkg))
+    throw new Error(`${ctx.page.file}: bad symbol link ${href} (use @<package>#Name, e.g. @core#Name)`);
   const pkg = m[1] as Pkg;
   if (!m[2]) {
     const path = refs.get(`${pkg}/*`) ?? [...refs.entries()].find(([k]) => k.startsWith(`${pkg}/`))?.[1];

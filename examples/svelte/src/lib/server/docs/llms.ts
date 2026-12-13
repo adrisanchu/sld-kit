@@ -24,7 +24,8 @@ export interface LlmsContext {
 const PKG_SUMMARY: Record<Pkg, string> = {
   schema:
     'the file format: TypeScript types, validators with stable rule codes and JSON Pointer paths, a generated JSON Schema (draft-07) and a conformance suite. Zero dependencies; the JSON Schema and the rules work from any language.',
-  core: 'the headless TypeScript engine over the format: document model, declarative builder, undoable commands, layout, composite (multi-substation) diagrams and SVG export. Re-exports the whole of @sld-kit/schema.'
+  core: 'the headless TypeScript engine over the format: document model, declarative builder, undoable commands, layout, composite (multi-substation) diagrams and SVG export. Re-exports the whole of @sld-kit/schema.',
+  cim: 'CIM (IEC 61970) interchange, opt-in: translates diagrams into a CIM graph and writes it as a CGMES 3.0 equipment (EQ) RDF/XML file, with stable mRIDs, bay templates and coded issues. Peer on @sld-kit/core.'
 };
 
 /** The `.md` URL of a docs page. */
@@ -36,8 +37,8 @@ function siteLink(href: string, ctx: LlmsContext): string {
   const [path, anchor] = href.split('#');
   const hash = anchor ? `#${anchor}` : '';
   if (path === '/docs/' || path === '/docs') return `${ctx.site}/llms.txt`;
-  const m = /^\/docs\/(schema|core)\/(.*?)\/?$/.exec(path);
-  if (m) {
+  const m = /^\/docs\/([a-z]+)\/(.*?)\/?$/.exec(path);
+  if (m && PACKAGES.includes(m[1] as Pkg)) {
     const pkg = m[1] as Pkg;
     const page = m[2] ? ctx.tree.pages[pkg].find((p) => p.path === m[2]) : ctx.tree.pages[pkg][0];
     if (page) return pageMdUrl(ctx.site, page) + hash;
@@ -99,7 +100,7 @@ export function llmsIndex(ctx: LlmsContext): string {
     '## Documentation sets',
     '',
     `- [Short](${site}/llms-small.txt): the format, its validation rules and how to generate diagrams with an LLM, as one file.`,
-    `- [Complete](${site}/llms-full.txt): every page of both packages, API reference included.`,
+    `- [Complete](${site}/llms-full.txt): every page of every package, API reference included.`,
     ...PACKAGES.map(
       (pkg) => `- [@sld-kit/${pkg}](${site}/docs/${pkg}/llms-full.txt): every page of that package, as one file.`
     ),

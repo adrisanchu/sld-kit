@@ -72,7 +72,7 @@ A connection's `id`, and a branch's `id`, double as the asset's identity across 
 
 ## The `data` channel
 
-Any element and `meta` may carry `data`: any JSON value. Tools must keep it intact on every load and save and must not interpret it. Top-level keys are namespaced: `sld` for sld-kit's own conventions, `cim` for a future CIM mapping, and any other key belongs to you.
+Any element and `meta` may carry `data`: any JSON value. Tools must keep it intact on every load and save and must not interpret it. Top-level keys are namespaced: `sld` for sld-kit's own conventions, `cim` for CIM data that [`@sld-kit/cim`](/docs/cim/guides/the-data-cim-namespace/) reads on export, and any other key belongs to you.
 
 ```json
 { "id": "p1", "kind": "position", "label": "L1", "type": "line", "row": 1, "col": 0, "data": { "ratingA": 1200 } }

@@ -20,13 +20,14 @@
   import * as Sheet from '$lib/components/ui/sheet';
   import { GITHUB_URL, NAV_ITEMS } from '$lib/components/layout/navItems';
   import DocsNav from '$lib/docs/DocsNav.svelte';
+  import { isDocPkg } from '$lib/docs/packages';
   import type { LayoutData } from './$types';
 
   export let data: LayoutData;
 
   let drawerOpen = false;
 
-  $: pkg = ($page.params.pkg as 'schema' | 'core' | undefined) ?? 'schema';
+  $: pkg = isDocPkg($page.params.pkg) ? $page.params.pkg : 'schema';
   $: current = ($page.params.path ?? '').replace(/\/$/, '');
   $: onLanding = !$page.params.pkg;
   // The rest of the site, so a reader can always get back to it: home, then

@@ -21,6 +21,7 @@ export const CGMES_PROFILES = {
   EQ: 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0'
 } as const;
 
+/** The `md:FullModel` header of the written file. */
 export interface CgmesXmlOptions {
   /**
    * `md:Model.created`, ISO 8601. Defaults to now. Pass a fixed value for

@@ -48,7 +48,7 @@ A diagram stores **no pixel coordinates**. Everything sits on a grid of rows × 
 }
 ```
 
-Because the file only says _what_ is connected to _what_, restyling or rescaling a diagram never changes the data. Any element, and the document itself, may also carry an opaque `data` value that tools pass through untouched: ratings, commissioning dates, a CIM identifier.
+Because the file only says _what_ is connected to _what_, restyling or rescaling a diagram never changes the data. Any element, and the document itself, may also carry an opaque `data` value that tools pass through untouched: ratings, commissioning dates, a [CIM identifier](/docs/cim/guides/the-data-cim-namespace/).
 
 A second document kind, the **composite**, places several diagrams on one canvas by reference. See [Composite files](/docs/schema/getting-started/composite-files/).
 
