@@ -19,17 +19,26 @@ export interface CimName {
   name: string;
 }
 
-/** Overrides for one device a bay template creates, keyed by its template role. */
-export interface CimDeviceData {
-  /** Pinned mRID; otherwise derived from the bay's mRID and the role. */
+/**
+ * Overrides for one CIM object the translator creates on its own (a device of a
+ * bay template, a feeder's `Line`, a document's `Substation` or `BaseVoltage`).
+ * Every field is optional; what is absent is derived, as on export.
+ */
+export interface CimObjectData {
+  /** Pinned mRID; otherwise derived from the owner and the role. */
   mRID?: string;
-  /** `IdentifiedObject.name`; otherwise derived from the bay label and the role. */
+  /** `IdentifiedObject.name`; otherwise derived (for a device, from the bay label and the role). */
   name?: string;
   /** Extra names (see {@link CimName}). */
   names?: CimName[];
   /** Class attributes, keyed `Class.attribute` (e.g. `Switch.ratedCurrent`). */
   attrs?: Record<string, CimScalar>;
+  /** Enumeration values, keyed `Class.attribute`, as `Enum.literal`. */
+  enums?: Record<string, string>;
 }
+
+/** Overrides for one device a bay template creates, keyed by its template role. */
+export type CimDeviceData = CimObjectData;
 
 /** The shape of `element.data.cim` (and `meta.data.cim`). */
 export interface CimData {
@@ -41,8 +50,23 @@ export interface CimData {
   names?: CimName[];
   /** Class attributes, keyed `Class.attribute`. */
   attrs?: Record<string, CimScalar>;
+  /** Enumeration values, keyed `Class.attribute`, as `Enum.literal` (e.g. `PhaseCode.ABC`). */
+  enums?: Record<string, string>;
   /** Per-device overrides for a bay, keyed by template role (e.g. `breaker`). */
   devices?: Record<string, CimDeviceData>;
+  /**
+   * On a feeder: overrides for the `Line` that contains a line feeder's
+   * `ACLineSegment` (its mRID and name otherwise derive from the feeder).
+   */
+  line?: CimObjectData;
+  /**
+   * On `meta`: overrides for the document's `Substation`, which is shared by
+   * name (`meta.substation`); the first diagram that sets them wins. `name` is
+   * ignored: the substation's name is `meta.substation`.
+   */
+  substation?: CimObjectData;
+  /** On `meta`: overrides for the `BaseVoltage` of `meta.voltageKv`, shared by kV value; the first wins. */
+  baseVoltage?: CimObjectData;
 }
 
 /**

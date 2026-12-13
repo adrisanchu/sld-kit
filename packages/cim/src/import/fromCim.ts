@@ -1,0 +1,694 @@
+import {
+  buildDocument,
+  COMPOSITE_SCHEMA_VERSION,
+  EXTERNAL_ASSET_KINDS,
+  LayoutEngine,
+  Serializer,
+  type BayPositionSpec,
+  type BuildDocumentSpec,
+  type CompositeDocumentJson,
+  type ExternalAssetKind,
+  type FeederSpec,
+  type PositionJson,
+  type PositionType,
+  type SldDocumentJson
+} from '@sld-kit/core';
+import type { CimData, CimObjectData, CimScalar } from '../data';
+import { isUuid, SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
+import type { CimIssue, CimIssueCode } from '../issues';
+import type { CimGraph, CimObject } from '../model/graph';
+import { MridResolver, type IdentityFn } from '../mrid';
+import { resolveBayTemplate, type BayTemplateFn } from '../templates';
+import { DEFAULT_FEEDER_CLASSES, toCim, type ToCimOptions } from '../translate/toCim';
+import { bestParse, parseBay, scanBay, type BayParse, type BayScan, type LevelContext } from './bays';
+import { GraphIndex } from './graphIndex';
+
+/**
+ * The feeder asset kind each CIM class is imported as by default: the inverse
+ * of {@link DEFAULT_FEEDER_CLASSES}, plus common classes of other tools.
+ * Override with `assetFor`.
+ */
+export const DEFAULT_FEEDER_ASSETS: Readonly<Record<string, ExternalAssetKind>> = {
+  ACLineSegment: 'line',
+  SeriesCompensator: 'line',
+  PowerTransformer: 'transformer',
+  LinearShuntCompensator: 'reactor',
+  NonlinearShuntCompensator: 'reactor',
+  StaticVarCompensator: 'reactor',
+  SynchronousMachine: 'machine',
+  AsynchronousMachine: 'machine',
+  ExternalNetworkInjection: 'machine',
+  EquivalentInjection: 'machine',
+  EnergySource: 'machine',
+  EnergyConsumer: 'demand',
+  ConformLoad: 'demand',
+  NonConformLoad: 'demand',
+  PowerElectronicsConnection: 'renewable'
+};
+
+/** Options for {@link fromCim}. Pass the same hooks the file was exported with, so its bays are recognised. */
+export interface FromCimOptions {
+  /** The bay templates to recognise (as on export). Return `undefined` for the default template. */
+  bayTemplate?: BayTemplateFn;
+  /**
+   * Position types tried for a bay, after the one its feeder suggests (a line
+   * feeder suggests `line`). Default: `line`, `transformer`, `coupler`, `reserve`.
+   */
+  positionTypes?: readonly PositionType[];
+  /** The type of a bay no template recognises, tried last. Default `default`. */
+  fallbackType?: PositionType;
+  /** The export's feeder classes (as on export), read backwards to recognise feeders. */
+  classFor?: ToCimOptions['classFor'];
+  /** The feeder asset kind of a CIM class; return `undefined` for {@link DEFAULT_FEEDER_ASSETS}. */
+  assetFor?: (cls: string) => ExternalAssetKind | undefined;
+  /** The export's identity function (as on export), to tell derived mRIDs from pinned ones. */
+  identity?: IdentityFn;
+  /** Column order of the bays: file order (default) or by name. */
+  columns?: 'file' | 'name';
+  /** `createdAt` / `updatedAt` of the documents and composites. Default: now. */
+  timestamp?: string;
+}
+
+/** What an import returns: the diagrams, a composite per substation, and everything that couldn't be kept. */
+export interface CimImport {
+  /** One diagram per `VoltageLevel`, in file order. Ids are the mRIDs. */
+  documents: SldDocumentJson[];
+  /** One composite per `Substation`, its voltage levels side by side; shared feeder ids link them. */
+  composites: CompositeDocumentJson[];
+  /** The region the file names. Pass it to `toCim` as `region` to export the same region objects. */
+  region?: NonNullable<ToCimOptions['region']>;
+  issues: CimIssue[];
+}
+
+/**
+ * Import a CIM graph (from `fromCgmesXml`) into diagrams: one per voltage
+ * level, with a bus bar per `BusbarSection` and a position per `Bay`.
+ *
+ * - Each bay is read against the bay templates (the export's, so pass the same
+ *   `bayTemplate`): the template it matches gives the position type, and its
+ *   breaker's `Switch.normalOpen` the position state. What the export can't
+ *   derive back (an mRID, a name, an attribute) goes to `data.cim`; nothing
+ *   is stored when everything derives.
+ * - Feeders (`ACLineSegment`, `PowerTransformer`, …) become external
+ *   connections whose id is the equipment's mRID, so the voltage levels a line
+ *   or transformer joins share it, and composites link them.
+ * - Placement is left to the layout: bus bars in file order, bays in columns
+ *   below a single bar or between two, feeder directions derived.
+ * - Element ids are the mRIDs, so exporting the result gives the same
+ *   identities: for a file `toCim` wrote, the same EQ file byte for byte (with
+ *   the same `created` and `region`).
+ *
+ * Pure: problems come back as coded issues, never thrown. The import checks
+ * itself by exporting the result: objects or values a re-export would not
+ * reproduce are reported (`CIM041`, `CIM047`).
+ */
+export function fromCim(graph: CimGraph, options: FromCimOptions = {}): CimImport {
+  return new Importer(graph, options).run();
+}
+
+/** A position about to be built. */
+interface PlannedPosition {
+  scan: BayScan;
+  parse?: BayParse;
+  type: PositionType;
+  bars: CimObject[];
+  state?: 'open';
+  data?: { cim: CimData };
+  feeder?: FeederSpec;
+}
+
+class Importer {
+  private readonly index: GraphIndex;
+  private readonly ids: MridResolver;
+  private readonly issues: CimIssue[] = [];
+  /** Objects already reported by a structural issue: the self-check doesn't count them again. */
+  private readonly explained = new Set<string>();
+  private readonly documentOfLevel = new Map<string, string>();
+  /**
+   * Shared objects (feeders, substations, base voltages) already given their
+   * data: the first diagram that carries one holds it, as on export.
+   */
+  private readonly firstSeen = new Set<string>();
+  private readonly timestamp: string;
+
+  constructor(
+    private readonly graph: CimGraph,
+    private readonly options: FromCimOptions
+  ) {
+    this.index = new GraphIndex(graph);
+    this.ids = new MridResolver(options.identity);
+    this.timestamp = options.timestamp ?? new Date().toISOString();
+  }
+
+  run(): CimImport {
+    const levels = this.graph.objects().filter((o) => o.cls === 'VoltageLevel' && !o.partial);
+    const contexts = levels.map((vl) => this.levelContext(vl));
+    this.assignFeeders(contexts);
+
+    const documents: SldDocumentJson[] = [];
+    const bySubstation = new Map<string, { substation?: CimObject; docs: SldDocumentJson[] }>();
+    for (const ctx of contexts) {
+      const doc = this.buildLevel(ctx);
+      if (!doc) continue;
+      documents.push(doc);
+      const key = ctx.substation?.mRID ?? `level/${ctx.vl.mRID}`;
+      const group = bySubstation.get(key) ?? { substation: ctx.substation, docs: [] };
+      group.docs.push(doc);
+      bySubstation.set(key, group);
+    }
+
+    const composites = [...bySubstation.entries()].map(([key, group]) =>
+      this.composite(key, group.substation, group.docs)
+    );
+    const region = this.region(levels);
+    this.selfCheck(documents, region);
+    return { documents, composites, ...(region ? { region } : {}), issues: this.issues };
+  }
+
+  // ── Voltage levels ────────────────────────────────────────────────────────
+
+  private levelContext(vl: CimObject): Level {
+    const { index } = this;
+    const documentId = vl.mRID;
+    this.documentOfLevel.set(vl.mRID, documentId);
+    const substation = index.get(vl.refs['VoltageLevel.Substation']);
+    if (!substation) this.issue('CIM040', documentId, vl.mRID);
+
+    const contents = index.contents(vl);
+    const bars = contents.filter((o) => o.cls === 'BusbarSection');
+    const barOfNode = new Map<string, CimObject>();
+    for (const bar of bars) {
+      const node = index.node(index.terminals(bar)[0]);
+      if (node) barOfNode.set(node, bar);
+    }
+    const level: LevelContext = { index, barOfNode, bars, barId: (bar) => bar.mRID };
+
+    // Equipment straight in the voltage level: no position can hold it.
+    const loose = contents.filter(
+      (o) => o.refs['Equipment.EquipmentContainer'] === vl.mRID && o.cls !== 'BusbarSection' && o.cls !== 'Bay'
+    );
+    if (loose.length > 0) {
+      this.issue('CIM044', documentId, undefined, { count: loose.length });
+      for (const o of loose) this.explain(o);
+    }
+
+    const bays = contents.filter((o) => o.cls === 'Bay' && o.refs['Bay.VoltageLevel'] === vl.mRID);
+    const scans = bays.map((bay) => scanBay(bay, level, (o) => this.assetOf(o.cls) !== undefined));
+    return { vl, documentId, substation, level, scans };
+  }
+
+  /** Give each bay its feeders: equipment of a feeder class in the bay, or with a terminal on one of its nodes. */
+  private assignFeeders(levels: Level[]): void {
+    const scanOfNode = new Map<string, { scan: BayScan; level: Level }>();
+    for (const level of levels) {
+      for (const scan of level.scans) {
+        for (const node of scan.nodes) scanOfNode.set(node, { scan, level });
+        for (const o of this.index.contents(scan.bay)) {
+          if (o.cls !== 'ConnectivityNode' && this.assetOf(o.cls) !== undefined) scan.feeders.push(o);
+        }
+      }
+    }
+    for (const o of this.graph.objects()) {
+      if (o.partial || o.cls === 'Terminal' || o.cls === 'BusbarSection') continue;
+      const terminals = this.index.terminals(o);
+      if (terminals.length === 0) continue;
+      const container = this.index.get(o.refs['Equipment.EquipmentContainer']);
+      const inBay = container?.cls === 'Bay';
+      for (const t of terminals) {
+        const at = scanOfNode.get(this.index.node(t) ?? '');
+        if (!at) continue;
+        if (this.assetOf(o.cls) !== undefined) {
+          if (!at.scan.feeders.includes(o)) at.scan.feeders.push(o);
+        } else if (!inBay) {
+          this.issue('CIM046', at.level.documentId, at.scan.bay.mRID, { cls: o.cls, mRID: o.mRID });
+          this.explain(o);
+        }
+      }
+    }
+  }
+
+  private buildLevel(ctx: Level): SldDocumentJson | undefined {
+    const { vl, documentId, substation, level } = ctx;
+    const baseVoltage = this.index.get(vl.refs['VoltageLevel.BaseVoltage']);
+    const kvValue = baseVoltage?.attrs['BaseVoltage.nominalVoltage'];
+    const kv = typeof kvValue === 'number' ? kvValue : undefined;
+
+    const planned = ctx.scans.map((scan) => this.planPosition(scan, ctx));
+
+    // Rows: bus bars in file order, each bay in the slot its bars allow.
+    const k = level.bars.length;
+    const barIndex = new Map(level.bars.map((bar, i) => [bar.mRID, i]));
+    const slots = planned.map((p) =>
+      slotOf(
+        p.bars.map((b) => barIndex.get(b.mRID) ?? -1).filter((i) => i >= 0),
+        k
+      )
+    );
+    const offset = slots.some((s) => s.at === 'above') ? 1 : 0;
+    const barRow = (i: number) => offset + 2 * i;
+    const rowOf = (slot: Slot): number => {
+      if (slot.at === 'between') return barRow(slot.i) + 1;
+      if (slot.at === 'below') return barRow(k - 1) + 1;
+      return 0; // above the first bar, or no bars at all
+    };
+
+    // Columns: file order, or by name.
+    const columns = planned.map((_, i) => i);
+    if (this.options.columns === 'name') {
+      const byName = [...planned.keys()].sort((a, b) =>
+        planned[a].scan.label.localeCompare(planned[b].scan.label, undefined, { numeric: true })
+      );
+      byName.forEach((p, col) => (columns[p] = col));
+    }
+
+    const meta: BuildDocumentSpec['meta'] = { id: documentId, name: vl.name ?? '' };
+    if (substation?.name !== undefined) meta.substation = substation.name;
+    if (kv !== undefined) meta.voltageKv = kv;
+    const metaCim = this.metaData(vl, substation, baseVoltage, kv);
+    if (metaCim) meta.data = { cim: metaCim };
+
+    const spec: BuildDocumentSpec = {
+      meta,
+      busbars: level.bars.map((bar, i) => {
+        const data = this.elementData(bar, 'BusbarSection');
+        return { id: bar.mRID, label: bar.name ?? '', row: barRow(i), ...(data ? { data } : {}) };
+      }),
+      bays: planned.map((p, i) => {
+        const slot = slots[i];
+        const extra = p.bars.filter((b) => !slot.wired.includes(barIndex.get(b.mRID) ?? -1));
+        const position: BayPositionSpec = {
+          id: p.scan.bay.mRID,
+          type: p.type,
+          label: p.scan.label,
+          row: rowOf(slot),
+          ...(p.state ? { state: p.state } : {}),
+          ...(p.data ? { data: p.data } : {}),
+          ...(extra.length > 0 ? { bars: extra.map((b) => b.mRID) } : {}),
+          ...(p.feeder ? { feeder: p.feeder } : {})
+        };
+        return { col: columns[i], positions: [position] };
+      })
+    };
+
+    try {
+      const json = Serializer.toJSON(buildDocument(spec));
+      // Remove the series links to bars the bay doesn't connect to (a bay between two bars wired to one).
+      const unwired = new Map(
+        planned.map((p, i) => [
+          p.scan.bay.mRID,
+          new Set(
+            slots[i].wired
+              .filter((b) => !p.bars.some((bar) => barIndex.get(bar.mRID) === b))
+              .map((b) => level.bars[b].mRID)
+          )
+        ])
+      );
+      json.elements = json.elements.filter((el) => {
+        if (el.kind !== 'connection' || el.from.kind !== 'element' || el.to.kind !== 'element') return true;
+        const [a, b] = [el.from.id, el.to.id];
+        return !(unwired.get(a)?.has(b) || unwired.get(b)?.has(a));
+      });
+      // Deterministic ids for the links the builder minted.
+      for (const el of json.elements) {
+        if (el.kind === 'connection' && el.from.kind === 'element' && el.to.kind === 'element') {
+          el.id = uuidv5(`link/${el.from.id}/${el.to.id}`, SLD_KIT_CIM_NAMESPACE);
+        }
+      }
+      json.meta.createdAt = this.timestamp;
+      json.meta.updatedAt = this.timestamp;
+      Serializer.fromJSON(json); // validates
+      return json;
+    } catch (error) {
+      this.issue('CIM048', documentId, undefined, { reason: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
+  }
+
+  // ── Bays ──────────────────────────────────────────────────────────────────
+
+  private planPosition(scan: BayScan, ctx: Level): PlannedPosition {
+    const { documentId, level } = ctx;
+    const bay = scan.bay;
+    if (scan.feeders.length > 1) this.issue('CIM045', documentId, bay.mRID, { count: scan.feeders.length });
+    const feederObject = scan.feeders[0];
+    const asset = feederObject ? this.assetOf(feederObject.cls) : undefined;
+    const suggested: PositionType | undefined = asset === 'transformer3w' ? 'transformer' : asset;
+
+    // Every candidate type's template, read against the bay.
+    const types = unique([
+      ...(suggested ? [suggested] : []),
+      ...(this.options.positionTypes ?? ['line', 'transformer', 'coupler', 'reserve']),
+      this.options.fallbackType ?? 'default'
+    ]);
+    const touched = level.bars.filter((bar) => {
+      const node = this.index.node(this.index.terminals(bar)[0]);
+      return [...scan.twoTerminal, ...scan.oneTerminal, ...scan.feeders].some((d) =>
+        this.index.terminals(d).some((t) => this.index.node(t) === node)
+      );
+    });
+    const ctxDoc = provisionalDocument(ctx, touched);
+    const parses = types.map((type) => {
+      const position = provisionalPosition(bay, scan.label, type);
+      const template = resolveBayTemplate(
+        position,
+        { doc: ctxDoc, bars: ctxDoc.elements.filter(isBar), feeders: [] },
+        this.options.bayTemplate
+      );
+      return parseBay(scan, type, template, level);
+    });
+    const parse = bestParse(parses);
+
+    const planned: PlannedPosition = {
+      scan,
+      parse,
+      type: parse?.type ?? types[types.length - 1],
+      bars: parse?.bars ?? touched
+    };
+    if (!parse) {
+      this.issue('CIM042', documentId, bay.mRID);
+      for (const d of [...scan.twoTerminal, ...scan.oneTerminal, ...scan.auxiliary, ...scan.other]) this.explain(d);
+      for (const node of scan.nodes) this.explained.add(node);
+    } else if (parse.missing.length > 0 || parse.leftovers.length > 0) {
+      this.issue('CIM043', documentId, bay.mRID, {
+        type: parse.type,
+        missing: parse.missing.join(', '),
+        extra: parse.leftovers.length
+      });
+      for (const d of parse.leftovers) this.explain(d);
+    }
+
+    if (parse?.breaker?.object.attrs['Switch.normalOpen'] === true) planned.state = 'open';
+    const cim = this.elementData(bay, 'Bay')?.cim ?? {};
+    const devices: Record<string, CimObjectData> = {};
+    for (const device of parse?.devices ?? []) {
+      const defaults = { ...device.defaults };
+      if (device === parse?.breaker && planned.state === 'open') defaults['Switch.normalOpen'] = true;
+      const folded = this.objectData(device.object, {
+        mRID: this.ids.child(bay.mRID, device.role),
+        name: device.name,
+        defaults
+      });
+      if (folded) devices[device.role] = folded;
+    }
+    if (Object.keys(devices).length > 0) cim.devices = devices;
+    if (Object.keys(cim).length > 0) planned.data = { cim };
+    if (feederObject && asset) planned.feeder = this.feederSpec(feederObject, asset, ctx);
+    return planned;
+  }
+
+  // ── Feeders ───────────────────────────────────────────────────────────────
+
+  private feederSpec(equipment: CimObject, asset: ExternalAssetKind, ctx: Level): FeederSpec {
+    const mRID = equipment.mRID;
+    const label = equipment.name ?? '';
+    const cim: CimData = {};
+    if (!this.firstSeen.has(mRID)) {
+      this.firstSeen.add(mRID);
+      if (!isUuid(mRID)) cim.mRID = mRID;
+      const expectedCls = this.options.classFor?.(asset) ?? DEFAULT_FEEDER_CLASSES[asset];
+      if (equipment.cls !== expectedCls) cim.cls = equipment.cls;
+      Object.assign(cim, this.objectData(equipment, { mRID, name: equipment.name, defaults: {} }));
+      if (asset === 'line') {
+        const line = this.index.get(equipment.refs['Equipment.EquipmentContainer']);
+        if (line?.cls === 'Line') {
+          const data = this.objectData(line, { mRID: this.ids.child(mRID, 'line'), name: label, defaults: {} });
+          if (data) cim.line = data;
+        }
+      }
+    }
+
+    // A transformer with three ends: the first end's diagram carries the third
+    // winding as a branch; the third end's diagram names it by the branch id.
+    let spec: FeederSpec = { asset: asset === 'transformer3w' ? 'transformer' : asset, label, id: mRID };
+    if (asset === 'transformer' || asset === 'transformer3w') {
+      const ends = this.endsOf(equipment);
+      if (ends.length >= 3) {
+        const branchId = this.ids.child(mRID, 'branch');
+        const here = ends.findIndex((e) => e.level === ctx.vl.mRID);
+        if (here === 0) {
+          const third = this.graph.get(ends[2].level);
+          spec = { asset: 'transformer3w', label, id: mRID, branch: { id: branchId, label: third?.name ?? '' } };
+        } else if (here === 2) {
+          spec = { asset: 'transformer', label, id: branchId };
+          cim.mRID = mRID; // the branch id joins the transformer; the pin keeps its identity
+        }
+      }
+    }
+    return Object.keys(cim).length > 0 ? { ...spec, data: { cim } } : spec;
+  }
+
+  /** A transformer's ends whose terminal sits in an imported voltage level, by end number. */
+  private endsOf(transformer: CimObject): { level: string; number: number }[] {
+    return this.graph
+      .objects()
+      .filter(
+        (o) => o.cls === 'PowerTransformerEnd' && o.refs['PowerTransformerEnd.PowerTransformer'] === transformer.mRID
+      )
+      .map((end) => {
+        const terminal = this.index.get(end.refs['TransformerEnd.Terminal']);
+        return {
+          level: terminal ? this.index.levelOf(terminal) : undefined,
+          number: Number(end.attrs['TransformerEnd.endNumber'])
+        };
+      })
+      .filter((e): e is { level: string; number: number } => e.level !== undefined && this.documentOfLevel.has(e.level))
+      .sort((a, b) => a.number - b.number);
+  }
+
+  private assetOf(cls: string): ExternalAssetKind | undefined {
+    const custom = this.options.assetFor?.(cls);
+    if (custom) return custom;
+    const classFor = this.options.classFor;
+    const inverse = classFor ? EXTERNAL_ASSET_KINDS.find((kind) => classFor(kind) === cls) : undefined;
+    if (inverse) return inverse;
+    return Object.prototype.hasOwnProperty.call(DEFAULT_FEEDER_ASSETS, cls) ? DEFAULT_FEEDER_ASSETS[cls] : undefined;
+  }
+
+  // ── data.cim ──────────────────────────────────────────────────────────────
+
+  /**
+   * What the export can't derive for an object: its mRID and name when they
+   * differ from the derived ones, attributes other than the defaults, enums
+   * and names. `undefined` when everything derives.
+   */
+  private objectData(
+    object: CimObject,
+    expected: { mRID: string; name: string | undefined; defaults: Record<string, CimScalar> }
+  ): CimObjectData | undefined {
+    const data: CimObjectData = {};
+    if (object.mRID !== expected.mRID) data.mRID = object.mRID;
+    if (object.name !== undefined && object.name !== expected.name) data.name = object.name;
+    const attrs = Object.entries(object.attrs).filter(([key, value]) => expected.defaults[key] !== value);
+    if (attrs.length > 0) data.attrs = Object.fromEntries(attrs);
+    if (Object.keys(object.enums).length > 0) data.enums = { ...object.enums };
+    const names = this.index.names(object);
+    if (names.length > 0) data.names = names;
+    return Object.keys(data).length > 0 ? data : undefined;
+  }
+
+  /** `data` for a bus bar or a bay: its pin when its mRID isn't a UUID, a class override, and what doesn't derive. */
+  private elementData(object: CimObject, cls: string): { cim: CimData } | undefined {
+    const cim: CimData = {};
+    if (!isUuid(object.mRID)) cim.mRID = object.mRID;
+    if (object.cls !== cls) cim.cls = object.cls;
+    const rest = this.objectData(object, { mRID: object.mRID, name: object.name, defaults: {} });
+    if (rest) Object.assign(cim, rest);
+    return Object.keys(cim).length > 0 ? { cim } : undefined;
+  }
+
+  /** `meta.data.cim`: the voltage level's own data, and overrides for its substation and base voltage. */
+  private metaData(
+    vl: CimObject,
+    substation: CimObject | undefined,
+    baseVoltage: CimObject | undefined,
+    kv: number | undefined
+  ): CimData | undefined {
+    const cim: CimData = this.elementData(vl, 'VoltageLevel')?.cim ?? {};
+    if (substation && !this.firstSeen.has(substation.mRID)) {
+      this.firstSeen.add(substation.mRID); // the first diagram of a substation holds its overrides
+      const data = this.objectData(substation, {
+        mRID: this.ids.derive(`substation/${substation.name ?? vl.name ?? vl.mRID}`),
+        name: substation.name,
+        defaults: {}
+      });
+      if (data) cim.substation = data;
+    }
+    if (baseVoltage && kv !== undefined && !this.firstSeen.has(baseVoltage.mRID)) {
+      this.firstSeen.add(baseVoltage.mRID);
+      const data = this.objectData(baseVoltage, {
+        mRID: this.ids.derive(`basevoltage/${kv}`),
+        name: `${kv} kV`,
+        defaults: { 'BaseVoltage.nominalVoltage': kv }
+      });
+      if (data) cim.baseVoltage = data;
+    }
+    return Object.keys(cim).length > 0 ? cim : undefined;
+  }
+
+  // ── Composites, region ────────────────────────────────────────────────────
+
+  private composite(key: string, substation: CimObject | undefined, docs: SldDocumentJson[]): CompositeDocumentJson {
+    const engine = new LayoutEngine();
+    let x = 0;
+    const children = docs.map((doc, i) => {
+      const child = { id: `i${i + 1}`, libraryId: doc.meta.id, x, y: 0, angleDeg: 0 };
+      x += engine.layout(Serializer.fromJSON(doc)).size.width + COMPOSITE_GAP;
+      return child;
+    });
+    return {
+      version: COMPOSITE_SCHEMA_VERSION,
+      kind: 'composite',
+      meta: {
+        id: substation?.mRID ?? key,
+        name: substation?.name ?? docs[0]?.meta.name ?? '',
+        createdAt: this.timestamp,
+        updatedAt: this.timestamp
+      },
+      children,
+      lines: []
+    };
+  }
+
+  /** The file's region, with its mRIDs when they aren't the ones its names derive. */
+  private region(levels: CimObject[]): CimImport['region'] {
+    for (const vl of levels) {
+      const sub = this.index.get(this.index.get(vl.refs['VoltageLevel.Substation'])?.refs['Substation.Region']);
+      if (!sub) continue;
+      const geo = this.index.get(sub.refs['SubGeographicalRegion.Region']);
+      const name = geo?.name ?? 'Region';
+      const subRegion = sub.name ?? 'Subregion';
+      return {
+        name,
+        subRegion,
+        ...(geo && geo.mRID !== this.ids.derive(`region/${name}`) ? { mRID: geo.mRID } : {}),
+        ...(sub.mRID !== this.ids.derive(`subregion/${name}/${subRegion}`) ? { subRegionMRID: sub.mRID } : {})
+      };
+    }
+    return undefined;
+  }
+
+  // ── Self-check ────────────────────────────────────────────────────────────
+
+  /**
+   * Export the imported diagrams and compare with the file: objects a
+   * re-export doesn't reproduce (by mRID), and values it changes, are
+   * reported per voltage level and class.
+   */
+  private selfCheck(documents: SldDocumentJson[], region: CimImport['region']): void {
+    const exported = toCim(documents, {
+      bayTemplate: this.options.bayTemplate,
+      classFor: this.options.classFor,
+      identity: this.options.identity,
+      ...(region ? { region } : {})
+    }).graph;
+    const notKept = new Map<string, { documentId: string; cls: string; count: number }>();
+    const changed = new Map<string, { documentId: string; cls: string; count: number; keys: Set<string> }>();
+    for (const o of this.graph.objects()) {
+      if (o.partial || this.explained.has(o.mRID)) continue;
+      const level = this.index.levelOf(o);
+      const documentId = (level && this.documentOfLevel.get(level)) ?? '';
+      const key = `${documentId}/${o.cls}`;
+      const r = exported.get(o.mRID);
+      if (!r) {
+        const entry = notKept.get(key) ?? { documentId, cls: o.cls, count: 0 };
+        entry.count += 1;
+        notKept.set(key, entry);
+        continue;
+      }
+      const keys = differences(o, r);
+      if (keys.length === 0) continue;
+      const entry = changed.get(key) ?? { documentId, cls: o.cls, count: 0, keys: new Set<string>() };
+      entry.count += 1;
+      for (const k of keys) entry.keys.add(k);
+      changed.set(key, entry);
+    }
+    for (const e of notKept.values()) this.issue('CIM041', e.documentId, undefined, { cls: e.cls, count: e.count });
+    for (const e of changed.values()) {
+      this.issue('CIM047', e.documentId, undefined, {
+        cls: e.cls,
+        count: e.count,
+        keys: [...e.keys].sort().join(', ')
+      });
+    }
+  }
+
+  /** Leave an object (and its terminals and names) out of the self-check: an issue already covers it. */
+  private explain(object: CimObject): void {
+    this.explained.add(object.mRID);
+    for (const t of this.index.terminals(object)) this.explained.add(t.mRID);
+    for (const n of this.index.nameObjects(object)) this.explained.add(n.mRID);
+  }
+
+  private issue(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {
+    this.issues.push({ code, documentId, ...(elementId ? { elementId } : {}), ...(params ? { params } : {}) });
+  }
+}
+
+/** A voltage level being imported. */
+interface Level {
+  vl: CimObject;
+  documentId: string;
+  substation?: CimObject;
+  level: LevelContext;
+  scans: BayScan[];
+}
+
+/** Horizontal gap between the voltage levels of a composite. */
+const COMPOSITE_GAP = 80;
+
+/**
+ * Where a bay goes, from the indexes of the bars it connects to (`k` bars in
+ * all): between two consecutive bars of its own, else above the first bar or
+ * below the last (below when there is one bar). `wired` is what the builder's
+ * series wiring connects it to.
+ */
+type Slot = { at: 'none' | 'above' | 'below'; wired: number[] } | { at: 'between'; i: number; wired: number[] };
+
+function slotOf(bars: number[], k: number): Slot {
+  if (k === 0) return { at: 'none', wired: [] };
+  const own = [...new Set(bars)].sort((a, b) => a - b);
+  const pair = own.find((i) => own.includes(i + 1));
+  if (pair !== undefined) return { at: 'between', i: pair, wired: [pair, pair + 1] };
+  const first = own[0];
+  if (first === undefined || k === 1 || first === k - 1) return { at: 'below', wired: [k - 1] };
+  if (first === 0) return { at: 'above', wired: [0] };
+  return { at: 'between', i: first, wired: [first, first + 1] };
+}
+
+/** The document a `bayTemplate` hook sees during import: the meta and the bus bars. */
+function provisionalDocument(ctx: Level, bars: CimObject[]): SldDocumentJson {
+  return {
+    version: 2,
+    meta: { id: ctx.documentId, name: ctx.vl.name ?? '', createdAt: '', updatedAt: '' },
+    grid: { rows: 0, cols: 0 },
+    elements: bars.map((bar, i) => ({ id: bar.mRID, kind: 'busbar', label: bar.name ?? '', row: 2 * i }))
+  } as SldDocumentJson;
+}
+
+/** The position a `bayTemplate` hook sees for one candidate type. */
+function provisionalPosition(bay: CimObject, label: string, type: PositionType): PositionJson {
+  return { id: bay.mRID, kind: 'position', type, label, row: 0, col: 0, colSpan: 1, subElements: [] } as PositionJson;
+}
+
+function isBar(
+  el: SldDocumentJson['elements'][number]
+): el is Extract<SldDocumentJson['elements'][number], { kind: 'busbar' }> {
+  return el.kind === 'busbar';
+}
+
+/** The keys whose values differ between a file's object and its re-export. */
+function differences(a: CimObject, b: CimObject): string[] {
+  const keys: string[] = [];
+  if (a.cls !== b.cls) keys.push('class');
+  if (a.name !== b.name) keys.push('IdentifiedObject.name');
+  for (const group of ['attrs', 'enums', 'refs'] as const) {
+    const x = a[group] as Record<string, unknown>;
+    const y = b[group] as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[key] !== y[key]) keys.push(key);
+  }
+  return keys;
+}
+
+function unique<T>(values: T[]): T[] {
+  return [...new Set(values)];
+}

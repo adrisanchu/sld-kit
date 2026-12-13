@@ -6,7 +6,7 @@
  */
 
 // ── The `data.cim` namespace ─────────────────────────────────────────────────
-export { cimData, type CimData, type CimDeviceData, type CimName, type CimScalar } from './data';
+export { cimData, type CimData, type CimDeviceData, type CimName, type CimObjectData, type CimScalar } from './data';
 
 // ── Translation ──────────────────────────────────────────────────────────────
 export {
@@ -20,6 +20,7 @@ export {
 export {
   DEFAULT_BAY_TEMPLATES,
   defaultBayTemplate,
+  resolveBayTemplate,
   type BayTemplate,
   type BayTemplateContext,
   type BayTemplateFn,
@@ -30,6 +31,9 @@ export {
   type TerminalAnchor
 } from './templates';
 export { CIM_ISSUES, type CimIssue, type CimIssueCode, type CimIssueInfo } from './issues';
+
+// ── Import ───────────────────────────────────────────────────────────────────
+export { fromCim, DEFAULT_FEEDER_ASSETS, type FromCimOptions, type CimImport } from './import/fromCim';
 
 // ── The CIM graph ────────────────────────────────────────────────────────────
 export { CimGraph, type CimObject, type CimSource } from './model/graph';

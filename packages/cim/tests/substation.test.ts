@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMPOSITE_SCHEMA_VERSION, MapResolver, type CompositeDocumentJson, type SldDocumentJson } from '@sld-kit/core';
 import { assignMrids, compositeToCim, toCim } from '../src';
-import { diagram, inspect, level220, level400, remote400 } from './fixtures';
+import { inspect, level220, level400, remote400, threeWinding } from './fixtures';
 
 const codes = (issues: { code: string; elementId?: string }[]) =>
   issues.map((i) => `${i.code}:${i.elementId ?? ''}`).sort();
@@ -72,24 +72,7 @@ describe('toCim — lines between substations', () => {
 });
 
 describe('toCim — three-winding transformers', () => {
-  const level = (
-    id: string,
-    kv: number,
-    feeder: Parameters<typeof diagram>[0]['bays'][number]['positions'][number]['feeder']
-  ) =>
-    diagram({
-      meta: { id, name: `${kv} kV`, substation: 'Example', voltageKv: kv },
-      busbars: [{ id: 'b1', label: 'B1', row: 1 }],
-      bays: [{ col: 0, positions: [{ id: 'p', label: 'P', type: 'transformer', row: 0, feeder }] }]
-    });
-  const hv = level('hv', 400, {
-    id: 'tx3',
-    asset: 'transformer3w',
-    label: '220 kV',
-    branch: { id: 'tx3-t', label: '33 kV' }
-  });
-  const mv = level('mv', 220, { id: 'tx3', asset: 'transformer', label: '400 kV' });
-  const lv = level('lv', 33, { id: 'tx3-t', asset: 'transformer', label: '400 kV' });
+  const { hv, mv, lv } = threeWinding();
 
   it('joins the branch diagram as the third end', () => {
     const { graph, issues } = toCim([lv, hv, mv]);

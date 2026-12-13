@@ -126,3 +126,127 @@ export function remote400(feederId = 'line-1', feederData?: unknown): SldDocumen
     ]
   });
 }
+
+/**
+ * A double-busbar 400 kV level (the site's showcase diagram): a line bay and
+ * a transformer bay between the bars, and a coupler.
+ */
+export function doubleBar400(): SldDocumentJson {
+  return diagram({
+    meta: { id: 'example-400', name: 'Example 400 kV', substation: 'Example', voltageKv: 400 },
+    busbars: [
+      { id: 'bb1', label: 'BB1', row: 0 },
+      { id: 'bb2', label: 'BB2', row: 2 }
+    ],
+    bays: [
+      {
+        col: 0,
+        positions: [
+          {
+            id: 'l1',
+            type: 'line',
+            label: 'L1',
+            row: 1,
+            feeder: { id: 'line-north-1', asset: 'line', label: 'NORTH 1' }
+          }
+        ]
+      },
+      { col: 1, positions: [{ id: 'c1', type: 'coupler', label: 'C1', row: 1 }] },
+      {
+        col: 2,
+        positions: [
+          {
+            id: 't1',
+            type: 'transformer',
+            label: 'T1',
+            row: 1,
+            feeder: { id: 'tr-1', asset: 'transformer', label: 'TR1' }
+          }
+        ]
+      }
+    ]
+  });
+}
+
+/** Three voltage levels of one substation joined by a three-winding transformer (400 / 220 / 33 kV). */
+export function threeWinding(): { hv: SldDocumentJson; mv: SldDocumentJson; lv: SldDocumentJson } {
+  const level = (
+    id: string,
+    kv: number,
+    feeder: Parameters<typeof diagram>[0]['bays'][number]['positions'][number]['feeder']
+  ) =>
+    diagram({
+      meta: { id, name: `${kv} kV`, substation: 'Example', voltageKv: kv },
+      busbars: [{ id: 'b1', label: 'B1', row: 1 }],
+      bays: [{ col: 0, positions: [{ id: 'p', label: 'P', type: 'transformer', row: 0, feeder }] }]
+    });
+  return {
+    hv: level('hv', 400, {
+      id: 'tx3',
+      asset: 'transformer3w',
+      label: '220 kV',
+      branch: { id: 'tx3-t', label: '33 kV' }
+    }),
+    mv: level('mv', 220, { id: 'tx3', asset: 'transformer', label: '400 kV' }),
+    lv: level('lv', 33, { id: 'tx3-t', asset: 'transformer', label: '400 kV' })
+  };
+}
+
+/**
+ * A 110 kV level carrying everything `data.cim` can hold: pinned mRIDs (a
+ * UUID and a non-UUID one), names, attributes and enums on the bay, the bar
+ * and devices, a renamed device, a class override on the feeder, an open bay,
+ * a reserve bay and a demand bay on the second bar.
+ */
+export function richLevel(): SldDocumentJson {
+  return diagram({
+    meta: {
+      id: 'rich',
+      name: '110 kV',
+      substation: 'North',
+      voltageKv: 110,
+      data: { cim: { attrs: { 'VoltageLevel.highVoltageLimit': 123 }, names: [{ type: 'Code', name: 'N-110' }] } }
+    },
+    busbars: [
+      { id: 'a', label: 'A', row: 1, data: { cim: { mRID: 'BAR-A', attrs: { 'BusbarSection.ipMax': 40 } } } },
+      { id: 'b', label: 'B', row: 3 }
+    ],
+    bays: [
+      {
+        col: 0,
+        positions: [
+          {
+            id: 'q1',
+            label: 'Q1',
+            type: 'line',
+            row: 2,
+            state: 'open',
+            data: {
+              cim: {
+                names: [{ type: 'Code', name: '=Q1' }],
+                enums: { 'Bay.breakerConfiguration': 'BreakerConfiguration.singleBreaker' },
+                devices: {
+                  breaker: {
+                    mRID: '11111111-2222-4333-8444-555555555555',
+                    name: 'QA1',
+                    attrs: { 'Switch.ratedCurrent': 2500 },
+                    names: [{ type: 'Code', name: '-QA1' }]
+                  },
+                  earthingSwitch: { attrs: { 'Switch.normalOpen': false } }
+                }
+              }
+            },
+            feeder: { id: 'south', asset: 'line', label: 'SOUTH', data: { cim: { cls: 'SeriesCompensator' } } }
+          }
+        ]
+      },
+      { col: 1, positions: [{ id: 'r1', label: 'R1', type: 'reserve', row: 0 }] },
+      {
+        col: 2,
+        positions: [
+          { id: 'd1', label: 'D1', type: 'demand', row: 4, feeder: { id: 'load-1', asset: 'demand', label: 'LOAD 1' } }
+        ]
+      }
+    ]
+  });
+}

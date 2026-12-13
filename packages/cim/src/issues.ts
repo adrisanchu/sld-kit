@@ -111,6 +111,58 @@ export const CIM_ISSUES = [
     title: 'Value not read',
     description:
       'A value in a namespace the reader does not know (`params.namespace`), or a nested value it cannot represent. It is dropped.'
+  },
+  {
+    code: 'CIM040',
+    title: 'Voltage level outside a substation',
+    description:
+      'The voltage level has no `VoltageLevel.Substation`. It is imported on its own, as if its substation were named after it.'
+  },
+  {
+    code: 'CIM041',
+    title: 'Objects not kept',
+    description:
+      'Objects of the file (`params.cls`, `params.count`) that exporting the imported diagrams would not reproduce under the same mRID: classes no diagram can hold, or terminals and nodes whose mRIDs the export derives differently.'
+  },
+  {
+    code: 'CIM042',
+    title: 'Bay not recognised',
+    description:
+      "No bay template reads the bay's bus switches and series chain. It is imported as the fallback position type, and its devices are not kept."
+  },
+  {
+    code: 'CIM043',
+    title: 'Bay partly matches its template',
+    description:
+      'The closest template is used. `params.missing` lists the template items the bay lacks (the export will add them), `params.extra` how many of its devices are not kept.'
+  },
+  {
+    code: 'CIM044',
+    title: 'Equipment outside a bay',
+    description:
+      'Equipment sits directly in the voltage level instead of a `Bay`, so no position can hold it (`params.count`). It is not imported.'
+  },
+  {
+    code: 'CIM045',
+    title: 'Extra feeder on a bay',
+    description: 'The bay carries more than one feeder; a position holds one. The first is kept.'
+  },
+  {
+    code: 'CIM046',
+    title: 'Feeder class not mapped',
+    description:
+      'Equipment on a bay has a class (`params.cls`) with no feeder asset kind. Map it with `assetFor`; otherwise it is not imported.'
+  },
+  {
+    code: 'CIM047',
+    title: 'Values not kept',
+    description:
+      'Objects (`params.cls`, `params.count`) that a re-export reproduces with different values (`params.keys`): references or attributes the diagram cannot carry.'
+  },
+  {
+    code: 'CIM048',
+    title: 'Voltage level not built',
+    description: 'The diagram built for the voltage level is not valid (`params.reason`). The voltage level is skipped.'
   }
 ] as const satisfies readonly CimIssueInfo[];
 

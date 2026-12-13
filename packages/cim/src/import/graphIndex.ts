@@ -1,0 +1,128 @@
+import type { CimName } from '../data';
+import type { CimGraph, CimObject } from '../model/graph';
+
+/**
+ * One-pass lookups over a CIM graph for the importer: terminals by equipment
+ * and by node, containment, names. Partial objects (only extended, never
+ * defined) are left out.
+ */
+export class GraphIndex {
+  private readonly terminalsOfEquipment = new Map<string, CimObject[]>();
+  private readonly terminalsOfNode = new Map<string, CimObject[]>();
+  private readonly contained = new Map<string, CimObject[]>();
+  private readonly auxOfTerminal = new Map<string, CimObject[]>();
+  private readonly namesOfObject = new Map<string, { name: CimName; object: CimObject }[]>();
+  private readonly levelMemo = new Map<string, string | undefined>();
+
+  constructor(readonly graph: CimGraph) {
+    const nameTypes = new Map<string, string>();
+    for (const o of graph.objects()) {
+      if (o.cls === 'NameType') nameTypes.set(o.mRID, String(o.attrs['NameType.name'] ?? ''));
+    }
+    for (const o of graph.objects()) {
+      if (o.partial) continue;
+      const { refs } = o;
+      if (o.cls === 'Terminal') {
+        push(this.terminalsOfEquipment, refs['Terminal.ConductingEquipment'], o);
+        push(this.terminalsOfNode, refs['Terminal.ConnectivityNode'], o);
+      }
+      push(this.contained, refs['Equipment.EquipmentContainer'], o);
+      push(this.contained, refs['ConnectivityNode.ConnectivityNodeContainer'], o);
+      push(this.contained, refs['Bay.VoltageLevel'], o);
+      push(this.contained, refs['VoltageLevel.Substation'], o);
+      push(this.auxOfTerminal, refs['AuxiliaryEquipment.Terminal'], o);
+      if (o.cls === 'Name' && refs['Name.IdentifiedObject']) {
+        const name = { type: nameTypes.get(refs['Name.NameType']) ?? '', name: String(o.attrs['Name.name'] ?? '') };
+        push(this.namesOfObject, refs['Name.IdentifiedObject'], { name, object: o });
+      }
+    }
+    for (const list of this.terminalsOfEquipment.values()) {
+      list.sort((a, b) => sequence(a) - sequence(b));
+    }
+  }
+
+  get(mRID: string | undefined): CimObject | undefined {
+    const o = mRID === undefined ? undefined : this.graph.get(mRID);
+    return o && !o.partial ? o : undefined;
+  }
+
+  /** An equipment's terminals, by sequence number. */
+  terminals(equipment: CimObject): CimObject[] {
+    return this.terminalsOfEquipment.get(equipment.mRID) ?? [];
+  }
+
+  /** The terminals on a node. */
+  terminalsAt(node: string): CimObject[] {
+    return this.terminalsOfNode.get(node) ?? [];
+  }
+
+  /** What a container holds (equipment, nodes, bays, voltage levels), in file order. */
+  contents(container: CimObject): CimObject[] {
+    return this.contained.get(container.mRID) ?? [];
+  }
+
+  /** Auxiliary equipment associated to a terminal. */
+  auxiliaryAt(terminal: CimObject): CimObject[] {
+    return this.auxOfTerminal.get(terminal.mRID) ?? [];
+  }
+
+  /** An object's extra names, in file order. */
+  names(object: CimObject): CimName[] {
+    return (this.namesOfObject.get(object.mRID) ?? []).map((n) => n.name);
+  }
+
+  /** The `Name` objects of an object. */
+  nameObjects(object: CimObject): CimObject[] {
+    return (this.namesOfObject.get(object.mRID) ?? []).map((n) => n.object);
+  }
+
+  /** The node a terminal sits on. */
+  node(terminal: CimObject | undefined): string | undefined {
+    return terminal?.refs['Terminal.ConnectivityNode'];
+  }
+
+  /**
+   * The voltage level an object belongs to, following containment, terminals
+   * and associations; `undefined` for objects outside every voltage level
+   * (regions, substations, lines, transformers).
+   */
+  levelOf(object: CimObject): string | undefined {
+    if (this.levelMemo.has(object.mRID)) return this.levelMemo.get(object.mRID);
+    this.levelMemo.set(object.mRID, undefined); // cycle guard
+    let level: string | undefined;
+    if (object.cls === 'VoltageLevel') level = object.mRID;
+    else {
+      for (const key of LEVEL_PATH) {
+        const next = this.get(object.refs[key]);
+        level = next && this.levelOf(next);
+        if (level) break;
+      }
+    }
+    this.levelMemo.set(object.mRID, level);
+    return level;
+  }
+}
+
+/** The references followed, in order, to find the voltage level of an object. */
+const LEVEL_PATH = [
+  'Bay.VoltageLevel',
+  'Terminal.ConnectivityNode',
+  'ConnectivityNode.ConnectivityNodeContainer',
+  'Equipment.EquipmentContainer',
+  'TransformerEnd.Terminal',
+  'AuxiliaryEquipment.Terminal',
+  'Name.IdentifiedObject',
+  'Terminal.ConductingEquipment'
+];
+
+function sequence(terminal: CimObject): number {
+  const n = Number(terminal.attrs['ACDCTerminal.sequenceNumber']);
+  return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+}
+
+function push<V>(map: Map<string, V[]>, key: string | undefined, value: V): void {
+  if (key === undefined) return;
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}

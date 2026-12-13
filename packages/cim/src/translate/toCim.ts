@@ -9,12 +9,12 @@ import type {
   PositionJson,
   SldDocumentJson
 } from '@sld-kit/core';
-import { cimData, type CimData, type CimDeviceData, type CimName, type CimScalar } from '../data';
+import { cimData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
 import { CimGraph, type CimObject, type CimSource } from '../model/graph';
 import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
 import type { CimIssue, CimIssueCode } from '../issues';
 import {
-  defaultBayTemplate,
+  resolveBayTemplate,
   type BayTemplate,
   type BayTemplateFn,
   type TemplateSwitch,
@@ -50,8 +50,12 @@ export interface ToCimOptions {
   names?: (ctx: NameContext) => CimName[] | undefined;
   /** Turns a derivation key into an mRID; default UUIDv5. Pinned `data.cim.mRID`s always win. */
   identity?: IdentityFn;
-  /** The region the substation belongs to (CGMES requires one). Defaults to `Region` / `Subregion`. */
-  region?: { name?: string; subRegion?: string };
+  /**
+   * The region the substations belong to (CGMES requires one). Names default
+   * to `Region` / `Subregion`; mRIDs derive from the names unless given (an
+   * import returns the ones it read, see `fromCim`).
+   */
+  region?: { name?: string; subRegion?: string; mRID?: string; subRegionMRID?: string };
 }
 
 /** What a translation returns: the CIM graph, and everything it couldn't map. */
@@ -148,6 +152,10 @@ class Translator {
   private readonly parent = new Map<string, string>();
   /** The mRID pinned on any feeder of an asset group, keyed by the group's root id. */
   private readonly pinnedAssets = new Map<string, string>();
+  /** `meta.data.cim.substation` / `baseVoltage` overrides, by substation name and by kV; the first wins. */
+  private readonly substationData = new Map<string, CimObjectData>();
+  private readonly baseVoltageData = new Map<number, CimObjectData>();
+  private readonly substations = new Map<string, CimObject>();
   private subRegion?: CimObject;
 
   constructor(private readonly options: ToCimOptions) {
@@ -186,6 +194,15 @@ class Translator {
       const mRID = this.ids.pinned(conn);
       const root = this.root(conn.id);
       if (mRID && !this.pinnedAssets.has(root)) this.pinnedAssets.set(root, mRID);
+    }
+    for (const doc of docs) {
+      const data = cimData(doc.meta);
+      const name = substationName(doc);
+      if (data?.substation && !this.substationData.has(name)) this.substationData.set(name, data.substation);
+      const kv = doc.meta.voltageKv;
+      if (kv !== undefined && data?.baseVoltage && !this.baseVoltageData.has(kv)) {
+        this.baseVoltageData.set(kv, data.baseVoltage);
+      }
     }
   }
 
@@ -322,32 +339,50 @@ class Translator {
     const subName = this.options.region?.subRegion ?? 'Subregion';
     const region = this.add({
       cls: 'GeographicalRegion',
-      mRID: this.ids.derive(`region/${regionName}`),
+      mRID: this.options.region?.mRID || this.ids.derive(`region/${regionName}`),
       name: regionName
     });
     this.subRegion = this.add({
       cls: 'SubGeographicalRegion',
-      mRID: this.ids.derive(`subregion/${regionName}/${subName}`),
+      mRID: this.options.region?.subRegionMRID || this.ids.derive(`subregion/${regionName}/${subName}`),
       name: subName,
       refs: { 'SubGeographicalRegion.Region': region.mRID }
     });
     return this.subRegion;
   }
 
+  /** The substation a diagram belongs to, shared by name. */
   private substation(doc: SldDocumentJson): CimObject {
-    const name = doc.meta.substation || doc.meta.name || doc.meta.id;
-    const mRID = this.ids.derive(`substation/${name}`);
-    return (
-      this.graph.get(mRID) ??
-      this.add({ cls: 'Substation', mRID, name, refs: { 'Substation.Region': this.region().mRID } })
-    );
+    const name = substationName(doc);
+    let substation = this.substations.get(name);
+    if (!substation) {
+      const data = this.substationData.get(name);
+      substation = this.add(
+        {
+          cls: 'Substation',
+          mRID: data?.mRID || this.ids.derive(`substation/${name}`),
+          name,
+          refs: { 'Substation.Region': this.region().mRID }
+        },
+        undefined,
+        data
+      );
+      this.substations.set(name, substation);
+    }
+    return substation;
   }
 
+  /** The base voltage of a kV value, shared by every diagram at that voltage. */
   private baseVoltage(kv: number): CimObject {
-    const mRID = this.ids.derive(`basevoltage/${kv}`);
+    const data = this.baseVoltageData.get(kv);
+    const mRID = data?.mRID || this.ids.derive(`basevoltage/${kv}`);
     return (
       this.graph.get(mRID) ??
-      this.add({ cls: 'BaseVoltage', mRID, name: `${kv} kV`, attrs: { 'BaseVoltage.nominalVoltage': kv } })
+      this.add(
+        { cls: 'BaseVoltage', mRID, name: data?.name ?? `${kv} kV`, attrs: { 'BaseVoltage.nominalVoltage': kv } },
+        undefined,
+        data
+      )
     );
   }
 
@@ -374,8 +409,11 @@ class Translator {
       source,
       data
     );
-    const template: BayTemplate =
-      this.options.bayTemplate?.(position, { doc: scope.doc, bars, feeders }) ?? defaultBayTemplate(position);
+    const template: BayTemplate = resolveBayTemplate(
+      position,
+      { doc: scope.doc, bars, feeders },
+      this.options.bayTemplate
+    );
 
     if (bars.length === 0) this.issue('CIM010', documentId, elementId);
     let headBars = bars;
@@ -500,7 +538,7 @@ class Translator {
     cls: string,
     role: string,
     name: string,
-    overrides: CimDeviceData | undefined,
+    overrides: CimObjectData | undefined,
     source: CimSource
   ): CimObject {
     return this.add(
@@ -512,7 +550,7 @@ class Translator {
         refs: { 'Equipment.EquipmentContainer': bay.mRID }
       },
       { ...source, role },
-      overrides ? { names: overrides.names } : undefined
+      overrides ? { names: overrides.names, enums: overrides.enums } : undefined
     );
   }
 
@@ -533,8 +571,14 @@ class Translator {
       const refs: Record<string, string> = {};
       if (end.asset === 'line') {
         const line = this.add(
-          { cls: 'Line', mRID: this.ids.child(mRID, 'line'), name, refs: { 'Line.Region': this.region().mRID } },
-          source
+          {
+            cls: 'Line',
+            mRID: data?.line?.mRID || this.ids.child(mRID, 'line'),
+            name: data?.line?.name ?? name,
+            refs: { 'Line.Region': this.region().mRID }
+          },
+          source,
+          data?.line
         );
         refs['Equipment.EquipmentContainer'] = line.mRID;
         if (scope.baseVoltage) refs['ConductingEquipment.BaseVoltage'] = scope.baseVoltage.mRID;
@@ -622,7 +666,7 @@ class Translator {
       refs?: Record<string, string>;
     },
     source?: CimSource,
-    data?: Pick<CimData, 'cls' | 'attrs' | 'names'>
+    data?: Pick<CimData, 'cls' | 'attrs' | 'enums' | 'names'>
   ): CimObject {
     const object = this.graph.add({
       mRID: init.mRID,
@@ -630,12 +674,15 @@ class Translator {
       identified: true,
       name: init.name,
       attrs: { ...init.attrs, ...data?.attrs },
-      enums: { ...init.enums },
+      enums: { ...init.enums, ...data?.enums },
       refs: { ...init.refs },
       ...(source ? { source } : {})
     });
-    const names = [...(data?.names ?? []), ...(this.options.names?.({ object, source }) ?? [])];
-    for (const n of names) this.name(object, n);
+    // A name type already in `data.cim.names` wins over the hook's (an imported
+    // file carries the names a hook once added, and a re-export runs the hook again).
+    const own = data?.names ?? [];
+    const hook = (this.options.names?.({ object, source }) ?? []).filter((n) => !own.some((o) => o.type === n.type));
+    for (const n of [...own, ...hook]) this.name(object, n);
     return object;
   }
 
@@ -670,6 +717,11 @@ class Translator {
   private issue(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {
     this.issues.push({ code, documentId, ...(elementId ? { elementId } : {}), ...(params ? { params } : {}) });
   }
+}
+
+/** The name a diagram's substation is shared by. */
+function substationName(doc: SldDocumentJson): string {
+  return doc.meta.substation || doc.meta.name || doc.meta.id;
 }
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
