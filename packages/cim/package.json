@@ -1,7 +1,7 @@
 {
   "name": "@sld-kit/cim",
-  "version": "0.1.0",
-  "description": "CIM (IEC 61970 / 61968) interchange for single-line diagrams: translates @sld-kit/core documents into a CIM graph and writes CGMES RDF/XML.",
+  "version": "0.2.0",
+  "description": "CIM (IEC 61970 / 61968) interchange for single-line diagrams: exports @sld-kit/core documents as CGMES 3.0 RDF/XML (EQ, SSH, DL, GL, assets) and imports CGMES files back into diagrams.",
   "type": "module",
   "sideEffects": false,
   "license": "MIT",
@@ -18,7 +18,9 @@
     "electrical",
     "cim",
     "cgmes",
-    "iec-61970"
+    "iec-61970",
+    "cgmes-import",
+    "diagram-layout"
   ],
   "files": [
     "dist"
@@ -31,6 +33,10 @@
     "./rdf": {
       "types": "./dist/rdf.d.ts",
       "import": "./dist/rdf.js"
+    },
+    "./read": {
+      "types": "./dist/read.d.ts",
+      "import": "./dist/read.js"
     }
   },
   "main": "./dist/index.js",
@@ -45,8 +51,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "preview": "node scripts/preview.mjs",
     "prepublishOnly": "pnpm run build",
     "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
   },
   "peerDependencies": {
     "@sld-kit/core": "^0.25.0"
@@ -54,7 +64,6 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
     "@sld-kit/core": "workspace:^",
-    "fast-xml-parser": "^4.5.7",
     "publint": "^0.3.0",
     "tsup": "^8.3.5",
     "vitest": "^2.1.8"

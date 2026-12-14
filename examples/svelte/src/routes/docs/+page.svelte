@@ -8,7 +8,7 @@
   $: canonical = `${$page.url.origin}${$page.url.pathname}`;
   const title = 'SLD-KIT docs · single-line diagrams as JSON';
   const description =
-    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), the TypeScript engine (@sld-kit/core) and CIM / CGMES export (@sld-kit/cim).';
+    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), the TypeScript engine (@sld-kit/core) and CIM / CGMES export and import (@sld-kit/cim).';
 </script>
 
 <svelte:head>
@@ -93,10 +93,10 @@
       <p class="docs-eyebrow">@sld-kit/cim · CGMES</p>
       <h2 class="mt-3 [font-family:var(--font-display)] text-[1.75rem] font-medium leading-tight">CIM interchange</h2>
       <p class="mt-3 text-[0.95rem] leading-relaxed text-muted-foreground">
-        Hand your diagrams to grid-model tools as a CGMES equipment file: every bay expanded into its devices, with
-        identities that stay the same on every export.
+        Exchange diagrams with grid-model tools as CGMES files, out and back in: every bay expanded into its devices,
+        with identities that stay the same on every round trip.
       </p>
-      <span class="landing-go mt-6">Export to CIM <ArrowRight class="h-4 w-4" /></span>
+      <span class="landing-go mt-6">CIM in and out <ArrowRight class="h-4 w-4" /></span>
     </a>
   </section>
 

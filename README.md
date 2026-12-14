@@ -8,9 +8,11 @@ publishes several npm packages under the `@sld-kit` scope.
 
 | Package                                    | npm                        | Status                                                                                  |
 | ------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------- |
+| [`packages/schema`](packages/schema)       | `@sld-kit/schema`          | ✅ the JSON file format: types, validation with rule codes, JSON Schema                 |
 | [`packages/core`](packages/core)           | `@sld-kit/core`            | ✅ document model, layout, commands, serialization, SVG export, composite + box view    |
 | [`packages/svelte`](packages/svelte)       | `@sld-kit/svelte`          | ✅ Svelte 4: canvas, editor chrome, composite, flow overlays (box view pending, #54)    |
 | [`packages/react`](packages/react)         | `@sld-kit/react`           | ✅ React 18/19: full parity with Svelte, plus the grid-level box view                   |
+| [`packages/cim`](packages/cim)             | `@sld-kit/cim`             | ✅ CIM / CGMES export and import: equipment, switching state, layout, locations, assets |
 | [`extensions/vscode`](extensions/vscode)   | _(private, `.vsix`)_       | ✅ VS Code extension: rule-coded diagnostics, autocomplete, live SVG preview            |
 | [`examples/node`](examples/node)           | _(private, not published)_ | ✅ plain Node script: build a diagram, export an SVG                                    |
 | [`examples/svelte`](examples/svelte)       | _(private, not published)_ | ✅ SvelteKit + shadcn-svelte: landing, API showcase, editor, power flow (the live demo) |
@@ -24,6 +26,7 @@ so consumers install both:
 ```bash
 npm install @sld-kit/core @sld-kit/react lucide-react     # React 18/19
 npm install @sld-kit/core @sld-kit/svelte lucide-svelte   # Svelte 4
+npm install @sld-kit/core @sld-kit/cim                    # CIM (CGMES) export and import
 ```
 
 [`packages/README.md`](packages/README.md) holds the **component parity table**

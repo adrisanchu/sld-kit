@@ -38,6 +38,15 @@ pinned.elements.find((e) => e.id === 'l1')?.data; // { cim: { mRID: '958186a4-â€
 
 Pin early, at the moment a diagram becomes the reference for a project, and save the pinned version.
 
+## On import
+
+[`fromCim`](@cim#fromCim) gives every element its mRID as id, so the export uses it as is: importing a file and exporting it again keeps every identity. Two cases need a pin in `data.cim`, and the import writes it:
+
+- an mRID that isn't a UUID, as some tools write them: it becomes the id and is also pinned in `data.cim.mRID`;
+- a bus disconnector, whose derivation names the original bus bar id, which the file doesn't carry: its mRID is pinned in `data.cim.devices`.
+
+Terminals and nodes of a file from another tool are re-derived on the next export; the import reports them (`CIM041`).
+
 ## Your own identity scheme
 
 If your organisation already allocates mRIDs, pass `identity`: it receives each derivation key and returns the mRID. Pinned `data.cim.mRID`s still win.

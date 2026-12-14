@@ -58,3 +58,7 @@ The context also carries the document, so a template can depend on the voltage (
 A device's **role** is its name within the bay. It names the device in the file (`L1.lineDisconnector`), keys its overrides in [`data.cim.devices`](/docs/cim/guides/the-data-cim-namespace/), and seeds its [mRID](/docs/cim/guides/identity/). Keep roles stable once files are shared: renaming a role gives the device a new identity. Adding or removing a device leaves the others' identities alone.
 
 If a template anchors equipment on a role that isn't in its chain, the equipment is skipped and reported as [`CIM014`](/docs/cim/reference/issue-codes/).
+
+## Templates on import
+
+The import recognises bays by the same templates: it tries the templates of several position types against each bay's devices and keeps the best fit (see [Importing CIM](/docs/cim/guides/importing-cim/)). Pass the `bayTemplate` you export with to [`fromCim`](@cim#fromCim) too. A template function sees the position type it is tried for, its `data.cim.names` and the bus bars; one that reads more of the position or the document may choose differently on import.

@@ -102,10 +102,12 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
   ],
   cim: [
     [/^translate\//, 'Translation'],
+    [/^import\//, 'Import'],
     [/^templates\.ts$/, 'Bay templates'],
     [/^(data|issues)\.ts$/, 'Data & issues'],
     [/^(identity|mrid)\.ts$/, 'Identity'],
     [/^model\//, 'CIM graph'],
+    [/^rdf\/read\.ts$/, 'Reading CGMES'],
     [/^rdf\//, 'CGMES RDF/XML']
   ]
 };

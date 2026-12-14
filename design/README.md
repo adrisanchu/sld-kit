@@ -16,12 +16,14 @@ same PR as the code.
 
 ## Decisions (ADRs)
 
-| ADR                                          | Decision                                                                             |
-| -------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [0001](./adr/0001-property-model-and-cim.md) | Which element properties stay first-class, which go into `data`, and the path to CIM |
-| [0002](./adr/0002-switch-state.md)           | Switching state is a first-class position property                                   |
-| [0003](./adr/0003-vscode-extension.md)       | The VS Code extension bundles the packages and renders the preview in the host       |
-| [0004](./adr/0004-cim-package.md)            | CIM lives in `@sld-kit/cim`: export first, bay templates, CGMES RDF/XML              |
+| ADR                                           | Decision                                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [0001](./adr/0001-property-model-and-cim.md)  | Which element properties stay first-class, which go into `data`, and the path to CIM |
+| [0002](./adr/0002-switch-state.md)            | Switching state is a first-class position property                                   |
+| [0003](./adr/0003-vscode-extension.md)        | The VS Code extension bundles the packages and renders the preview in the host       |
+| [0004](./adr/0004-cim-package.md)             | CIM lives in `@sld-kit/cim`: export first, bay templates, CGMES RDF/XML              |
+| [0005](./adr/0005-bay-devices.md)             | Bay devices: drawing what a bay contains (proposed)                                  |
+| [0006](./adr/0006-cim-import-and-profiles.md) | CIM import, and the SSH, DL, GL and asset profiles                                   |
 
 New ADRs take the next number: `adr/NNNN-short-title.md` with context, decision
 and consequences.

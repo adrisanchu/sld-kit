@@ -5,14 +5,17 @@
   // store), using the GitHub palette to match the read-only JSON panel.
   import CodeMirror from 'svelte-codemirror-editor';
   import { javascript } from '@codemirror/lang-javascript';
+  import { xml } from '@codemirror/lang-xml';
   import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
   import { mode } from 'mode-watcher';
 
   export let value = '';
   /** Draw its own border; off when a pane around it already has one. */
   export let framed = true;
+  /** What is edited: builder code (TypeScript, also fine for JSON) or a CIM/XML file. */
+  export let language: 'ts' | 'xml' = 'ts';
 
-  const lang = javascript({ typescript: true });
+  $: lang = language === 'xml' ? xml() : javascript({ typescript: true });
 
   $: theme = $mode === 'dark' ? githubDark : githubLight;
 </script>

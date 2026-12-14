@@ -4,6 +4,13 @@
 - **Supersedes:** [ADR 0001](./0001-property-model-and-cim.md) D3 (the shape of the CIM adapter). D1 and D2 stand.
 - **Tracking:** #117
 
+> **Status update (2026-12-14).** D4's later steps landed in
+> [ADR 0006](./0006-cim-import-and-profiles.md): the RDF/XML reader and import
+> (`@sld-kit/cim/read`, `fromCim`), the Diagram Layout, SSH switching state,
+> the IEC 61968 asset side and geographical locations. D3's bay templates
+> remain the device model; drawing devices is proposed in
+> [ADR 0005](./0005-bay-devices.md). The rest of this record stands.
+
 ## Context
 
 CIM (IEC 61970 / 61968) is how utilities exchange the electrical model of a

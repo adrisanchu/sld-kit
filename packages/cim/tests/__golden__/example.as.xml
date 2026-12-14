@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:eu="http://iec.ch/TC57/CIM100-European#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#">
+  <md:FullModel rdf:about="urn:uuid:122b9f24-9079-5dbe-b833-ff4f6dd282ae">
+    <md:Model.created>2026-01-01T00:00:00Z</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:00:00Z</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.profile>urn:sld-kit:profile:asset:1.0</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:3e7ed16c-c4a2-55bf-a71c-978248d1dc52"/>
+    <md:Model.modelingAuthoritySet>urn:sld-kit</md:Model.modelingAuthoritySet>
+  </md:FullModel>
+  <cim:Manufacturer rdf:ID="_b70b0498-1bb9-5118-8517-c8412501526d">
+    <cim:IdentifiedObject.mRID>b70b0498-1bb9-5118-8517-c8412501526d</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Example Switchgear</cim:IdentifiedObject.name>
+  </cim:Manufacturer>
+  <cim:ProductAssetModel rdf:ID="_0506d50a-23e0-5be6-be10-3d0b41b1d992">
+    <cim:IdentifiedObject.mRID>0506d50a-23e0-5be6-be10-3d0b41b1d992</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>XB-400</cim:IdentifiedObject.name>
+    <cim:ProductAssetModel.modelNumber>XB-400</cim:ProductAssetModel.modelNumber>
+    <cim:ProductAssetModel.modelVersion>2</cim:ProductAssetModel.modelVersion>
+    <cim:ProductAssetModel.Manufacturer rdf:resource="#_b70b0498-1bb9-5118-8517-c8412501526d"/>
+  </cim:ProductAssetModel>
+  <cim:SwitchInfo rdf:ID="_819acdd9-ca2b-50de-9bc4-09ad305081f6">
+    <cim:IdentifiedObject.mRID>819acdd9-ca2b-50de-9bc4-09ad305081f6</cim:IdentifiedObject.mRID>
+    <cim:SwitchInfo.ratedCurrent>4000</cim:SwitchInfo.ratedCurrent>
+  </cim:SwitchInfo>
+  <cim:Asset rdf:ID="_fa0be9c8-f4ec-57da-b0aa-5bc7bbc8c0f4">
+    <cim:IdentifiedObject.mRID>fa0be9c8-f4ec-57da-b0aa-5bc7bbc8c0f4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L1.breaker</cim:IdentifiedObject.name>
+    <cim:Asset.serialNumber>SN-1001</cim:Asset.serialNumber>
+    <cim:Asset.lifecycleState rdf:resource="http://iec.ch/TC57/CIM100#AssetLifecycleStateKind.inService"/>
+    <cim:Asset.AssetInfo rdf:resource="#_819acdd9-ca2b-50de-9bc4-09ad305081f6"/>
+    <cim:Asset.PowerSystemResources rdf:resource="#_0a82dd67-c8ff-552e-a0a5-0b9be3617a61"/>
+    <cim:Asset.ProductAssetModel rdf:resource="#_0506d50a-23e0-5be6-be10-3d0b41b1d992"/>
+    <cim:Asset.lifecycleDate>
+      <cim:LifecycleDate>
+      <cim:LifecycleDate.installationDate>2024-05-01</cim:LifecycleDate.installationDate>
+      <cim:LifecycleDate.manufacturedDate>2023-11-02</cim:LifecycleDate.manufacturedDate>
+      </cim:LifecycleDate>
+    </cim:Asset.lifecycleDate>
+  </cim:Asset>
+  <cim:Manufacturer rdf:ID="_ad381f3a-fdda-5d33-9938-7a0c6d39a400">
+    <cim:IdentifiedObject.mRID>ad381f3a-fdda-5d33-9938-7a0c6d39a400</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Example Transformers</cim:IdentifiedObject.name>
+  </cim:Manufacturer>
+  <cim:ProductAssetModel rdf:ID="_0fc0f6a7-6059-514c-bf97-91b81a5385ce">
+    <cim:IdentifiedObject.mRID>0fc0f6a7-6059-514c-bf97-91b81a5385ce</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>T-400/220</cim:IdentifiedObject.name>
+    <cim:ProductAssetModel.modelNumber>T-400/220</cim:ProductAssetModel.modelNumber>
+    <cim:ProductAssetModel.Manufacturer rdf:resource="#_ad381f3a-fdda-5d33-9938-7a0c6d39a400"/>
+  </cim:ProductAssetModel>
+  <cim:PowerTransformerInfo rdf:ID="_18e5f214-c388-5a67-b3db-b9bfd8c5e92f">
+    <cim:IdentifiedObject.mRID>18e5f214-c388-5a67-b3db-b9bfd8c5e92f</cim:IdentifiedObject.mRID>
+  </cim:PowerTransformerInfo>
+  <cim:Asset rdf:ID="_190d8223-62ef-586b-ae88-bb8ec8d66b28">
+    <cim:IdentifiedObject.mRID>190d8223-62ef-586b-ae88-bb8ec8d66b28</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>TR1</cim:IdentifiedObject.name>
+    <cim:Asset.serialNumber>TX-77</cim:Asset.serialNumber>
+    <cim:Asset.AssetInfo rdf:resource="#_18e5f214-c388-5a67-b3db-b9bfd8c5e92f"/>
+    <cim:Asset.PowerSystemResources rdf:resource="#_1c63430e-7473-50e1-a66a-a6669c283acf"/>
+    <cim:Asset.ProductAssetModel rdf:resource="#_0fc0f6a7-6059-514c-bf97-91b81a5385ce"/>
+  </cim:Asset>
+  <cim:SwitchInfo rdf:ID="_0ec7c1b5-17f5-534e-8498-c888ac9879df">
+    <cim:IdentifiedObject.mRID>0ec7c1b5-17f5-534e-8498-c888ac9879df</cim:IdentifiedObject.mRID>
+    <cim:SwitchInfo.ratedCurrent>4000</cim:SwitchInfo.ratedCurrent>
+  </cim:SwitchInfo>
+  <cim:Asset rdf:ID="_5b5e529a-318e-508d-859b-60ee856baa3b">
+    <cim:IdentifiedObject.mRID>5b5e529a-318e-508d-859b-60ee856baa3b</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>T1.breaker</cim:IdentifiedObject.name>
+    <cim:Asset.serialNumber>SN-1002</cim:Asset.serialNumber>
+    <cim:Asset.lifecycleState rdf:resource="http://iec.ch/TC57/CIM100#AssetLifecycleStateKind.inService"/>
+    <cim:Asset.AssetInfo rdf:resource="#_0ec7c1b5-17f5-534e-8498-c888ac9879df"/>
+    <cim:Asset.PowerSystemResources rdf:resource="#_44e6ece0-fa87-521c-85bc-b9cb812b7e64"/>
+    <cim:Asset.ProductAssetModel rdf:resource="#_0506d50a-23e0-5be6-be10-3d0b41b1d992"/>
+    <cim:Asset.lifecycleDate>
+      <cim:LifecycleDate>
+      <cim:LifecycleDate.manufacturedDate>2023-11-02</cim:LifecycleDate.manufacturedDate>
+      </cim:LifecycleDate>
+    </cim:Asset.lifecycleDate>
+  </cim:Asset>
+</rdf:RDF>

@@ -6,7 +6,15 @@
  */
 
 // ── The `data.cim` namespace ─────────────────────────────────────────────────
-export { cimData, type CimData, type CimDeviceData, type CimName, type CimScalar } from './data';
+export {
+  cimData,
+  type CimAssetData,
+  type CimData,
+  type CimDeviceData,
+  type CimName,
+  type CimObjectData,
+  type CimScalar
+} from './data';
 
 // ── Translation ──────────────────────────────────────────────────────────────
 export {
@@ -14,12 +22,17 @@ export {
   compositeToCim,
   DEFAULT_FEEDER_CLASSES,
   type ToCimOptions,
+  type DiagramLayoutOptions,
+  type PositionStateMode,
+  type AssetOptions,
+  type Commissioning,
   type CimExport,
   type NameContext
 } from './translate/toCim';
 export {
   DEFAULT_BAY_TEMPLATES,
   defaultBayTemplate,
+  resolveBayTemplate,
   type BayTemplate,
   type BayTemplateContext,
   type BayTemplateFn,
@@ -31,8 +44,11 @@ export {
 } from './templates';
 export { CIM_ISSUES, type CimIssue, type CimIssueCode, type CimIssueInfo } from './issues';
 
+// ── Import ───────────────────────────────────────────────────────────────────
+export { fromCim, DEFAULT_FEEDER_ASSETS, type FromCimOptions, type CimImport } from './import/fromCim';
+
 // ── The CIM graph ────────────────────────────────────────────────────────────
-export { CimGraph, type CimObject, type CimSource } from './model/graph';
+export { CimGraph, type CimCompound, type CimObject, type CimSource } from './model/graph';
 
 // ── Identity ─────────────────────────────────────────────────────────────────
 export { assignMrids, type IdentityFn } from './mrid';

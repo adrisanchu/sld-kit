@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:eu="http://iec.ch/TC57/CIM100-European#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#">
+  <md:FullModel rdf:about="urn:uuid:4c102ca9-8f5c-585b-b91f-7351c1f87b04">
+    <md:Model.created>2026-01-01T00:00:00Z</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:00:00Z</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.profile>http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/3.0</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:30938964-bdfc-5849-90f7-75c6738ffc7d"/>
+    <md:Model.modelingAuthoritySet>urn:sld-kit</md:Model.modelingAuthoritySet>
+  </md:FullModel>
+  <cim:CoordinateSystem rdf:ID="_842aaf41-951b-559b-94b8-eadec0f2fa57">
+    <cim:IdentifiedObject.mRID>842aaf41-951b-559b-94b8-eadec0f2fa57</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>WGS84</cim:IdentifiedObject.name>
+    <cim:CoordinateSystem.crsUrn>urn:ogc:def:crs:EPSG::4326</cim:CoordinateSystem.crsUrn>
+  </cim:CoordinateSystem>
+  <cim:Location rdf:ID="_f14c9ae3-71a5-5b3e-91d3-750dcc2c0711">
+    <cim:IdentifiedObject.mRID>f14c9ae3-71a5-5b3e-91d3-750dcc2c0711</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Example</cim:IdentifiedObject.name>
+    <cim:Location.CoordinateSystem rdf:resource="#_842aaf41-951b-559b-94b8-eadec0f2fa57"/>
+    <cim:Location.PowerSystemResources rdf:resource="#_f29596aa-1e6e-5f2e-8a0c-5040b293298b"/>
+  </cim:Location>
+  <cim:PositionPoint rdf:ID="_867d88aa-2503-533a-9df5-f298c15069bd">
+    <cim:PositionPoint.sequenceNumber>1</cim:PositionPoint.sequenceNumber>
+    <cim:PositionPoint.xPosition>-3.7</cim:PositionPoint.xPosition>
+    <cim:PositionPoint.yPosition>40.5</cim:PositionPoint.yPosition>
+    <cim:PositionPoint.Location rdf:resource="#_f14c9ae3-71a5-5b3e-91d3-750dcc2c0711"/>
+  </cim:PositionPoint>
+  <cim:Location rdf:ID="_67a5b528-03e1-52c7-8b98-b42a538c14a4">
+    <cim:IdentifiedObject.mRID>67a5b528-03e1-52c7-8b98-b42a538c14a4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Remote</cim:IdentifiedObject.name>
+    <cim:Location.CoordinateSystem rdf:resource="#_842aaf41-951b-559b-94b8-eadec0f2fa57"/>
+    <cim:Location.PowerSystemResources rdf:resource="#_91599f11-b3ef-57eb-bd57-e9c62e97c21d"/>
+  </cim:Location>
+  <cim:PositionPoint rdf:ID="_7de8f6a6-efda-5cb2-8bff-c506d79ce64b">
+    <cim:PositionPoint.sequenceNumber>1</cim:PositionPoint.sequenceNumber>
+    <cim:PositionPoint.xPosition>-0.4</cim:PositionPoint.xPosition>
+    <cim:PositionPoint.yPosition>39.4</cim:PositionPoint.yPosition>
+    <cim:PositionPoint.Location rdf:resource="#_67a5b528-03e1-52c7-8b98-b42a538c14a4"/>
+  </cim:PositionPoint>
+</rdf:RDF>

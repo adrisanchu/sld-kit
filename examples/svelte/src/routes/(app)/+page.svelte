@@ -61,7 +61,7 @@
           single-line (electrical) diagrams: a headless document model, layout engine, undo/redo, JSON serialization and
           office-safe SVG export — with
           <span class="text-foreground">React</span> and <span class="text-foreground">Svelte</span> adapters for live
-          editing, and <span class="text-foreground">CIM</span> export to hand the grid model on.
+          editing, and <span class="text-foreground">CIM</span> export and import to exchange the grid model.
         </p>
         <!-- Two calls to action, then the quieter destinations. The buttons share
              a row from sm up and stack full-width on phones, so they never wrap
@@ -213,11 +213,11 @@
     <AdapterBus />
   </section>
 
-  <!-- Interchange: the same diagrams, out as CIM -->
+  <!-- Interchange: the same diagrams, out and back in as CIM -->
   <section class="mx-auto max-w-6xl px-6 pb-16 pt-4">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-2">
       <p class="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">Interchange</p>
-      <p class="text-sm text-muted-foreground">Same diagrams, out as the grid model other tools read.</p>
+      <p class="text-sm text-muted-foreground">Same diagrams, out as the grid model other tools read, and back in.</p>
     </div>
     <CimInterchange />
   </section>

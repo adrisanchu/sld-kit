@@ -122,3 +122,16 @@ export function defaultBayTemplate(position: PositionJson): BayTemplate {
   const byType: Readonly<Record<string, BayTemplate | undefined>> = DEFAULT_BAY_TEMPLATES;
   return (position.type !== 'default' ? byType[position.type] : undefined) ?? DEFAULT_BAY_TEMPLATES.default;
 }
+
+/**
+ * The template a position expands into: the `bayTemplate` hook's, else the
+ * default for its type. Export and import both pick templates through this,
+ * so an imported bay is recognised by the template it would export with.
+ */
+export function resolveBayTemplate(
+  position: PositionJson,
+  ctx: BayTemplateContext,
+  bayTemplate?: BayTemplateFn
+): BayTemplate {
+  return bayTemplate?.(position, ctx) ?? defaultBayTemplate(position);
+}
