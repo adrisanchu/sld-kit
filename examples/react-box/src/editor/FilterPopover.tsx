@@ -1,18 +1,27 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   FACET_NONE,
   activeFilterCount,
   clearFacets,
   facetOptions,
+  normalizeSearchText,
   toggleFacetValue,
+  type CompositeFacet,
   type CompositeLayout,
+  type FacetOptions,
   type FilterSelection
 } from '@sld-kit/core';
-import { ListFilter } from 'lucide-react';
+import { ChevronRight, ListFilter } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { FACETS } from '../tags';
+
+/** More values than this: the section starts folded and gets a search box. */
+const BIG = 12;
+/** At most this many checkboxes per section; the search narrows the rest. */
+const MAX_ROWS = 200;
+
+const optionText = (value: string) => (value === FACET_NONE ? '(none)' : value);
 
 /**
  * react-box's own layer filter, the "replace it all" path: instead of the
@@ -20,10 +29,17 @@ import { FACETS } from '../tags';
  * button, with shadcn Checkboxes and Badges. The logic is still core's
  * (`facetOptions`, `toggleFacetValue`, `clearFacets`); this only draws it.
  *
+ * The facets come from the data (`facetsFor` in `tags.ts`), so there can be
+ * many, some with hundreds of values: each section folds, a big one starts
+ * folded with a search box, and a section never draws more than `MAX_ROWS`
+ * checkboxes. A facet with a single value filters nothing and is left out
+ * (unless something in it is picked). Options are worked out only while open.
+ *
  * It stays open while you tick, so the canvas hides and shows substations live.
  */
 export function FilterPopover({
   layout,
+  facets,
   value,
   onChange,
   shown,
@@ -32,6 +48,8 @@ export function FilterPopover({
 }: {
   /** The UNFILTERED layout: options and counts cover every substation. */
   layout: CompositeLayout;
+  /** What to filter by. */
+  facets: readonly CompositeFacet[];
   value: FilterSelection;
   onChange: (selection: FilterSelection) => void;
   /** How many substations the selection shows. */
@@ -39,7 +57,15 @@ export function FilterPopover({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const groups = useMemo(() => facetOptions(layout.children, FACETS, value), [layout, value]);
+  const groups = useMemo(
+    () =>
+      open
+        ? facetOptions(layout.children, facets, value).filter(
+            (g) => g.options.length > 1 || g.options.some((o) => o.selected)
+          )
+        : [],
+    [open, layout, facets, value]
+  );
   const count = activeFilterCount(value);
   const total = layout.children.length;
 
@@ -71,49 +97,17 @@ export function FilterPopover({
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
-          {groups.map((g) => {
-            const any = g.options.some((o) => o.selected);
-            return (
-              <section key={g.key} className="py-1">
-                <div className="flex h-6 items-center justify-between px-2">
-                  <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{g.label}</h3>
-                  {any && (
-                    <button
-                      type="button"
-                      className="text-[11px] text-muted-foreground hover:text-foreground"
-                      onClick={() => onChange(clearFacets(value, [g.key]))}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                {g.options.map((o) => {
-                  const id = `filter-${g.key}-${o.value || 'none'}`;
-                  return (
-                    <label
-                      key={o.value}
-                      htmlFor={id}
-                      className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent ${
-                        o.count === 0 && !o.selected ? 'text-muted-foreground' : ''
-                      }`}
-                    >
-                      <Checkbox
-                        id={id}
-                        checked={o.selected}
-                        onCheckedChange={() => onChange(toggleFacetValue(value, g.key, o.value))}
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {o.value === FACET_NONE ? (g.key === 'community' ? 'No community' : '(none)') : o.value}
-                      </span>
-                      <Badge variant="secondary" className="tabular-nums">
-                        {o.count}
-                      </Badge>
-                    </label>
-                  );
-                })}
-              </section>
-            );
-          })}
+          {groups.length === 0 && (
+            <p className="px-2 py-3 text-xs text-muted-foreground">Nothing to filter by: no property differs.</p>
+          )}
+          {groups.map((g) => (
+            <FacetSection
+              key={g.key}
+              group={g}
+              onToggle={(v) => onChange(toggleFacetValue(value, g.key, v))}
+              onClear={() => onChange(clearFacets(value, [g.key]))}
+            />
+          ))}
         </div>
         <div className="flex justify-end border-t px-2 py-1.5">
           <button
@@ -127,5 +121,97 @@ export function FilterPopover({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** One facet: a folding header (picks, Clear), a search box when big, its checkboxes. */
+function FacetSection({
+  group,
+  onToggle,
+  onClear
+}: {
+  group: FacetOptions;
+  onToggle: (value: string) => void;
+  onClear: () => void;
+}) {
+  const big = group.options.length > BIG;
+  const picked = group.options.filter((o) => o.selected).length;
+  // Folded to start with when big, unless something in it is already picked.
+  const [unfolded, setUnfolded] = useState(() => !big || picked > 0);
+  const [query, setQuery] = useState('');
+  const baseId = useId();
+
+  const matching = useMemo(() => {
+    const q = normalizeSearchText(query);
+    return q ? group.options.filter((o) => normalizeSearchText(optionText(o.value)).includes(q)) : group.options;
+  }, [group.options, query]);
+  const rows = matching.slice(0, MAX_ROWS);
+
+  return (
+    <section className="py-1">
+      <div className="flex h-6 items-center justify-between gap-2 px-1">
+        <button
+          type="button"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded((u) => !u)}
+          className="flex min-w-0 flex-1 items-center gap-1 rounded text-left text-muted-foreground hover:text-foreground"
+        >
+          <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${unfolded ? 'rotate-90' : ''}`} />
+          <h3 className="truncate text-[11px] font-medium tracking-wide uppercase" title={group.label}>
+            {group.label}
+          </h3>
+          <span className="shrink-0 text-[11px] tabular-nums opacity-70">
+            {picked ? `${picked} of ${group.options.length}` : group.options.length}
+          </span>
+        </button>
+        {picked > 0 && (
+          <button type="button" className="text-[11px] text-muted-foreground hover:text-foreground" onClick={onClear}>
+            Clear
+          </button>
+        )}
+      </div>
+      {unfolded && (
+        <>
+          {big && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${group.options.length} values…`}
+              aria-label={`Search ${group.label}`}
+              className="mx-2 my-1 h-7 w-[calc(100%-1rem)] rounded-md border bg-transparent px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            />
+          )}
+          {rows.map((o, i) => {
+            const id = `${baseId}-${i}`;
+            return (
+              <label
+                key={o.value}
+                htmlFor={id}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent ${
+                  o.count === 0 && !o.selected ? 'text-muted-foreground' : ''
+                }`}
+              >
+                <Checkbox id={id} checked={o.selected} onCheckedChange={() => onToggle(o.value)} />
+                <span className="min-w-0 flex-1 truncate" title={optionText(o.value)}>
+                  {optionText(o.value)}
+                </span>
+                <Badge variant="secondary" className="tabular-nums">
+                  {o.count}
+                </Badge>
+              </label>
+            );
+          })}
+          {matching.length > rows.length && (
+            <p className="px-2 py-1 text-[11px] text-muted-foreground">
+              {matching.length - rows.length} more: refine the search
+            </p>
+          )}
+          {big && query && matching.length === 0 && (
+            <p className="px-2 py-1 text-[11px] text-muted-foreground">No value matches</p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

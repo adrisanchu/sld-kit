@@ -34,7 +34,9 @@
     type FilterSelection,
     DEFAULT_COMPOSITE_FACETS,
     clearFacets,
+    dataFacets,
     facetsHiding,
+    keepKnownFacets,
     filterLayout,
     visibleChildIds
   } from '@sld-kit/core';
@@ -54,7 +56,6 @@
   import DiagramLabelDialog from './DiagramLabelDialog.svelte';
   import LineNameDialog from './LineNameDialog.svelte';
   import * as Sheet from '$lib/components/ui/sheet';
-  import type { DemoTags } from '$lib/sld/demoFixture';
   import {
     POSITION_TYPE_TOKENS,
     SLD_COMPOSITE_TOOLBAR_LABELS,
@@ -100,13 +101,18 @@
   // keeping their spots. Search and the filter itself see `fullLayout`, so
   // they still cover every diagram. The filter opens in a side sheet (the
   // toolbar button only reports the press: its `external` mode).
-  const tagsOf = (c: ChildLayout) => c.instance.resolved?.meta.data as Partial<DemoTags> | undefined;
-  const FILTER_FACETS: CompositeFacet[] = [
-    ...DEFAULT_COMPOSITE_FACETS, // voltage, substation
-    { key: 'community', label: 'Community', value: (c) => tagsOf(c)?.community }
-  ];
-  let filter: FilterSelection = {};
+  // The facets come from the data: voltage and substation (core's defaults),
+  // then one per property found in the diagrams' `meta.data` (core
+  // `dataFacets`), so a library with its own tags filters by those. A pick in
+  // a facet that's gone (a property no diagram has any more) is dropped.
+  let FILTER_FACETS: CompositeFacet[];
+  $: FILTER_FACETS = [...DEFAULT_COMPOSITE_FACETS, ...dataFacets(fullLayout.children)];
+  let picks: FilterSelection = {};
+  $: filter = keepKnownFacets(picks, FILTER_FACETS);
   let filterOpen = false;
+  // Another composite in place of this one, other data: start unfiltered.
+  const resetFilter = (_doc: CompositeDocument) => (picks = {});
+  $: resetFilter(doc);
   $: visibleIds = visibleChildIds(fullLayout.children, FILTER_FACETS, filter);
   $: layout = filterLayout(fullLayout, visibleIds);
   $: hiddenIds = visibleIds
@@ -151,7 +157,7 @@
     // Hidden by the filter: clear the facets that hide it first.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId))
-      filter = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
+      picks = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
@@ -840,7 +846,7 @@
         facets={FILTER_FACETS}
         value={filter}
         framed={false}
-        on:change={(e) => (filter = e.detail)}
+        on:change={(e) => (picks = e.detail)}
       />
     </div>
   </Sheet.Content>

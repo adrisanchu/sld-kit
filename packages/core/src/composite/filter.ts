@@ -6,7 +6,8 @@ import { unionLayoutBounds } from './CompositeLayoutEngine';
  * (e.g. every substation of one community, or only those still being built).
  *
  * - A **facet** is one property to filter by. Its `value` accessor is the
- *   app's: core never reads `meta.data` itself, the accessor does.
+ *   app's: core never interprets `meta.data`. {@link dataFacets} only lists
+ *   and stringifies whatever properties it holds, for a filter over any data.
  * - A **selection** holds the picked values per facet: values of one facet
  *   combine with OR, facets with AND, and a facet with nothing picked doesn't
  *   filter.
@@ -85,16 +86,11 @@ function valuesOf(facet: CompositeFacet, child: ChildLayout): string[] {
   return list.length ? [...new Set(list)] : [FACET_NONE];
 }
 
-/** Whether the child passes every facet with something picked (except `skip`). */
-function passes(
-  child: ChildLayout,
-  facets: readonly CompositeFacet[],
-  selection: FilterSelection,
-  skip?: string
-): boolean {
+/** Whether the child passes every facet with something picked. */
+function passes(child: ChildLayout, facets: readonly CompositeFacet[], selection: FilterSelection): boolean {
   return facets.every((f) => {
     const picked = selection[f.key];
-    if (f.key === skip || !picked?.length) return true;
+    if (!picked?.length) return true;
     return valuesOf(f, child).some((v) => picked.includes(v));
   });
 }
@@ -126,31 +122,176 @@ export function clearFacets(selection: FilterSelection, keys?: readonly string[]
 }
 
 /**
+ * The selection without picks in facets that aren't in `facets` (e.g. a data
+ * property no child has any more, or the facets of another composite), so a
+ * stale pick neither filters, counts nor keeps a filter looking active. Returns
+ * `selection` itself when every pick is known, so it's safe to derive on each
+ * render.
+ */
+export function keepKnownFacets(selection: FilterSelection, facets: readonly CompositeFacet[]): FilterSelection {
+  const known = new Set(facets.map((f) => f.key));
+  const gone = Object.keys(selection).filter((k) => !known.has(k));
+  return gone.length ? clearFacets(selection, gone) : selection;
+}
+
+/**
  * Every facet's options, for a filter UI: each value any child has, with how
  * many children it would show given the other facets' picks ("contextual"
  * counts, so a UI can say what a click will do), and whether it's picked. A
  * picked value stays listed even when nothing has it any more.
+ *
+ * One pass over the children, reading each facet once per child: a child that
+ * fails no picked facet counts in every facet, one that fails exactly one
+ * counts only in that one (its own pick doesn't narrow its own counts), one
+ * that fails two counts nowhere. So it stays quick with many facets.
  */
 export function facetOptions(
   children: readonly ChildLayout[],
   facets: readonly CompositeFacet[],
   selection: FilterSelection = {}
 ): FacetOptions[] {
-  return facets.map((f) => {
-    const counts = new Map<string, number>();
-    for (const child of children) {
-      const values = valuesOf(f, child);
-      const through = passes(child, facets, selection, f.key);
-      for (const v of values) counts.set(v, (counts.get(v) ?? 0) + (through ? 1 : 0));
+  const picks = facets.map((f) => (selection[f.key]?.length ? new Set(selection[f.key]) : null));
+  const counts = facets.map(() => new Map<string, number>());
+  const values: string[][] = new Array(facets.length);
+  for (const child of children) {
+    let fails = 0;
+    let failed = -1;
+    for (let i = 0; i < facets.length; i++) {
+      const vs = (values[i] = valuesOf(facets[i], child));
+      const picked = picks[i];
+      if (picked && !vs.some((v) => picked.has(v))) {
+        fails++;
+        failed = i;
+      }
     }
+    for (let i = 0; i < facets.length; i++) {
+      const add = fails === 0 || (fails === 1 && failed === i) ? 1 : 0;
+      for (const v of values[i]) counts[i].set(v, (counts[i].get(v) ?? 0) + add);
+    }
+  }
+  return facets.map((f, i) => {
     const picked = selection[f.key] ?? [];
-    for (const v of picked) if (!counts.has(v)) counts.set(v, 0);
+    for (const v of picked) if (!counts[i].has(v)) counts[i].set(v, 0);
     const compare = f.compare ?? NATURAL.compare;
-    const options = [...counts]
+    const options = [...counts[i]]
       .map(([value, count]) => ({ value, count, selected: picked.includes(value) }))
       .sort((a, b) => (a.value === FACET_NONE ? 1 : b.value === FACET_NONE ? -1 : compare(a.value, b.value)));
     return { key: f.key, label: f.label, options };
   });
+}
+
+// ── Facets from the children's own data ─────────────────────────────────────
+
+/** Options for {@link dataFacets}. */
+export interface DataFacetsOptions {
+  /** The object to scan on each child (default: its document's `meta.data`). */
+  data?: (child: ChildLayout) => unknown;
+  /** How deep nested objects are followed: `owner.name` is depth 2 (default 3). */
+  maxDepth?: number;
+  /** Put before each path to make the facet key (default `'data.'`), so it never clashes with another facet's. */
+  keyPrefix?: string;
+  /** What a filter UI calls a facet (default: its path, e.g. `owner.name`). */
+  label?: (path: string) => string;
+  /**
+   * Leave out a property where every value is different (an id, a name) once
+   * it has more than this many values (default 20): one checkbox per child
+   * filters nothing. `Infinity` keeps them all.
+   */
+  hideUniqueAbove?: number;
+}
+
+/** A data object's properties as `path → values`, cached per object and depth. */
+type FlatData = ReadonlyMap<string, readonly string[]>;
+const FLAT = new WeakMap<object, Map<number, FlatData>>();
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** A primitive as text; `undefined` for anything that isn't one. `null` → none. */
+function primitiveText(v: unknown): string | undefined {
+  if (v === null) return FACET_NONE;
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
+  return undefined;
+}
+
+/**
+ * Every property of `data` with its values as text: nested objects become
+ * dotted paths (up to `maxDepth`), an array of primitives several values.
+ * Arrays holding anything else, and objects past the depth, are left out.
+ */
+function flatten(data: object, maxDepth: number): FlatData {
+  let byDepth = FLAT.get(data);
+  const hit = byDepth?.get(maxDepth);
+  if (hit) return hit;
+  const out = new Map<string, string[]>();
+  const walk = (obj: Record<string, unknown>, prefix: string, depth: number) => {
+    for (const [k, v] of Object.entries(obj)) {
+      const path = prefix + k;
+      if (isRecord(v)) {
+        if (depth < maxDepth) walk(v, `${path}.`, depth + 1);
+        continue;
+      }
+      if (Array.isArray(v)) {
+        const texts = v.map(primitiveText);
+        if (texts.every((t) => t !== undefined))
+          out.set(
+            path,
+            (texts as string[]).filter((t) => t !== FACET_NONE)
+          );
+        continue;
+      }
+      const text = primitiveText(v);
+      if (text !== undefined) out.set(path, text === FACET_NONE ? [] : [text]);
+    }
+  };
+  if (isRecord(data)) walk(data, '', 1);
+  if (!byDepth) FLAT.set(data, (byDepth = new Map()));
+  byDepth.set(maxDepth, out);
+  return out;
+}
+
+const defaultData = (c: ChildLayout): unknown => c.instance.resolved?.meta.data;
+
+/**
+ * Facets for whatever the children's data holds: every property found in any
+ * child's `meta.data` (or what `options.data` returns) becomes a facet, its
+ * values matched as text. Generic on purpose: core lists and stringifies the
+ * properties, it never interprets them. Scans every child, so a property only
+ * a few have is still found; each data object is read once and remembered, so
+ * calling it again on an updated layout only reads the changed documents.
+ *
+ * - Nested objects become dotted paths (`owner.name`), up to `maxDepth`.
+ * - An array of strings / numbers / booleans gives the child several values.
+ * - Numbers and booleans are matched as their text (`"132"`, `"true"`).
+ * - `null`, `''`, `[]` and a missing property are {@link FACET_NONE}.
+ * - A property where every value differs (ids) is left out past `hideUniqueAbove`.
+ *
+ * Facets come in the order their properties are first met.
+ */
+export function dataFacets(children: readonly ChildLayout[], options: DataFacetsOptions = {}): CompositeFacet[] {
+  const { data = defaultData, maxDepth = 3, keyPrefix = 'data.', label = (p: string) => p } = options;
+  const hideUniqueAbove = options.hideUniqueAbove ?? 20;
+  const flatOf = (c: ChildLayout): FlatData | undefined => {
+    const d = data(c);
+    return isRecord(d) ? flatten(d, maxDepth) : undefined;
+  };
+  const stats = new Map<string, { distinct: Set<string>; uses: number }>();
+  for (const child of children) {
+    const flat = flatOf(child);
+    if (!flat) continue;
+    for (const [path, vs] of flat) {
+      let s = stats.get(path);
+      if (!s) stats.set(path, (s = { distinct: new Set(), uses: 0 }));
+      for (const v of vs) s.distinct.add(v);
+      s.uses += vs.length;
+    }
+  }
+  const facets: CompositeFacet[] = [];
+  for (const [path, s] of stats) {
+    if (s.distinct.size > hideUniqueAbove && s.distinct.size === s.uses) continue;
+    facets.push({ key: keyPrefix + path, label: label(path), value: (c) => flatOf(c)?.get(path) });
+  }
+  return facets;
 }
 
 /**

@@ -57,8 +57,49 @@ Tools for composites with hundreds of children, such as a whole grid imported at
 - **Placement:** [`projectLocations`](@core#projectLocations) turns diagrams' `meta.location` into plane points, and [`arrangeByAnchors`](@core#arrangeByAnchors) places boxes without overlaps while keeping who sits west or north of whom. [`removeOverlaps`](@core#removeOverlaps) and [`resolveDrop`](@core#resolveDrop) are the separation steps on their own.
 - **Locks:** a locked child keeps its position in every view.
 - **Selection and search:** [`childrenInRect`](@core#childrenInRect) for a marquee, [`searchChildren`](@core#searchChildren) for find-as-you-type, [`removeChildrenCommand`](@core#removeChildrenCommand) for bulk delete.
-- **Filtering:** [`filterLayout`](@core#filterLayout) hides children by facet without moving anything.
+- **Filtering:** [`filterLayout`](@core#filterLayout) hides children by facet without moving anything; [`dataFacets`](@core#dataFacets) makes the facets from whatever the children's data holds (see [Filtering by your data](#filtering-by-your-data)).
 - **A frozen layout:** with `{ freeze: true }` the engine only re-routes what changed, so a drag stays fast; [`tidyCommand`](@core#tidyCommand) re-solves everything as one undoable step.
 - **Detail view is for a small set:** above `maxDetailChildren` (100 by default) a detail layout comes out as the box view; [`openableInView`](@core#openableInView) lists the children a zoomed-in view may open, and [`declutterTexts`](@core#declutterTexts) says which texts a crowded view should show.
 
 Layouts are **structurally shared**: a child, line or link that comes out the same as in the engine's previous layout keeps the very same object, so renderers can skip it by identity.
+
+## Filtering by your data
+
+A filter shows only the children that match: every substation of one region, say. Each property to filter by is a facet. [`dataFacets`](@core#dataFacets) makes one for every property found in any child's `meta.data`, so the filter follows the data instead of a list written by hand:
+
+```ts
+import {
+  DEFAULT_COMPOSITE_FACETS,
+  CompositeLayoutEngine,
+  dataFacets,
+  facetOptions,
+  filterLayout,
+  visibleChildIds
+} from '@sld-kit/core';
+
+const layout = new CompositeLayoutEngine().layout(composite);
+// Voltage, then one facet per data property: `data.region`, `data.owner.name`…
+const facets = [DEFAULT_COMPOSITE_FACETS[0], ...dataFacets(layout.children)];
+
+// What a filter UI lists: each value, with how many children it would show.
+const groups = facetOptions(layout.children, facets, { 'data.region': ['Example'] });
+
+// What the canvas draws: only the matching children, nothing moved.
+const shown = filterLayout(layout, visibleChildIds(layout.children, facets, { 'data.region': ['Example'] }));
+```
+
+Every value is matched as text:
+
+- A nested object becomes a dotted path (`owner.name`), up to `maxDepth` (3).
+- An array of strings, numbers or booleans gives the child several values.
+- Numbers and booleans match as their text (`"132"`, `"true"`).
+- `null`, `''`, `[]` and a missing property are the "none" option ([`FACET_NONE`](@core#FACET_NONE)).
+- Arrays of objects are left out.
+- A property where every value differs, such as an id, is left out once it has more than 20 values (`hideUniqueAbove`): a checkbox per child filters nothing.
+
+Facet keys get a `data.` prefix (`keyPrefix`), so they never clash with your own facets. The label is the path itself; pass `label` to word it your way. The scan covers every child, so a property only a few children have is still found, and each data object is read only once.
+
+When the data changes, a pick can belong to a facet that no longer exists. [`keepKnownFacets`](@core#keepKnownFacets) drops those picks, so they neither filter nor show as active. The adapters' `FilterPanel` and `CompositeFilter` already apply it.
+
+> [!TIP]
+> Treat `meta.data` as read-only and replace the object to change it. Facets remember each object they read, so a change made in place isn't seen.

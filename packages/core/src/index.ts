@@ -227,18 +227,21 @@ export {
 export {
   filterLayout,
   facetOptions,
+  dataFacets,
   visibleChildIds,
   facetsHiding,
   isFilterActive,
   activeFilterCount,
   toggleFacetValue,
   clearFacets,
+  keepKnownFacets,
   DEFAULT_COMPOSITE_FACETS,
   FACET_NONE,
   type CompositeFacet,
   type FilterSelection,
   type FacetOption,
-  type FacetOptions
+  type FacetOptions,
+  type DataFacetsOptions
 } from './composite/filter';
 export {
   childrenInView,

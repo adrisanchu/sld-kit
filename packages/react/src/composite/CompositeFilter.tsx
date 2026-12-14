@@ -7,6 +7,7 @@ import {
   clearFacets,
   facetOptions,
   isFilterActive,
+  keepKnownFacets,
   toggleFacetValue,
   visibleChildIds,
   type CompositeFacet,
@@ -61,19 +62,21 @@ export function FilterPanel({
   className = ''
 }: FilterPanelProps) {
   const L = useMemo(() => ({ ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels }), [labels]);
+  // Picks in a facet that isn't offered (any more) are ignored and dropped on the next change.
+  const picks = useMemo(() => keepKnownFacets(value, facets), [value, facets]);
   const groups = useMemo(
     () =>
-      facetOptions(layout.children, facets, value).filter(
+      facetOptions(layout.children, facets, picks).filter(
         (g) => g.options.length > 1 || g.options.some((o) => o.selected)
       ),
-    [layout, facets, value]
+    [layout, facets, picks]
   );
   const total = layout.children.length;
   const shown = useMemo(
-    () => visibleChildIds(layout.children, facets, value)?.size ?? total,
-    [layout, facets, value, total]
+    () => visibleChildIds(layout.children, facets, picks)?.size ?? total,
+    [layout, facets, picks, total]
   );
-  const active = isFilterActive(value);
+  const active = isFilterActive(picks);
 
   return (
     <div
@@ -107,7 +110,7 @@ export function FilterPanel({
                 <button
                   type="button"
                   className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                  onClick={() => onChange?.(clearFacets(value, [g.key]))}
+                  onClick={() => onChange?.(clearFacets(picks, [g.key]))}
                 >
                   {L.clearFacet}
                 </button>
@@ -125,7 +128,7 @@ export function FilterPanel({
                       type="checkbox"
                       className="peer sr-only"
                       checked={o.selected}
-                      onChange={() => onChange?.(toggleFacetValue(value, g.key, o.value))}
+                      onChange={() => onChange?.(toggleFacetValue(picks, g.key, o.value))}
                     />
                     <span
                       aria-hidden
@@ -149,7 +152,7 @@ export function FilterPanel({
           type="button"
           disabled={!active}
           className="rounded-md px-2 py-1 text-xs transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-          onClick={() => onChange?.(clearFacets(value))}
+          onClick={() => onChange?.(clearFacets(picks))}
         >
           {L.clearAll}
         </button>
@@ -203,7 +206,7 @@ export function CompositeFilter({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
-  const count = activeFilterCount(panel.value);
+  const count = activeFilterCount(keepKnownFacets(panel.value, panel.facets ?? DEFAULT_COMPOSITE_FACETS));
   const lit = open || active;
 
   // A press outside closes it.

@@ -34,6 +34,7 @@ import {
   visibleChildIds,
   facetsHiding,
   clearFacets,
+  keepKnownFacets,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -116,7 +117,7 @@ import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
 import { FilterPopover } from './editor/FilterPopover';
-import { FACETS } from './tags';
+import { facetsMemo } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { useThemeMode } from './theme';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
@@ -309,9 +310,16 @@ export default function App() {
   // re-layout). Search, drops and imports keep the full layout: search still
   // finds hidden substations, a drop never lands on one, an import goes right
   // of everything.
-  const [filter, setFilter] = useState<FilterSelection>({});
+  // The facets come from the data: voltage plus every property found in the
+  // substations' `meta.data`, looked at again only when a document changes. A
+  // pick in a facet that's gone (no substation has that property any more)
+  // is dropped, so it never filters or counts.
+  const [discoverFacets] = useState(facetsMemo);
+  const facets = useMemo(() => discoverFacets(fullLayout.children), [discoverFacets, fullLayout]);
+  const [picks, setFilter] = useState<FilterSelection>({});
+  const filter = useMemo(() => keepKnownFacets(picks, facets), [picks, facets]);
   const [filterOpen, setFilterOpen] = useState(false);
-  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, FACETS, filter), [fullLayout, filter]);
+  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, facets, filter), [fullLayout, facets, filter]);
   // Detail view only for a small set (core's `maxDetailChildren`): with more
   // substations shown, the canvas stays in box view and the toggle says why.
   // It lays out only the shown substations, so a filtered subset is quick.
@@ -1246,9 +1254,9 @@ export default function App() {
     // Hidden by the filter: clear the facets that hide it first, and say so.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId)) {
-      const keys = facetsHiding(child, FACETS, filter);
+      const keys = facetsHiding(child, facets, filter);
       setFilter((f) => clearFacets(f, keys));
-      const names = FACETS.filter((f) => keys.includes(f.key)).map((f) => f.label.toLowerCase());
+      const names = facets.filter((f) => keys.includes(f.key)).map((f) => f.label);
       setNotice(`Showing ${hit.label}: ${names.join(' and ')} filter cleared`);
     }
     if (tool === 'move') {
@@ -1287,6 +1295,8 @@ export default function App() {
   };
   const openComposite = (next: CompositeDocument) => {
     setComposite(next);
+    // Another grid, other data: its picks start empty.
+    setFilter({});
     setOpened({ ids: [], within: null });
     setStack(new CommandStack<CompositeDocument>());
     setFocusedId(null);
@@ -1656,6 +1666,7 @@ export default function App() {
           />
           <FilterPopover
             layout={fullLayout}
+            facets={facets}
             value={filter}
             onChange={setFilter}
             shown={layout.children.length}

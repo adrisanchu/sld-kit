@@ -496,15 +496,38 @@ document, not a command, nothing to undo.
 - **Facets.** `CompositeFacet = { key, label, value(child), compare? }`: one
   property to filter by. `value` returns a string, several (a child in two
   groups), or nothing (the `FACET_NONE` option). The accessor belongs to the
-  app, so it can read `meta.data`; core never does. `DEFAULT_COMPOSITE_FACETS`
-  uses the two `meta` fields core defines: voltage (`"400 kV"`) and substation.
+  app, so it can read `meta.data`. `DEFAULT_COMPOSITE_FACETS` uses the two
+  `meta` fields core defines: voltage (`"400 kV"`) and substation.
+- **Facets from the data.** `dataFacets(children, options)` is the one place
+  core reads `meta.data` (or what `options.data` returns), and only
+  generically: it lists the properties and stringifies their values, never
+  interprets them, so core stays domain-agnostic. Nested objects flatten to
+  dotted paths up to `maxDepth`, arrays of primitives give several values,
+  arrays of objects are skipped, and an all-distinct property (ids) is dropped
+  past `hideUniqueAbove`. It scans every child, not a sample (a property only a
+  few children have must still be found, and the counts read every child
+  anyway); no worker either, since the data is already in memory and cloning
+  it to a worker costs as much as the scan. Each data object's flattening is
+  cached in a `WeakMap` keyed by the object (and depth): layouts are
+  structurally shared, so a rescan after an edit only reads the changed
+  documents, and a facet's `value` reads the same cache. The cost of that: data
+  mutated in place isn't seen; replace the object instead.
 - **Selection.** `FilterSelection = Record<facetKey, string[]>`: values of one
   facet combine with OR, facets with AND; a facet with nothing picked doesn't
   filter. `isFilterActive` / `activeFilterCount` (e.g. for a badge).
+  `keepKnownFacets(selection, facets)` drops picks in facets that aren't
+  offered (data facets come and go with the data, or another composite is
+  opened); the adapters' `FilterPanel` / `CompositeFilter` apply it to the
+  value they get and emit the cleaned selection on the next change.
 - **Options.** `facetOptions(children, facets, selection)` lists each facet's
   values in natural order (`"132 kV"` before `"400 kV"`, none last), each with
   how many children it would show given the _other_ facets' picks, and whether
   it's picked. A picked value stays listed even when nothing has it any more.
+  One pass, O(children × facets): each facet is read once per child, then a
+  child failing no picked facet counts in every facet, one failing exactly one
+  counts only in that one (its own pick doesn't narrow its own counts), one
+  failing two counts nowhere. The earlier per-facet rescan was O(children ×
+  facets²), which data facets (dozens of them) made noticeable.
 - **Visibility.** `visibleChildIds(children, facets, selection)` is the set to
   show, or `null` when nothing filters. `facetsHiding(child, facets, selection)`
   names the facets that hide a child: clear them to show it again (e.g. when a

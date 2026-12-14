@@ -7,6 +7,7 @@
     clearFacets,
     facetOptions,
     isFilterActive,
+    keepKnownFacets,
     toggleFacetValue,
     visibleChildIds,
     type CompositeFacet,
@@ -47,12 +48,14 @@
   const dispatch = createEventDispatcher<{ change: FilterSelection; close: void }>();
 
   $: L = { ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels };
-  $: groups = facetOptions(layout.children, facets, value).filter(
+  // Picks in a facet that isn't offered (any more) are ignored and dropped on the next change.
+  $: picks = keepKnownFacets(value, facets);
+  $: groups = facetOptions(layout.children, facets, picks).filter(
     (g) => g.options.length > 1 || g.options.some((o) => o.selected)
   );
   $: total = layout.children.length;
-  $: shown = visibleChildIds(layout.children, facets, value)?.size ?? total;
-  $: active = isFilterActive(value);
+  $: shown = visibleChildIds(layout.children, facets, picks)?.size ?? total;
+  $: active = isFilterActive(picks);
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -87,7 +90,7 @@
             <button
               type="button"
               class="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-              on:click={() => dispatch('change', clearFacets(value, [g.key]))}
+              on:click={() => dispatch('change', clearFacets(picks, [g.key]))}
             >
               {L.clearFacet}
             </button>
@@ -106,7 +109,7 @@
                   type="checkbox"
                   class="peer sr-only"
                   checked={o.selected}
-                  on:change={() => dispatch('change', toggleFacetValue(value, g.key, o.value))}
+                  on:change={() => dispatch('change', toggleFacetValue(picks, g.key, o.value))}
                 />
                 <span
                   aria-hidden="true"
@@ -130,7 +133,7 @@
       type="button"
       disabled={!active}
       class="rounded-md px-2 py-1 text-xs transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-      on:click={() => dispatch('change', clearFacets(value))}
+      on:click={() => dispatch('change', clearFacets(picks))}
     >
       {L.clearAll}
     </button>
