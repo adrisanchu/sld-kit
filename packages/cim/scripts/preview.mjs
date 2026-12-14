@@ -5,7 +5,8 @@
  *
  *   pnpm --filter @sld-kit/cim preview <file.xml | folder>... [--out <folder>] [--columns name]
  *
- * Several files (EQ, its boundary set, SSH…) are read together, as one model;
+ * Several files (EQ, its boundary set, DL, SSH…) are read together, as one model
+ * (with a DL file, bays are placed as it draws them);
  * a folder adds its `*.xml` files. Paths are relative to where you ran the
  * command. Output (default: `sld-preview/` next to the first input):
  *

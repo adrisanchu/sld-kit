@@ -8,8 +8,10 @@ import type { CimScalar } from '../data';
 import { SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
 import type { CimGraph, CimObject } from '../model/graph';
 import { CGMES_NAMESPACES, CGMES_PROFILES } from './cgmes';
+import { classProfile, keyProfile, type CgmesProfile, type ProfileOf } from './profiles';
 
 export { CGMES_NAMESPACES, CGMES_PROFILES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
+export { DL_CLASSES, SSH_KEYS, type CgmesProfile, type ProfileOf } from './profiles';
 
 /** The `md:FullModel` header of the written file. */
 export interface CgmesXmlOptions {
@@ -29,26 +31,47 @@ export interface CgmesXmlOptions {
   description?: string;
   /** `md:Model.version`. Defaults to 1. */
   version?: number;
-  /** Profile URIs for `md:Model.profile`. Defaults to EQ. */
+  /** Profile URIs for `md:Model.profile`. Defaults to the URI of `profile`. */
   profiles?: readonly string[];
+  /**
+   * The profile to write: EQ (default), SSH or DL. One graph holds them all;
+   * each file is its slice (see {@link toCgmesFiles} to write them together).
+   */
+  profile?: CgmesProfile;
+  /** Model ids this file depends on (`md:Model.DependentOn`), e.g. the EQ file's for SSH and DL. */
+  dependentOn?: readonly string[];
+  /** Move classes or attributes to another profile than the default one. */
+  profileOf?: ProfileOf;
+}
+
+/** One file of {@link toCgmesFiles}. */
+export interface CgmesFile {
+  profile: CgmesProfile;
+  /** The model id (`md:FullModel rdf:about="urn:uuid:<id>"`). */
+  modelId: string;
+  xml: string;
 }
 
 /**
- * Write a CIM graph as a CGMES 3.0 RDF/XML instance file: an `md:FullModel`
- * header, then every object in graph order. Each object is written as
- * `<cim:Class rdf:ID="_<mRID>">` with its `IdentifiedObject.mRID` / `name`
- * (for identified classes), its attributes, enumerations
- * (`rdf:resource="<cim namespace>Enum.literal"`) and references
- * (`rdf:resource="#_<mRID>"`), each group sorted by key.
+ * Write a CIM graph as a CGMES 3.0 RDF/XML instance file of one profile: an
+ * `md:FullModel` header, then the profile's objects in graph order.
+ *
+ * - EQ and DL objects are written as `<cim:Class rdf:ID="_<mRID>">` with their
+ *   `IdentifiedObject.mRID` / `name` (for identified classes), attributes,
+ *   enumerations (`rdf:resource="<cim namespace>Enum.literal"`) and
+ *   references (`rdf:resource="#_<mRID>"`), each group sorted by key.
+ * - SSH values extend EQ objects: `<cim:Class rdf:about="#_<mRID>">` with only
+ *   their SSH keys (`Switch.open`, `ACDCTerminal.connected`…).
  *
  * A key or class with a prefix (`eu:IdentifiedObject.energyIdentCodeEic`) is
- * written as given; an unprefixed one gets `cim:`.
+ * written as given; an unprefixed one gets `cim:`. Objects a reader only saw
+ * extended (`partial`) are never defined.
  */
 export function toCgmesXml(graph: CimGraph, options: CgmesXmlOptions = {}): string {
   const created = options.created ?? new Date().toISOString();
-  const objects = graph.objects();
-  const modelId =
-    options.modelId ?? uuidv5(`model/${created}/${objects.map((o) => o.mRID).join(',')}`, SLD_KIT_CIM_NAMESPACE);
+  const profile = options.profile ?? 'EQ';
+  const objects = slice(graph, profile, options.profileOf);
+  const modelId = options.modelId ?? modelIdOf(objects, profile, created);
 
   const lines: string[] = ['<?xml version="1.0" encoding="utf-8"?>'];
   const xmlns = Object.entries(CGMES_NAMESPACES)
@@ -61,19 +84,76 @@ export function toCgmesXml(graph: CimGraph, options: CgmesXmlOptions = {}): stri
   lines.push(literal('md:Model.scenarioTime', options.scenarioTime ?? created));
   if (options.description) lines.push(literal('md:Model.description', options.description));
   lines.push(literal('md:Model.version', options.version ?? 1));
-  for (const profile of options.profiles ?? [CGMES_PROFILES.EQ]) lines.push(literal('md:Model.profile', profile));
+  for (const uri of options.profiles ?? [CGMES_PROFILES[profile]]) lines.push(literal('md:Model.profile', uri));
+  for (const id of options.dependentOn ?? [])
+    lines.push(`    <md:Model.DependentOn rdf:resource="urn:uuid:${escapeAttr(id)}"/>`);
   lines.push(literal('md:Model.modelingAuthoritySet', options.modelingAuthoritySet ?? 'urn:sld-kit'));
   lines.push('  </md:FullModel>');
 
-  for (const object of objects) lines.push(...writeObject(object));
+  for (const object of objects) lines.push(...writeObject(object, profile === 'SSH'));
   lines.push('</rdf:RDF>', '');
   return lines.join('\n');
 }
 
-function writeObject(object: CimObject): string[] {
+/**
+ * Write every profile a graph holds, one file each: EQ first, then SSH and DL
+ * when they have content (or the ones in `include`), each depending on EQ.
+ * They share `created`, so the set is reproducible.
+ */
+export function toCgmesFiles(
+  graph: CimGraph,
+  options: Omit<CgmesXmlOptions, 'profile' | 'profiles' | 'modelId' | 'dependentOn'> & {
+    /** The profiles to write. Default: EQ, plus every other profile the graph has objects for. */
+    include?: readonly CgmesProfile[];
+  } = {}
+): CgmesFile[] {
+  const created = options.created ?? new Date().toISOString();
+  const { include, ...rest } = options;
+  const profiles =
+    include ??
+    (['EQ', 'SSH', 'DL'] as const).filter((p) => p === 'EQ' || slice(graph, p, options.profileOf).length > 0);
+  const eqId = modelIdOf(slice(graph, 'EQ', options.profileOf), 'EQ', created);
+  return profiles.map((profile) => {
+    const modelId = modelIdOf(slice(graph, profile, options.profileOf), profile, created);
+    const xml = toCgmesXml(graph, {
+      ...rest,
+      created,
+      profile,
+      modelId,
+      ...(profile !== 'EQ' ? { dependentOn: [eqId] } : {})
+    });
+    return { profile, modelId, xml };
+  });
+}
+
+/** A profile's objects, in graph order; SSH objects carry only their SSH keys. */
+function slice(graph: CimGraph, profile: CgmesProfile, profileOf?: ProfileOf): CimObject[] {
+  const out: CimObject[] = [];
+  for (const o of graph.objects()) {
+    const keep = <T>(group: Record<string, T>) =>
+      Object.fromEntries(Object.entries(group).filter(([key]) => keyProfile(o.cls, key, profileOf) === profile));
+    if (profile === 'SSH') {
+      const part = { ...o, attrs: keep(o.attrs), enums: keep(o.enums), refs: keep(o.refs) };
+      if (Object.keys(part.attrs).length + Object.keys(part.enums).length + Object.keys(part.refs).length > 0) {
+        out.push(part);
+      }
+    } else if (!o.partial && classProfile(o.cls, profileOf) === profile) {
+      out.push({ ...o, attrs: keep(o.attrs), enums: keep(o.enums), refs: keep(o.refs) });
+    }
+  }
+  return out;
+}
+
+/** The default model id: derived from the profile, `created` and the objects written. EQ keeps the 0.1 derivation. */
+function modelIdOf(objects: CimObject[], profile: CgmesProfile, created: string): string {
+  const prefix = profile === 'EQ' ? 'model' : `model/${profile}`;
+  return uuidv5(`${prefix}/${created}/${objects.map((o) => o.mRID).join(',')}`, SLD_KIT_CIM_NAMESPACE);
+}
+
+function writeObject(object: CimObject, extension: boolean): string[] {
   const tag = qualify(object.cls);
-  const out = [`  <${tag} rdf:ID="_${escapeAttr(object.mRID)}">`];
-  if (object.identified) {
+  const out = [`  <${tag} ${extension ? 'rdf:about="#_' : 'rdf:ID="_'}${escapeAttr(object.mRID)}">`];
+  if (object.identified && !extension) {
     out.push(literal('cim:IdentifiedObject.mRID', object.mRID));
     if (object.name !== undefined) out.push(literal('cim:IdentifiedObject.name', object.name));
   }

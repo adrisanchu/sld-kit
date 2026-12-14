@@ -163,6 +163,18 @@ export const CIM_ISSUES = [
     code: 'CIM048',
     title: 'Voltage level not built',
     description: 'The diagram built for the voltage level is not valid (`params.reason`). The voltage level is skipped.'
+  },
+  {
+    code: 'CIM060',
+    title: 'Element not drawn',
+    description:
+      'The layout has no geometry for the element (or, without an element, could not lay the diagram out), so the Diagram Layout has no object for it.'
+  },
+  {
+    code: 'CIM061',
+    title: 'Composite not drawn',
+    description:
+      "A composite child (`elementId`) has no layout or wasn't exported, so the composite's diagram leaves it out. Without an element, the composite was laid out as boxes and has no diagram."
   }
 ] as const satisfies readonly CimIssueInfo[];
 

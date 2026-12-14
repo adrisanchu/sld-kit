@@ -1,18 +1,32 @@
-import type {
-  BusBarJson,
-  CompositeDocumentJson,
-  ConnectionJson,
-  DocumentResolver,
-  Endpoint,
-  ExternalAssetKind,
-  LineVertexJson,
-  PositionJson,
-  SldDocumentJson
+import {
+  CompositeLayoutEngine,
+  CompositeSerializer,
+  LayoutEngine,
+  Serializer,
+  type BusBarJson,
+  type CompositeDocumentJson,
+  type ConnectionJson,
+  type DocumentResolver,
+  type Endpoint,
+  type ExternalAssetKind,
+  type LineVertexJson,
+  type Point,
+  type PositionJson,
+  type SldDocumentJson,
+  type SldLayoutConfig
 } from '@sld-kit/core';
 import { cimData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
 import { CimGraph, type CimObject, type CimSource } from '../model/graph';
 import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
 import type { CimIssue, CimIssueCode } from '../issues';
+import {
+  drawnObjects,
+  roundCoordinate,
+  type DeviceDrawing,
+  type DiagramParts,
+  type DrawnDevice,
+  type DrawnObject
+} from './diagramLayout';
 import {
   resolveBayTemplate,
   type BayTemplate,
@@ -56,6 +70,24 @@ export interface ToCimOptions {
    * import returns the ones it read, see `fromCim`).
    */
   region?: { name?: string; subRegion?: string; mRID?: string; subRegionMRID?: string };
+  /**
+   * Also build the Diagram Layout profile (DL): a `Diagram` per voltage level
+   * (and one for a composite, with `compositeToCim`) whose `DiagramObject`s
+   * place every exported bus bar, bay, device and feeder where the layout
+   * draws them. Write it with `toCgmesXml(graph, { profile: 'DL' })` or
+   * `toCgmesFiles`; the EQ file doesn't change.
+   */
+  diagramLayout?: boolean | DiagramLayoutOptions;
+}
+
+/** Options for the Diagram Layout profile (see `ToCimOptions.diagramLayout`). */
+export interface DiagramLayoutOptions {
+  /** Template devices along their bay's box (`stem`, default), or left out (`omit`). */
+  devices?: DeviceDrawing;
+  /** The layout config the diagrams are drawn with (default `SLD_LAYOUT`, as the SVG export). */
+  layout?: SldLayoutConfig;
+  /** With `compositeToCim`: also a `Diagram` of the whole composite. Default `true`. */
+  composite?: boolean;
 }
 
 /** What a translation returns: the CIM graph, and everything it couldn't map. */
@@ -117,6 +149,7 @@ export function compositeToCim(
   }
   translator.prepare(docs);
   for (const doc of docs) translator.addDiagram(doc);
+  translator.drawComposite(composite, resolver);
   return translator.finish();
 }
 
@@ -139,6 +172,8 @@ interface DiagramScope {
   substation: CimObject;
   baseVoltage?: CimObject;
   kv?: number;
+  /** What the diagram became, for the Diagram Layout. */
+  parts: DiagramParts;
 }
 
 class Translator {
@@ -156,6 +191,8 @@ class Translator {
   private readonly substationData = new Map<string, CimObjectData>();
   private readonly baseVoltageData = new Map<number, CimObjectData>();
   private readonly substations = new Map<string, CimObject>();
+  /** Each translated diagram's parts, by document id (composites draw their children from them). */
+  private readonly drawnParts = new Map<string, DiagramParts>();
   private subRegion?: CimObject;
 
   constructor(private readonly options: ToCimOptions) {
@@ -243,7 +280,8 @@ class Translator {
       { documentId },
       cimData(doc.meta)
     );
-    const scope: DiagramScope = { doc, documentId, container, substation, baseVoltage, kv };
+    const parts: DiagramParts = { doc, bars: [], bays: [], feeders: [] };
+    const scope: DiagramScope = { doc, documentId, container, substation, baseVoltage, kv, parts };
 
     // Classify the connections: bay ↔ bar links, feeders, and what v1 skips.
     const bars = new Map<string, BusBarJson>();
@@ -296,12 +334,16 @@ class Translator {
       );
       this.terminal(section, 1, node, { documentId, elementId: bar.id });
       barNodes.set(bar.id, node);
+      parts.bars.push({ id: bar.id, object: section });
     }
 
     for (const position of positions.values()) {
       const linked = (barsOf.get(position.id) ?? []).sort((x, y) => x.row - y.row);
       this.bay(scope, position, linked, barNodes, feedersOf.get(position.id) ?? []);
     }
+
+    this.drawnParts.set(documentId, parts);
+    if (this.options.diagramLayout) this.drawDiagram(scope);
   }
 
   /** Close what needs every diagram: terminal numbering, transformer ends, open ends. */
@@ -454,8 +496,11 @@ class Translator {
       if (!found) throw new Error(`toCim: bus bar ${bar.id} has no node`);
       return found;
     };
+    const drawn: DrawnDevice[] = [];
     const busSwitch = (sw: TemplateSwitch, bar: BusBarJson, first: CimObject): void => {
-      device(sw, `${sw.role}:${bar.id}`, `${position.label}.${sw.role}.${bar.label}`, barNode(bar), first);
+      const role = `${sw.role}:${bar.id}`;
+      const object = device(sw, role, `${position.label}.${sw.role}.${bar.label}`, barNode(bar), first);
+      drawn.push({ object, role, kind: 'bus', barId: bar.id });
     };
 
     // Bus side.
@@ -472,7 +517,9 @@ class Translator {
     const chain: CimObject[] = [];
     for (const sw of template.chain) {
       const next = node();
-      chain.push(device(sw, sw.role, `${position.label}.${sw.role}`, current, next));
+      const object = device(sw, sw.role, `${position.label}.${sw.role}`, current, next);
+      chain.push(object);
+      drawn.push({ object, role: sw.role, kind: 'chain' });
       current = next;
     }
     const outgoing = current;
@@ -499,6 +546,7 @@ class Translator {
       obj.attrs['Switch.normalOpen'] ??= earth.normalOpen ?? true;
       obj.attrs['Switch.retained'] ??= false;
       this.terminal(obj, 1, earth.at === 'first' ? first : outgoing, source);
+      drawn.push({ object: obj, role: earth.role, kind: 'earthing', at: earth.at });
     }
 
     // Feeders on the outgoing node.
@@ -520,7 +568,151 @@ class Translator {
         source
       );
       obj.refs['AuxiliaryEquipment.Terminal'] = terminal.mRID;
+      drawn.push({ object: obj, role: aux.role, kind: 'auxiliary', anchor: aux.at });
     }
+
+    scope.parts.bays.push({
+      id: position.id,
+      object: bay,
+      barIds: bars.map((b) => b.id),
+      feederIds: feeders.map((f) => f.id),
+      devices: drawn
+    });
+    feeders.forEach((conn, i) => {
+      const equipment = this.graph.get(feederTerminals[i].refs['Terminal.ConductingEquipment']);
+      if (equipment) scope.parts.feeders.push({ id: conn.id, object: equipment });
+    });
+  }
+
+  // ── Diagram Layout ──────────────────────────────────────────────────────────
+
+  private layoutOptions(): DiagramLayoutOptions {
+    const option = this.options.diagramLayout;
+    return typeof option === 'object' ? option : {};
+  }
+
+  /** One `Diagram` for a voltage level, laid out as the SVG export draws it. */
+  private drawDiagram(scope: DiagramScope): void {
+    const { documentId, container, parts } = scope;
+    const options = this.layoutOptions();
+    let layout;
+    try {
+      layout = new LayoutEngine(options.layout).layout(Serializer.fromJSON(scope.doc));
+    } catch {
+      this.issue('CIM060', documentId);
+      return;
+    }
+    const diagram = this.add(
+      {
+        cls: 'Diagram',
+        mRID: this.ids.child(container.mRID, 'diagram'),
+        name: container.name,
+        enums: { 'Diagram.orientation': 'OrientationKind.negative' }
+      },
+      { documentId }
+    );
+    const objects = drawnObjects(parts, layout, options.devices ?? 'stem', (elementId) =>
+      this.issue('CIM060', documentId, elementId)
+    );
+    for (const drawn of objects) this.diagramObject(diagram, drawn, (p) => p, 0, { documentId });
+  }
+
+  /**
+   * One `Diagram` for a composite: each child's objects moved and turned as
+   * the composite places it. A line whose two halves meet through an
+   * auto-link is one polyline across both children.
+   */
+  drawComposite(composite: CompositeDocumentJson, resolver: DocumentResolver): void {
+    const options = this.layoutOptions();
+    if (!this.options.diagramLayout || options.composite === false) return;
+    const documentId = composite.meta.id;
+    const doc = CompositeSerializer.fromJSON(composite);
+    doc.resolveChildren(resolver);
+    const layout = new CompositeLayoutEngine(new LayoutEngine(options.layout)).layout(doc, { boxMode: false });
+    if (layout.boxMode) {
+      this.issue('CIM061', documentId);
+      return;
+    }
+    const diagram = this.add(
+      {
+        cls: 'Diagram',
+        mRID: this.ids.derive(`diagram/composite/${documentId}`),
+        name: composite.meta.name || documentId,
+        enums: { 'Diagram.orientation': 'OrientationKind.negative' }
+      },
+      { documentId }
+    );
+    type Placed = { drawn: DrawnObject; instanceId: string; rotation: number };
+    const placed: Placed[] = [];
+    const byTarget = new Map<string, Placed>();
+    for (const child of layout.children) {
+      const parts = this.drawnParts.get(child.instance.libraryId);
+      if (!child.layout || !parts) {
+        this.issue('CIM061', documentId, child.instance.id);
+        continue;
+      }
+      const objects = drawnObjects(parts, child.layout, options.devices ?? 'stem', () => undefined);
+      for (const drawn of objects) {
+        const world = { ...drawn, points: drawn.points.map((p) => child.transform.apply(p)) };
+        const seen = byTarget.get(drawn.target.mRID);
+        if (!seen) {
+          const entry = { drawn: world, instanceId: child.instance.id, rotation: child.instance.angleDeg };
+          byTarget.set(drawn.target.mRID, entry);
+          placed.push(entry);
+          continue;
+        }
+        // The other half of a line: join it through the link between the two children.
+        const link = layout.links.find(
+          (l) =>
+            l.connectionId === drawn.connectionId &&
+            [l.a.instanceId, l.b.instanceId].includes(seen.instanceId) &&
+            [l.a.instanceId, l.b.instanceId].includes(child.instance.id)
+        );
+        if (link && drawn.points.length > 1) {
+          const toward = link.a.instanceId === seen.instanceId ? link.points : [...link.points].reverse();
+          seen.drawn = { ...seen.drawn, points: [...seen.drawn.points, ...toward, ...[...world.points].reverse()] };
+        }
+      }
+    }
+    for (const { drawn, rotation } of placed) {
+      this.diagramObject(diagram, drawn, (p) => p, rotation, { documentId });
+    }
+  }
+
+  /** A `DiagramObject` and its points. */
+  private diagramObject(
+    diagram: CimObject,
+    drawn: DrawnObject,
+    transform: (p: Point) => Point,
+    rotation: number,
+    source: CimSource
+  ): void {
+    const object = this.add(
+      {
+        cls: 'DiagramObject',
+        mRID: this.ids.child(diagram.mRID, `object/${drawn.target.mRID}`),
+        name: drawn.target.name,
+        attrs: { 'DiagramObject.rotation': rotation, ...(drawn.polygon ? { 'DiagramObject.isPolygon': true } : {}) },
+        refs: { 'DiagramObject.Diagram': diagram.mRID, 'DiagramObject.IdentifiedObject': drawn.target.mRID }
+      },
+      source
+    );
+    drawn.points.forEach((point, i) => {
+      const p = transform(point);
+      this.graph.add({
+        mRID: this.ids.child(object.mRID, `p${i + 1}`),
+        cls: 'DiagramObjectPoint',
+        identified: false,
+        attrs: {
+          'DiagramObjectPoint.sequenceNumber': i + 1,
+          'DiagramObjectPoint.xPosition': roundCoordinate(p.x),
+          'DiagramObjectPoint.yPosition': roundCoordinate(p.y)
+        },
+        enums: {},
+        refs: { 'DiagramObjectPoint.DiagramObject': object.mRID },
+        source
+      });
+    });
   }
 
   private anchor(

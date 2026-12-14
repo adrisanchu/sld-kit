@@ -79,7 +79,7 @@ describe('fromCgmesXml', () => {
   <cim:Terminal rdf:ID="_t">
     <cim:Terminal.phases rdf:resource="${CGMES_NAMESPACES.cim}PhaseCode.ABC"/>
     <cim:Terminal.ConnectivityNode rdf:resource="urn:uuid:vl"/>
-    <cim:ACDCTerminal.connected rdf:resource="${CGMES_NAMESPACES.eu}Kind.x"/>
+    <cim:Terminal.kind rdf:resource="${CGMES_NAMESPACES.eu}Kind.x"/>
     <cim:Terminal.ConductingEquipment rdf:resource="#_vl"/>
     <cim:Terminal.other rdf:resource="http://example.com/Thing"/>
   </cim:Terminal>`)
@@ -90,7 +90,7 @@ describe('fromCgmesXml', () => {
     expect(t?.refs).toEqual({ 'Terminal.ConnectivityNode': 'vl', 'Terminal.ConductingEquipment': 'vl' });
     expect(t?.enums).toEqual({
       'Terminal.phases': 'PhaseCode.ABC',
-      'ACDCTerminal.connected': 'eu:Kind.x',
+      'Terminal.kind': 'eu:Kind.x',
       'Terminal.other': 'http://example.com/Thing'
     });
     // The writer gives the same URIs back.

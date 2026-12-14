@@ -13,6 +13,8 @@ export class GraphIndex {
   private readonly auxOfTerminal = new Map<string, CimObject[]>();
   private readonly namesOfObject = new Map<string, { name: CimName; object: CimObject }[]>();
   private readonly levelMemo = new Map<string, string | undefined>();
+  /** Diagram Layout: each object's points, from the first `DiagramObject` that shows it. */
+  private readonly drawn = new Map<string, { x: number; y: number }[]>();
 
   constructor(readonly graph: CimGraph) {
     const nameTypes = new Map<string, string>();
@@ -39,6 +41,41 @@ export class GraphIndex {
     for (const list of this.terminalsOfEquipment.values()) {
       list.sort((a, b) => sequence(a) - sequence(b));
     }
+
+    const pointsOf = new Map<string, { seq: number; x: number; y: number }[]>();
+    for (const o of graph.objects()) {
+      if (o.cls !== 'DiagramObjectPoint') continue;
+      const x = Number(o.attrs['DiagramObjectPoint.xPosition']);
+      const y = Number(o.attrs['DiagramObjectPoint.yPosition']);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const seq = Number(o.attrs['DiagramObjectPoint.sequenceNumber']);
+      push(pointsOf, o.refs['DiagramObjectPoint.DiagramObject'], { seq: Number.isFinite(seq) ? seq : 0, x, y });
+    }
+    for (const o of graph.objects()) {
+      const target = o.refs['DiagramObject.IdentifiedObject'];
+      if (o.cls !== 'DiagramObject' || !target || this.drawn.has(target)) continue;
+      const points = pointsOf.get(o.mRID);
+      if (points?.length)
+        this.drawn.set(
+          target,
+          points.sort((a, b) => a.seq - b.seq).map(({ x, y }) => ({ x, y }))
+        );
+    }
+  }
+
+  /** Where the Diagram Layout draws an object: the centre of its points, if a `DiagramObject` shows it. */
+  drawnAt(object: CimObject): { x: number; y: number } | undefined {
+    return centroid(this.drawn.get(object.mRID) ?? []);
+  }
+
+  /** The points the Diagram Layout draws an object with, in order. */
+  drawnPoints(object: CimObject): readonly { x: number; y: number }[] {
+    return this.drawn.get(object.mRID) ?? [];
+  }
+
+  /** Whether the graph has any Diagram Layout. */
+  get hasLayout(): boolean {
+    return this.drawn.size > 0;
   }
 
   get(mRID: string | undefined): CimObject | undefined {
@@ -114,6 +151,15 @@ const LEVEL_PATH = [
   'Name.IdentifiedObject',
   'Terminal.ConductingEquipment'
 ];
+
+/** The centre of some points; `undefined` for none. */
+export function centroid(points: readonly { x: number; y: number }[]): { x: number; y: number } | undefined {
+  if (points.length === 0) return undefined;
+  return {
+    x: points.reduce((a, p) => a + p.x, 0) / points.length,
+    y: points.reduce((a, p) => a + p.y, 0) / points.length
+  };
+}
 
 function sequence(terminal: CimObject): number {
   const n = Number(terminal.attrs['ACDCTerminal.sequenceNumber']);

@@ -3,6 +3,7 @@ import {
   COMPOSITE_SCHEMA_VERSION,
   EXTERNAL_ASSET_KINDS,
   LayoutEngine,
+  SLD_LAYOUT,
   Serializer,
   type BayPositionSpec,
   type BuildDocumentSpec,
@@ -11,7 +12,8 @@ import {
   type FeederSpec,
   type PositionJson,
   type PositionType,
-  type SldDocumentJson
+  type SldDocumentJson,
+  type SldLayoutConfig
 } from '@sld-kit/core';
 import type { CimData, CimObjectData, CimScalar } from '../data';
 import { isUuid, SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
@@ -30,7 +32,8 @@ import {
   type BayScan,
   type LevelContext
 } from './bays';
-import { GraphIndex } from './graphIndex';
+import { centroid, GraphIndex } from './graphIndex';
+import { classProfile, keyProfile } from '../rdf/profiles';
 
 /**
  * The feeder asset kind each CIM class is imported as by default: the inverse
@@ -72,8 +75,18 @@ export interface FromCimOptions {
   assetFor?: (cls: string) => ExternalAssetKind | undefined;
   /** The export's identity function (as on export), to tell derived mRIDs from pinned ones. */
   identity?: IdentityFn;
-  /** Column order of the bays: file order (default) or by name. */
-  columns?: 'file' | 'name';
+  /**
+   * Column order of the bays: as the Diagram Layout draws them when the graph
+   * has one (`layout`, the default; otherwise file order), file order, or by name.
+   */
+  columns?: 'layout' | 'file' | 'name';
+  /**
+   * The layout config a Diagram Layout was drawn with, when it came from
+   * sld-kit (default `SLD_LAYOUT`, as `toCim` draws). A bay outline of its box
+   * width tells such a drawing apart; its column pitch then restores empty
+   * columns between bays.
+   */
+  layout?: SldLayoutConfig;
   /** `createdAt` / `updatedAt` of the documents and composites. Default: now. */
   timestamp?: string;
 }
@@ -101,8 +114,10 @@ export interface CimImport {
  * - Feeders (`ACLineSegment`, `PowerTransformer`, …) become external
  *   connections whose id is the equipment's mRID, so the voltage levels a line
  *   or transformer joins share it, and composites link them.
- * - Placement is left to the layout: bus bars in file order, bays in columns
- *   below a single bar or between two, feeder directions derived.
+ * - Placement: bus bars in file order, bays in columns below a single bar or
+ *   between two, feeder directions left to the layout. With a Diagram Layout
+ *   (DL) in the graph, bars go top to bottom and bays above or below as drawn,
+ *   and columns keep the drawing's order and gaps.
  * - Element ids are the mRIDs, so exporting the result gives the same
  *   identities: for a file `toCim` wrote, the same EQ file byte for byte (with
  *   the same `created` and `region`).
@@ -185,6 +200,12 @@ class Importer {
 
     const contents = index.contents(vl);
     const bars = contents.filter((o) => o.cls === 'BusbarSection');
+    // With a Diagram Layout, bars go top to bottom as drawn (a bar's own object, or its node's).
+    const barY = bars.map((bar) => (index.drawnAt(bar) ?? this.nodeDrawnAt(bar))?.y);
+    if (barY.every((y) => y !== undefined)) {
+      const order = bars.map((bar, i) => ({ bar, y: barY[i] as number })).sort((a, b) => a.y - b.y);
+      bars.splice(0, bars.length, ...order.map((o) => o.bar));
+    }
     const barOfNode = new Map<string, CimObject>();
     for (const bar of bars) {
       const node = index.node(index.terminals(bar)[0]);
@@ -260,15 +281,19 @@ class Importer {
 
     const planned = ctx.scans.map((scan) => this.planPosition(scan, ctx));
 
-    // Rows: bus bars in file order, each bay in the slot its bars allow.
+    // Rows: bus bars in order, each bay in the slot its bars allow (on the
+    // side the Diagram Layout draws it, when there is one).
     const k = level.bars.length;
     const barIndex = new Map(level.bars.map((bar, i) => [bar.mRID, i]));
-    const slots = planned.map((p) =>
-      slotOf(
-        p.bars.map((b) => barIndex.get(b.mRID) ?? -1).filter((i) => i >= 0),
-        k
-      )
-    );
+    const drawnAt = planned.map((p) => this.bayDrawnAt(p.scan));
+    const slots = planned.map((p, i) => {
+      const own = p.bars.map((b) => barIndex.get(b.mRID) ?? -1).filter((b) => b >= 0);
+      const at = drawnAt[i];
+      const bar = own.length === 1 ? level.bars[own[0]] : undefined;
+      const barY = bar && (this.index.drawnAt(bar) ?? this.nodeDrawnAt(bar))?.y;
+      const side = at && barY !== undefined ? (at.y < barY ? 'above' : 'below') : undefined;
+      return slotOf(own, k, side);
+    });
     const offset = slots.some((s) => s.at === 'above') ? 1 : 0;
     const barRow = (i: number) => offset + 2 * i;
     const rowOf = (slot: Slot): number => {
@@ -277,14 +302,28 @@ class Importer {
       return 0; // above the first bar, or no bars at all
     };
 
-    // Columns: file order, or by name.
-    const columns = planned.map((_, i) => i);
-    if (this.options.columns === 'name') {
+    // Columns: as drawn, in file order, or by name. Two bays never share a cell.
+    const mode = this.options.columns ?? 'layout';
+    let columns = planned.map((_, i) => i);
+    if (mode === 'name') {
       const byName = [...planned.keys()].sort((a, b) =>
         planned[a].scan.label.localeCompare(planned[b].scan.label, undefined, { numeric: true })
       );
       byName.forEach((p, col) => (columns[p] = col));
+    } else if (mode === 'layout' && drawnAt.some((p) => p !== undefined)) {
+      columns = layoutColumns(
+        drawnAt.map((p) => p?.x),
+        this.sldKitPitch(planned.map((p) => p.scan))
+      );
     }
+    const taken = new Set<string>();
+    let next = Math.max(-1, ...columns) + 1;
+    columns = columns.map((col, i) => {
+      const cell = (c: number) => `${c}/${rowOf(slots[i])}`;
+      const free = taken.has(cell(col)) ? next++ : col;
+      taken.add(cell(free));
+      return free;
+    });
 
     const meta: BuildDocumentSpec['meta'] = { id: documentId, name: vl.name ?? '' };
     if (substation?.name !== undefined) meta.substation = substation.name;
@@ -328,10 +367,12 @@ class Importer {
           )
         ])
       );
+      // And the builder's links between bays stacked in one column: no bay connects to another.
+      const bays = new Set(planned.map((p) => p.scan.bay.mRID));
       json.elements = json.elements.filter((el) => {
         if (el.kind !== 'connection' || el.from.kind !== 'element' || el.to.kind !== 'element') return true;
         const [a, b] = [el.from.id, el.to.id];
-        return !(unwired.get(a)?.has(b) || unwired.get(b)?.has(a));
+        return !(unwired.get(a)?.has(b) || unwired.get(b)?.has(a) || (bays.has(a) && bays.has(b)));
       });
       // Deterministic ids for the links the builder minted.
       for (const el of json.elements) {
@@ -419,6 +460,31 @@ class Importer {
     if (Object.keys(cim).length > 0) planned.data = { cim };
     if (feederObject && asset) planned.feeder = this.feederSpec(feederObject, asset, ctx);
     return planned;
+  }
+
+  /** Where the Diagram Layout draws a bay: its own object, else the centre of its devices'. */
+  private bayDrawnAt(scan: BayScan): { x: number; y: number } | undefined {
+    const own = this.index.drawnAt(scan.bay);
+    if (own) return own;
+    return centroid(devicesOf(scan).flatMap((d) => this.index.drawnAt(d) ?? []));
+  }
+
+  /** The column pitch of a drawing sld-kit made (a bay outline of the layout's box width), else `undefined`. */
+  private sldKitPitch(scans: BayScan[]): number | undefined {
+    const cfg = this.options.layout ?? SLD_LAYOUT;
+    const ours = scans.some((scan) => {
+      const points = this.index.drawnPoints(scan.bay);
+      if (points.length !== 4) return false;
+      const xs = points.map((p) => p.x);
+      return Math.abs(Math.max(...xs) - Math.min(...xs) - cfg.positionBoxWidth) < 0.01;
+    });
+    return ours ? cfg.cellWidth + cfg.cellGapX : undefined;
+  }
+
+  /** Where the Diagram Layout draws a bus bar's node. */
+  private nodeDrawnAt(bar: CimObject): { x: number; y: number } | undefined {
+    const node = this.index.get(this.index.node(this.index.terminals(bar)[0]));
+    return node && this.index.drawnAt(node);
   }
 
   // ── Feeders ───────────────────────────────────────────────────────────────
@@ -609,7 +675,8 @@ class Importer {
     const notKept = new Map<string, { documentId: string; cls: string; count: number }>();
     const changed = new Map<string, { documentId: string; cls: string; count: number; keys: Set<string> }>();
     for (const o of this.graph.objects()) {
-      if (o.partial || this.explained.has(o.mRID)) continue;
+      // Only the equipment (EQ) side: layouts and steady-state values are read, not re-exported here.
+      if (o.partial || this.explained.has(o.mRID) || classProfile(o.cls) !== 'EQ') continue;
       const level = this.index.levelOf(o);
       const documentId = (level && this.documentOfLevel.get(level)) ?? '';
       const key = `${documentId}/${o.cls}`;
@@ -620,7 +687,7 @@ class Importer {
         notKept.set(key, entry);
         continue;
       }
-      const keys = differences(o, r);
+      const keys = differences(o, r).filter((key) => key === 'class' || keyProfile(o.cls, key) === 'EQ');
       if (keys.length === 0) continue;
       const entry = changed.get(key) ?? { documentId, cls: o.cls, count: 0, keys: new Set<string>() };
       entry.count += 1;
@@ -669,15 +736,42 @@ const COMPOSITE_GAP = 80;
  */
 type Slot = { at: 'none' | 'above' | 'below'; wired: number[] } | { at: 'between'; i: number; wired: number[] };
 
-function slotOf(bars: number[], k: number): Slot {
+function slotOf(bars: number[], k: number, side?: 'above' | 'below'): Slot {
   if (k === 0) return { at: 'none', wired: [] };
   const own = [...new Set(bars)].sort((a, b) => a - b);
   const pair = own.find((i) => own.includes(i + 1));
   if (pair !== undefined) return { at: 'between', i: pair, wired: [pair, pair + 1] };
   const first = own[0];
+  if (first !== undefined && side === 'above') {
+    return first === 0 ? { at: 'above', wired: [0] } : { at: 'between', i: first - 1, wired: [first - 1, first] };
+  }
+  if (first !== undefined && side === 'below') {
+    return first === k - 1 ? { at: 'below', wired: [k - 1] } : { at: 'between', i: first, wired: [first, first + 1] };
+  }
   if (first === undefined || k === 1 || first === k - 1) return { at: 'below', wired: [k - 1] };
   if (first === 0) return { at: 'above', wired: [0] };
   return { at: 'between', i: first, wired: [first, first + 1] };
+}
+
+/**
+ * Columns from drawn x positions: one column per pitch (the layout's own when
+ * sld-kit drew it, else the smallest gap between distinct positions), so gaps
+ * come back as empty columns. Bays the layout doesn't draw go after the others.
+ */
+function layoutColumns(xs: (number | undefined)[], knownPitch?: number): number[] {
+  const drawn = [...new Set(xs.filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
+  const gaps = drawn
+    .slice(1)
+    .map((x, i) => x - drawn[i])
+    .filter((g) => g > 1);
+  const pitch = Math.min(
+    knownPitch ?? Infinity,
+    ...gaps,
+    ...(knownPitch === undefined && gaps.length === 0 ? [1] : [])
+  );
+  const columns = xs.map((x) => (x === undefined ? undefined : Math.round((x - drawn[0]) / pitch)));
+  let next = Math.max(-1, ...columns.filter((c): c is number => c !== undefined)) + 1;
+  return columns.map((c) => c ?? next++);
 }
 
 /** The document a `bayTemplate` hook sees during import: the meta and the bus bars. */

@@ -16,11 +16,13 @@ export const CIM16_NAMESPACE = 'http://iec.ch/TC57/2013/CIM-schema-cim16#';
 
 /** CGMES 3.0 profile URIs, as written to `md:Model.profile`. */
 export const CGMES_PROFILES = {
-  EQ: 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0'
+  EQ: 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0',
+  SSH: 'http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0',
+  DL: 'http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0'
 } as const;
 
 /**
  * The classes that are not `IdentifiedObject`s: written without
  * `IdentifiedObject.mRID` / `name`, and read back with `identified: false`.
  */
-export const NON_IDENTIFIED_CLASSES: ReadonlySet<string> = new Set(['Name', 'NameType']);
+export const NON_IDENTIFIED_CLASSES: ReadonlySet<string> = new Set(['Name', 'NameType', 'DiagramObjectPoint']);
