@@ -227,6 +227,7 @@ export {
 export {
   filterLayout,
   facetOptions,
+  dataFacets,
   visibleChildIds,
   facetsHiding,
   isFilterActive,
@@ -238,7 +239,8 @@ export {
   type CompositeFacet,
   type FilterSelection,
   type FacetOption,
-  type FacetOptions
+  type FacetOptions,
+  type DataFacetsOptions
 } from './composite/filter';
 export {
   childrenInView,

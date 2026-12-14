@@ -13,13 +13,16 @@ import {
   activeFilterCount,
   buildDocument,
   clearFacets,
+  dataFacets,
   toggleFacetValue,
   facetOptions,
   facetsHiding,
   filterLayout,
   isFilterActive,
   visibleChildIds,
-  type CompositeFacet
+  type ChildLayout,
+  type CompositeFacet,
+  type FilterSelection
 } from '../src';
 
 type Tags = { community?: string; status?: string; groups?: string[] };
@@ -241,5 +244,150 @@ describe('toggleFacetValue / clearFacets', () => {
     expect(clearFacets(sel, ['status'])).toEqual({ community: ['North'] });
     expect(clearFacets(sel)).toEqual({});
     expect(sel).toEqual({ community: ['North'], status: ['connected'] }); // untouched
+  });
+});
+
+/** A stand-in child: only `instance.resolved.meta.data` is read by `dataFacets`. */
+const child = (id: string, data: unknown) =>
+  ({ instance: { id, resolved: { meta: { data } } } }) as unknown as ChildLayout;
+
+describe('dataFacets', () => {
+  it('makes a facet of every property, nested ones as dotted paths, values as text', () => {
+    const kids = [
+      child('a', { region: 'North', kv: 132, live: true, owner: { name: 'Acme', site: { code: 'X1' } } }),
+      child('b', { region: 'South', tags: ['red', 'blue', null], owner: { name: 'Beta' } }),
+      child('c', undefined)
+    ];
+    const facets = dataFacets(kids);
+    expect(facets.map((f) => f.key)).toEqual([
+      'data.region',
+      'data.kv',
+      'data.live',
+      'data.owner.name',
+      'data.owner.site.code',
+      'data.tags'
+    ]);
+    expect(facets[3].label).toBe('owner.name');
+    const [, kv, live, , , tags] = facetOptions(kids, facets);
+    expect(kv.options.map((o) => o.value)).toEqual(['132', FACET_NONE]);
+    expect(live.options.map((o) => o.value)).toEqual(['true', FACET_NONE]);
+    expect(tags.options).toEqual([
+      { value: 'blue', count: 1, selected: false },
+      { value: 'red', count: 1, selected: false },
+      { value: FACET_NONE, count: 2, selected: false }
+    ]);
+  });
+
+  it('finds a property only one child has, and counts the rest as none', () => {
+    const kids = Array.from({ length: 500 }, (_, i) => child(`k${i}`, i === 377 ? { rare: 'yes' } : { common: 'x' }));
+    const facets = dataFacets(kids);
+    expect(facets.map((f) => f.key)).toEqual(['data.common', 'data.rare']);
+    const [, rare] = facetOptions(kids, facets);
+    expect(rare.options).toEqual([
+      { value: 'yes', count: 1, selected: false },
+      { value: FACET_NONE, count: 499, selected: false }
+    ]);
+  });
+
+  it('treats null, empty text and empty arrays as none', () => {
+    const kids = [child('a', { x: null }), child('b', { x: '' }), child('c', { x: [] }), child('d', { x: 'v' })];
+    const [x] = facetOptions(kids, dataFacets(kids));
+    expect(x.options).toEqual([
+      { value: 'v', count: 1, selected: false },
+      { value: FACET_NONE, count: 3, selected: false }
+    ]);
+  });
+
+  it('leaves out arrays of objects and objects past maxDepth', () => {
+    const kids = [child('a', { list: [{ n: 1 }], mixed: ['a', { n: 1 }], deep: { a: { b: { c: 'too deep' } } } })];
+    expect(dataFacets(kids).map((f) => f.key)).toEqual([]);
+    expect(dataFacets(kids, { maxDepth: 4 }).map((f) => f.key)).toEqual(['data.deep.a.b.c']);
+  });
+
+  it('hides a property where every value differs, past hideUniqueAbove', () => {
+    const kids = Array.from({ length: 30 }, (_, i) => child(`k${i}`, { id: `ID-${i}`, zone: `Z${i % 3}` }));
+    expect(dataFacets(kids).map((f) => f.key)).toEqual(['data.zone']);
+    expect(dataFacets(kids, { hideUniqueAbove: Infinity }).map((f) => f.key)).toEqual(['data.id', 'data.zone']);
+    // A few unique values are still a useful filter.
+    expect(dataFacets(kids.slice(0, 5)).map((f) => f.key)).toEqual(['data.id', 'data.zone']);
+  });
+
+  it('takes a custom accessor, prefix and label', () => {
+    const kids = [child('a', null)];
+    const facets = dataFacets(kids, {
+      data: () => ({ owner: 'Acme' }),
+      keyPrefix: 'tag:',
+      label: (p) => p.toUpperCase()
+    });
+    expect(facets.map((f) => [f.key, f.label])).toEqual([['tag:owner', 'OWNER']]);
+    expect(facets[0].value(kids[0])).toEqual(['Acme']);
+  });
+
+  it('reads each data object once, however often it is asked', () => {
+    let reads = 0;
+    const data = {
+      get region() {
+        reads++;
+        return 'North';
+      }
+    };
+    const kids = [child('a', data)];
+    const facets = dataFacets(kids);
+    dataFacets(kids);
+    facetOptions(kids, facets, { 'data.region': ['North'] });
+    visibleChildIds(kids, facets, { 'data.region': ['North'] });
+    expect(reads).toBe(1);
+  });
+
+  it('works on a real layout, reading meta.data', () => {
+    const facets = dataFacets(layout.children);
+    expect(facets.map((f) => f.key)).toEqual(['data.community', 'data.status', 'data.groups']);
+    expect(ids(visibleChildIds(layout.children, facets, { 'data.groups': ['y'] }))).toEqual(['a', 'c']);
+  });
+});
+
+describe('facetOptions counts', () => {
+  /** The straightforward definition: a child counts for a facet when it passes every OTHER facet. */
+  const reference = (kids: readonly ChildLayout[], facets: readonly CompositeFacet[], selection: FilterSelection) =>
+    facets.map((f) => {
+      const counts = new Map<string, number>();
+      for (const k of kids) {
+        const others = facets.filter((o) => o.key !== f.key);
+        const through = visibleChildIds([k], others, clearFacets(selection, [f.key]))?.size !== 0;
+        const raw = f.value(k);
+        const list = (typeof raw === 'string' ? [raw] : (raw ?? [])).filter((x) => x !== FACET_NONE);
+        for (const v of list.length ? new Set(list) : [FACET_NONE])
+          counts.set(v, (counts.get(v) ?? 0) + (through ? 1 : 0));
+      }
+      for (const v of selection[f.key] ?? []) if (!counts.has(v)) counts.set(v, 0);
+      return Object.fromEntries(counts);
+    });
+
+  it('match the per-facet definition with many facets and picks', () => {
+    // A small deterministic PRNG, so the case is the same every run.
+    let seed = 7;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
+    const kids = Array.from({ length: 300 }, (_, i) =>
+      child(
+        `k${i}`,
+        Object.fromEntries(
+          Array.from({ length: 8 }, (_, p) => [
+            `p${p}`,
+            rnd(5) === 0 ? null : rnd(3) === 0 ? [`v${rnd(4)}`, `v${rnd(4)}`] : `v${rnd(4)}`
+          ])
+        )
+      )
+    );
+    const facets = dataFacets(kids);
+    expect(facets).toHaveLength(8);
+    for (let round = 0; round < 20; round++) {
+      let selection: FilterSelection = {};
+      for (const f of facets)
+        if (rnd(2)) selection = toggleFacetValue(selection, f.key, rnd(5) ? `v${rnd(4)}` : FACET_NONE);
+      const got = facetOptions(kids, facets, selection).map((g) =>
+        Object.fromEntries(g.options.map((o) => [o.value, o.count]))
+      );
+      expect(got).toEqual(reference(kids, facets, selection));
+    }
   });
 });
