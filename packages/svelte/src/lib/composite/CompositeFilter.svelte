@@ -5,6 +5,7 @@
   import {
     DEFAULT_COMPOSITE_FACETS,
     activeFilterCount,
+    keepKnownFacets,
     type CompositeFacet,
     type CompositeLayout,
     type FilterSelection
@@ -42,7 +43,7 @@
 
   const dispatch = createEventDispatcher<{ change: FilterSelection; open: void }>();
   $: L = { ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels };
-  $: count = activeFilterCount(value);
+  $: count = activeFilterCount(keepKnownFacets(value, facets));
 
   let open = false;
   let root: HTMLDivElement;
