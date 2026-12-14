@@ -1,6 +1,6 @@
 # @sld-kit/cim — CIM interchange
 
-Translates sld-kit documents into CIM (IEC 61970 / 61968), writes CGMES RDF/XML and reads it back. **Peer on `@sld-kit/core` only** (the format comes with it); one runtime dep, `fast-xml-parser`, for the reader only; ESM-only, Node ≥ 20. Design and mapping: `design/adr/0004-cim-package.md`.
+Translates sld-kit documents into CIM (IEC 61970 / 61968), writes CGMES RDF/XML and reads it back. **Peer on `@sld-kit/core` only** (the format comes with it); one runtime dep, `fast-xml-parser`, for the reader only; ESM-only, Node ≥ 20. Design and mapping: `design/adr/0004-cim-package.md` (export), `0006-cim-import-and-profiles.md` (import and the other profiles), `0005-bay-devices.md` (proposed device drawing).
 
 ```bash
 pnpm --filter @sld-kit/cim test          # vitest
