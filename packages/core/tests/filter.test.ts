@@ -14,6 +14,7 @@ import {
   buildDocument,
   clearFacets,
   dataFacets,
+  keepKnownFacets,
   toggleFacetValue,
   facetOptions,
   facetsHiding,
@@ -237,6 +238,14 @@ describe('toggleFacetValue / clearFacets', () => {
     expect(one).toEqual({ community: ['North'] });
     expect(toggleFacetValue(one, 'community', 'South')).toEqual({ community: ['North', 'South'] });
     expect(toggleFacetValue(one, 'community', 'North')).toEqual({});
+  });
+
+  it('keeps only the picks of known facets, the same object when all are', () => {
+    const sel = { community: ['North'], gone: ['x'] };
+    expect(keepKnownFacets(sel, FACETS)).toEqual({ community: ['North'] });
+    const known = { community: ['North'] };
+    expect(keepKnownFacets(known, FACETS)).toBe(known);
+    expect(keepKnownFacets(sel, [])).toEqual({});
   });
 
   it('clears some facets, or all', () => {

@@ -234,6 +234,7 @@ export {
   activeFilterCount,
   toggleFacetValue,
   clearFacets,
+  keepKnownFacets,
   DEFAULT_COMPOSITE_FACETS,
   FACET_NONE,
   type CompositeFacet,

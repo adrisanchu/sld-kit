@@ -34,6 +34,7 @@ import {
   visibleChildIds,
   facetsHiding,
   clearFacets,
+  keepKnownFacets,
   UpdateLineKindCommand,
   TransformChildCommand,
   newId,
@@ -116,7 +117,7 @@ import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
 import { FilterPopover } from './editor/FilterPopover';
-import { facetsMemo, knownPicks } from './tags';
+import { facetsMemo } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { useThemeMode } from './theme';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
@@ -316,7 +317,7 @@ export default function App() {
   const [discoverFacets] = useState(facetsMemo);
   const facets = useMemo(() => discoverFacets(fullLayout.children), [discoverFacets, fullLayout]);
   const [picks, setFilter] = useState<FilterSelection>({});
-  const filter = useMemo(() => knownPicks(picks, facets), [picks, facets]);
+  const filter = useMemo(() => keepKnownFacets(picks, facets), [picks, facets]);
   const [filterOpen, setFilterOpen] = useState(false);
   const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, facets, filter), [fullLayout, facets, filter]);
   // Detail view only for a small set (core's `maxDetailChildren`): with more

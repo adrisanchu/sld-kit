@@ -1,11 +1,4 @@
-import {
-  DEFAULT_COMPOSITE_FACETS,
-  clearFacets,
-  dataFacets,
-  type ChildLayout,
-  type CompositeFacet,
-  type FilterSelection
-} from '@sld-kit/core';
+import { DEFAULT_COMPOSITE_FACETS, dataFacets, type ChildLayout, type CompositeFacet } from '@sld-kit/core';
 
 /**
  * What this app tags each substation with, in its document's `meta.data` (the
@@ -52,14 +45,4 @@ export function facetsMemo(): (children: readonly ChildLayout[]) => CompositeFac
     last = { datas, facets: facetsFor(children) };
     return last.facets;
   };
-}
-
-/**
- * The selection without picks in facets that no longer exist (a property no
- * substation has any more), so they neither filter nor count; the same object
- * when there are none.
- */
-export function knownPicks(selection: FilterSelection, facets: readonly CompositeFacet[]): FilterSelection {
-  const gone = Object.keys(selection).filter((k) => !facets.some((f) => f.key === k));
-  return gone.length ? clearFacets(selection, gone) : selection;
 }

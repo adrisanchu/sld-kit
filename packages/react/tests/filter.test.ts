@@ -91,12 +91,29 @@ describe('FilterPanel', () => {
     click(el.querySelector('section[aria-label="Area"] button')!);
     expect(onChange).toHaveBeenCalledWith({ status: ['on'] });
   });
+
+  it('ignores picks in a facet it isn’t given, and drops them on the next change', () => {
+    const onChange = vi.fn();
+    const el = render(createElement(FilterPanel, { layout, facets: FACETS, value: { gone: ['x'] }, onChange }));
+    expect(el.textContent).toContain('All 4 shown');
+    click(checkbox(el, 'north'));
+    expect(onChange).toHaveBeenLastCalledWith({ area: ['north'] });
+  });
 });
 
 describe('CompositeFilter', () => {
   it('counts the picks on its badge and opens the default panel', () => {
     const el = render(createElement(CompositeFilter, { layout, facets: FACETS, value: { area: ['north', 'west'] } }));
     expect(el.querySelector('.sld-filter-badge')?.textContent).toBe('2');
+    click(el.querySelector('button')!);
+    expect(el.querySelector('.sld-filter')).not.toBeNull();
+  });
+
+  it('leaves picks in unknown facets off its badge', () => {
+    const el = render(
+      createElement(CompositeFilter, { layout, facets: FACETS, value: { gone: ['x'], area: ['north'] } })
+    );
+    expect(el.querySelector('.sld-filter-badge')?.textContent).toBe('1');
     click(el.querySelector('button')!);
     expect(el.querySelector('.sld-filter')).not.toBeNull();
   });

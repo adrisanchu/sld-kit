@@ -122,6 +122,19 @@ export function clearFacets(selection: FilterSelection, keys?: readonly string[]
 }
 
 /**
+ * The selection without picks in facets that aren't in `facets` (e.g. a data
+ * property no child has any more, or the facets of another composite), so a
+ * stale pick neither filters, counts nor keeps a filter looking active. Returns
+ * `selection` itself when every pick is known, so it's safe to derive on each
+ * render.
+ */
+export function keepKnownFacets(selection: FilterSelection, facets: readonly CompositeFacet[]): FilterSelection {
+  const known = new Set(facets.map((f) => f.key));
+  const gone = Object.keys(selection).filter((k) => !known.has(k));
+  return gone.length ? clearFacets(selection, gone) : selection;
+}
+
+/**
  * Every facet's options, for a filter UI: each value any child has, with how
  * many children it would show given the other facets' picks ("contextual"
  * counts, so a UI can say what a click will do), and whether it's picked. A
