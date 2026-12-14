@@ -15,6 +15,7 @@
 
   const facts = [
     { k: 'Stable mRIDs', v: 'export twice, get the same file' },
+    { k: 'Round trip', v: 'import a file, export it again: the same file' },
     { k: 'Bay templates', v: 'generic defaults, or your own rules per bay type' },
     { k: 'Coded issues', v: 'what it cannot map is reported, never guessed' }
   ];
@@ -144,15 +145,18 @@
   <div class="flex flex-col justify-center">
     <div class="flex flex-wrap items-center gap-2">
       <p class="font-mono text-xs text-primary">@sld-kit/cim</p>
-      <span class="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">CGMES 3.0 · EQ</span>
+      <span class="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+        >CGMES 3.0 · EQ · SSH · DL · GL</span
+      >
       <span class="rounded border border-dashed px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">opt-in</span>
     </div>
     <h3 class="mt-3 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
-      Hand the grid model over, as CIM.
+      Hand the grid model over, and take it back, as CIM.
     </h3>
     <p class="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
-      Export your diagrams as a CGMES equipment file for grid-model, planning and BIM tools. Every bay expands into its
-      devices, connected the way you drew them, under a permanent identity.
+      Export your diagrams as CGMES files for grid-model, planning and BIM tools: every bay expanded into its devices,
+      connected the way you drew them, under a permanent identity, with the switching state, the drawing and the map.
+      Import CGMES files back into diagrams, placed as the file draws them.
     </p>
 
     <ul class="mt-5 space-y-2 text-sm">
@@ -172,6 +176,12 @@
     <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
       <a href="{base}/docs/cim/" class="group inline-flex items-center gap-1 text-sm font-medium text-primary">
         Read the CIM docs <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+      </a>
+      <a
+        href="{base}/showcase"
+        class="group inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        Try the import <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
       </a>
       <a
         href="{GITHUB_URL}/tree/main/packages/cim"

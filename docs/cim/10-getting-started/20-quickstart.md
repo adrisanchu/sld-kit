@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Build two voltage levels of a substation, translate them into a CIM graph, read the issues and write a CGMES EQ file.
+description: Build two voltage levels of a substation, export them as a CGMES EQ file, read the issues, then read the file back into diagrams.
 ---
 
 This exports the 400 kV and 220 kV levels of the fictional "Example" substation, joined by a transformer, as one EQ file.
@@ -92,6 +92,45 @@ graph.ofClass('PowerTransformerEnd').length; // 2
 graph.ofClass('Breaker').map((b) => b.name); // ['L1.breaker', 'T1.breaker', 'T1.breaker']
 ```
 
+## Read it back
+
+[`fromCgmesXml`](@cim#fromCgmesXml), in `@sld-kit/cim/read`, reads one or more CGMES files into a graph; [`fromCim`](@cim#fromCim) turns the graph into diagrams:
+
+```ts
+/// file: import-cim.ts
+import { readFileSync } from 'node:fs';
+import { fromCim, toCim } from '@sld-kit/cim';
+import { toCgmesXml } from '@sld-kit/cim/rdf';
+import { fromCgmesXml } from '@sld-kit/cim/read';
+
+const { graph } = fromCgmesXml(readFileSync('example.eq.xml', 'utf8'));
+const { documents, composites, region, issues } = fromCim(graph);
+
+documents.map((d) => d.meta.name); // ['400 kV', '220 kV']
+composites[0].children.length; // 2: the Example substation, its levels side by side
+issues; // []: everything came back
+
+// The same diagrams again: exporting them writes the same file, byte for byte.
+const again = toCgmesXml(toCim(documents, { region }).graph, { created: '2026-01-01T00:00:00Z' });
+```
+
+Each bay comes back as a position of the type whose template matches its devices (`L1` a `line`, `T1` a `transformer`), with its state, and every element's id is its mRID. [Importing CIM](/docs/cim/guides/importing-cim/) covers files from other tools.
+
+## Every profile at once
+
+Ask for the switching state and the layout too, and [`toCgmesFiles`](@cim#toCgmesFiles) writes one file per profile, each depending on the EQ file:
+
+```ts
+import { toCgmesFiles } from '@sld-kit/cim/rdf';
+
+const { graph } = toCim([Serializer.toJSON(hv), Serializer.toJSON(mv)], { ssh: true, diagramLayout: true });
+for (const file of toCgmesFiles(graph, { created: '2026-01-01T00:00:00Z' })) {
+  writeFileSync(`example.${file.profile.toLowerCase()}.xml`, file.xml); // eq, ssh, dl
+}
+```
+
+The EQ file is the same with or without them.
+
 ## A composite
 
 For a composite, [`compositeToCim`](@cim#compositeToCim) resolves the children the way the composite engine does, then translates them together. A line drawn between two children's feeders also counts as one asset, like a shared feeder id:
@@ -107,3 +146,4 @@ const { graph, issues } = compositeToCim(compositeJson, resolver);
 
 - [What gets exported](/docs/cim/guides/what-gets-exported/): the mapping, object by object.
 - [Bay templates](/docs/cim/guides/bay-templates/): change which devices a bay expands into.
+- [Importing CIM](/docs/cim/guides/importing-cim/): files from other tools, placement and what's reported.

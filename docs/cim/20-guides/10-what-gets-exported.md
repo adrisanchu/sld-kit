@@ -56,6 +56,14 @@ const { graph } = toCim(diagrams, {
 });
 ```
 
+## Beyond the equipment
+
+The EQ file is the equipment. Options add the other profiles, each in a file of its own that depends on it:
+
+- [Switching state](/docs/cim/guides/switching-state/) (SSH): whether each switch is open now.
+- [Diagram layout and locations](/docs/cim/guides/diagram-layout-and-locations/) (DL, GL): the drawing and the map.
+- [Assets](/docs/cim/guides/assets/): the physical units installed.
+
 ## What isn't mapped
 
 Breaker-and-a-half diameters (bays wired to each other), bus sections (bars wired to each other) and phases other than `ABC` are not in the first version. They come back as [issues](/docs/cim/reference/issue-codes/), and the rest of the diagram still exports.

@@ -8,16 +8,22 @@
  * (South 400 / West 400) but are trimmed to read well on their own.
  *
  * The `cim` example is a diagram file instead of code: the visitor edits JSON,
- * and `runCimExample` turns it into the SVG and the CGMES EQ export.
+ * and `runCimExample` turns it into the SVG and the CGMES files. The
+ * `cim-import` one goes the other way: the visitor edits a CGMES EQ file (the
+ * export of the same diagram), and `runCimImport` turns it back into JSON + SVG.
  */
 import { buildDocument, Serializer, type SldDocumentJson } from '@sld-kit/core';
+import { toCim } from '@sld-kit/cim';
+import { toCgmesXml } from '@sld-kit/cim/rdf';
 
 export interface ShowcaseExample {
   id: string;
   label: string;
   description: string;
-  /** What the visitor edits: builder code (default) or a diagram file for the CIM export. */
-  kind?: 'code' | 'cim';
+  /** What the visitor edits: builder code (default), a diagram file (CIM export) or a CGMES file (CIM import). */
+  kind?: 'code' | 'cim' | 'cim-import';
+  /** The editor pane's file name. */
+  file: string;
   code: string;
 }
 
@@ -81,6 +87,10 @@ const cimDiagram = (() => {
   const { id, name, substation, voltageKv } = json.meta;
   return diagramFile({ ...json, meta: { id, name, substation, voltageKv } } as SldDocumentJson);
 })();
+
+/** The CIM import seed: the CIM export of the same diagram, with a fixed creation time. */
+export const CIM_SEED_CREATED = '2026-01-01T00:00:00Z';
+const cimEq = toCgmesXml(toCim(JSON.parse(cimDiagram) as SldDocumentJson).graph, { created: CIM_SEED_CREATED });
 
 const declarative = `import { buildDocument } from '@sld-kit/core';
 
@@ -177,6 +187,7 @@ export const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     label: 'Declarative builder',
     description:
       'Describe bus bars and columns of bays; `buildDocument` handles the grid, series-wiring, auto-naming and validation.',
+    file: 'builder.ts',
     code: declarative
   },
   {
@@ -184,6 +195,7 @@ export const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     label: 'Explicit + autoWire',
     description:
       'Place every element by hand with the `.of` factories, then let `autoWire` size the grid and wire each bay to its column.',
+    file: 'builder.ts',
     code: explicit
   },
   {
@@ -191,6 +203,7 @@ export const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     label: 'Theming',
     description:
       'The persisted model carries no colours. Pass a partial `theme` at export time to restyle any position type or structural stroke.',
+    file: 'builder.ts',
     code: theming
   },
   {
@@ -198,7 +211,17 @@ export const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     label: 'CIM export',
     kind: 'cim',
     description:
-      'Edit a diagram file: `@sld-kit/cim` exports it as a CGMES 3.0 equipment (EQ) file, every bay expanded into its devices, with coded issues for what it cannot map.',
+      'Edit a diagram file: `@sld-kit/cim` exports it as CGMES 3.0 files: the equipment (EQ), every bay expanded into its devices, its switching state (SSH) and its diagram layout (DL), with coded issues for what it cannot map.',
+    file: 'example-400.json',
     code: cimDiagram
+  },
+  {
+    id: 'cim-import',
+    label: 'CIM import',
+    kind: 'cim-import',
+    description:
+      'Edit a CGMES equipment (EQ) file: `@sld-kit/cim` reads it back into a diagram, recognising each bay from its devices, and lists what it could not keep. It starts as the export of the CIM export tab, so it comes back as the same diagram.',
+    file: 'example-400.eq.xml',
+    code: cimEq
   }
 ];

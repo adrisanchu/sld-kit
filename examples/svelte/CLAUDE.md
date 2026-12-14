@@ -11,7 +11,7 @@ Two kinds of route, on purpose:
 
 Content is plain markdown in the repo's `docs/` (see `docs/CLAUDE.md` for writing it). At build time:
 
-- `scripts/docs-api.mjs` (`docs:api`, run by `dev` and `build`) writes TypeDoc JSON for every documented package (`src/lib/docs/packages.ts`; cim with both its entry points) to `src/lib/server/docs/generated/` (gitignored; needs the packages built).
+- `scripts/docs-api.mjs` (`docs:api`, run by `dev` and `build`) writes TypeDoc JSON for every documented package (`src/lib/docs/packages.ts`; cim with its three entry points) to `src/lib/server/docs/generated/` (gitignored; needs the packages built).
 - `src/lib/server/docs/content.ts` reads `docs/<pkg>/NN-section/NN-page.md` into the nav tree; `api.ts` turns TypeDoc JSON into reference markdown, one category per source file (`CATEGORY_RULES`: a new source file with no rule **fails the build**); `markdown.ts` renders with `marked` + Shiki and expands the placeholders.
 - The prerender crawler follows every link: a broken internal link or an unknown `@core#Symbol` fails the build. `/box/` (the React build merged at deploy) is the one ignored 404.
 - `/docs/schema/rules/` redirects to the rules page (schema 0.1.0's JSON Schema links there).

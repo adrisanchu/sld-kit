@@ -16,14 +16,18 @@
  * This is a client-only static demo, so evaluating the visitor's own code in
  * their own browser via `new Function` is acceptable.
  *
- * The CIM example takes a diagram file instead of code (`runCimExample`): the
- * JSON goes through `Serializer.fromJSON` (validated), then to the SVG and,
- * through `@sld-kit/cim`, to a CGMES EQ file plus the translator's issues.
+ * The CIM examples take a file instead of code. `runCimExample` reads a diagram
+ * file (validated by `Serializer.fromJSON`) and derives its SVG and, through
+ * `@sld-kit/cim`, its CGMES files (EQ, SSH, DL) plus the translator's issues.
+ * `runCimImport` goes the other way: a CGMES file through `fromCgmesXml` and
+ * `fromCim` to the diagram JSON and its SVG, plus the reader's and the
+ * import's issues.
  */
 import * as sldCore from '@sld-kit/core';
 import type { SldDocument, SvgExportOptions } from '@sld-kit/core';
-import { CIM_ISSUES, toCim } from '@sld-kit/cim';
-import { toCgmesXml } from '@sld-kit/cim/rdf';
+import { CIM_ISSUES, fromCim, toCim, type CimIssue } from '@sld-kit/cim';
+import { toCgmesFiles, type CgmesProfile } from '@sld-kit/cim/rdf';
+import { fromCgmesXml } from '@sld-kit/cim/read';
 import { transform } from 'sucrase';
 
 export interface RunResult {
@@ -45,11 +49,24 @@ export interface CimRunIssue {
 export interface CimRunResult {
   /** `SvgExporter.export(doc)`, or `null` on error. */
   svg: string | null;
-  /** `toCgmesXml(toCim(json).graph)`, or `null` on error. */
-  xml: string | null;
+  /** `toCgmesFiles(toCim(json, { ssh, diagramLayout }).graph)`, by profile; empty on error. */
+  files: Partial<Record<CgmesProfile, string>>;
   issues: CimRunIssue[];
   error: string | null;
 }
+
+export interface CimImportResult {
+  /** The imported diagram's JSON (or, for several voltage levels, every diagram and the grid composite). */
+  json: string | null;
+  /** The diagram's SVG, or the grid composite's when the file has several voltage levels. */
+  svg: string | null;
+  issues: CimRunIssue[];
+  error: string | null;
+}
+
+const issueTitles = new Map<string, string>(CIM_ISSUES.map((i) => [i.code, i.title]));
+const labelIssues = (issues: CimIssue[]): CimRunIssue[] =>
+  issues.map((i) => ({ code: i.code, title: issueTitles.get(i.code) ?? i.code, elementId: i.elementId }));
 
 interface ExampleModule {
   doc?: unknown;
@@ -87,21 +104,43 @@ export function runExample(code: string): RunResult {
   }
 }
 
-/** Parse + validate a diagram file and derive its SVG and its CIM (CGMES EQ) export. */
+/** Parse + validate a diagram file and derive its SVG and its CIM files (CGMES EQ, SSH, DL). */
 export function runCimExample(text: string): CimRunResult {
   try {
     const doc = sldCore.Serializer.fromJSON(JSON.parse(text));
     const svg = new sldCore.SvgExporter().export(doc);
-    const { graph, issues } = toCim(sldCore.Serializer.toJSON(doc));
-    const xml = toCgmesXml(graph, { created: new Date().toISOString() });
-    const titles = new Map<string, string>(CIM_ISSUES.map((i) => [i.code, i.title]));
-    return {
-      svg,
-      xml,
-      issues: issues.map((i) => ({ code: i.code, title: titles.get(i.code) ?? i.code, elementId: i.elementId })),
-      error: null
-    };
+    const { graph, issues } = toCim(sldCore.Serializer.toJSON(doc), { ssh: true, diagramLayout: true });
+    const files = Object.fromEntries(
+      toCgmesFiles(graph, { created: new Date().toISOString() }).map((f) => [f.profile, f.xml])
+    );
+    return { svg, files, issues: labelIssues(issues), error: null };
   } catch (err) {
-    return { svg: null, xml: null, issues: [], error: err instanceof Error ? err.message : String(err) };
+    return { svg: null, files: {}, issues: [], error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Read a CGMES file and import it: the diagram JSON, its SVG, and what couldn't be read or kept. */
+export function runCimImport(xml: string, timestamp: string): CimImportResult {
+  try {
+    const read = fromCgmesXml(xml);
+    const imported = fromCim(read.graph, { timestamp });
+    const issues = labelIssues([...read.issues, ...imported.issues]);
+    const [first] = imported.documents;
+    if (!first) {
+      const reason = read.issues.find((i) => i.code === 'CIM030')?.params?.reason;
+      throw new Error(reason ? `The file could not be read: ${reason}` : 'The file has no voltage level to import.');
+    }
+    if (imported.documents.length === 1) {
+      const svg = new sldCore.SvgExporter().export(sldCore.Serializer.fromJSON(first));
+      return { json: JSON.stringify(first, null, 2), svg, issues, error: null };
+    }
+    const resolver = new sldCore.MapResolver(new Map(imported.documents.map((d) => [d.meta.id, d])));
+    const grid = sldCore.CompositeSerializer.fromJSON(imported.grid);
+    grid.resolveChildren(resolver);
+    const svg = new sldCore.CompositeSvgExporter().export(grid);
+    const json = JSON.stringify({ documents: imported.documents, composites: imported.composites }, null, 2);
+    return { json, svg, issues, error: null };
+  } catch (err) {
+    return { json: null, svg: null, issues: [], error: err instanceof Error ? err.message : String(err) };
   }
 }
