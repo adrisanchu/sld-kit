@@ -1,6 +1,7 @@
 import {
   arrangeByAnchors,
   buildDocument,
+  projectLocations,
   COMPOSITE_SCHEMA_VERSION,
   EXTERNAL_ASSET_KINDS,
   LayoutEngine,
@@ -84,6 +85,13 @@ export interface FromCimOptions {
    * differ (`both`).
    */
   positionState?: PositionStateMode;
+  /**
+   * How composites arrange their voltage levels: as the Diagram Layout draws
+   * them, else by their map positions (`layout`, the default), or by map
+   * positions first (`geography`). Map positions are `meta.location`, read
+   * from the GL profile.
+   */
+  arrange?: 'layout' | 'geography';
   /**
    * Column order of the bays: as the Diagram Layout draws them when the graph
    * has one (`layout`, the default; otherwise file order), file order, or by name.
@@ -366,6 +374,8 @@ class Importer {
     const meta: BuildDocumentSpec['meta'] = { id: documentId, name: vl.name ?? '' };
     if (substation?.name !== undefined) meta.substation = substation.name;
     if (kv !== undefined) meta.voltageKv = kv;
+    const location = (substation && this.places().get(substation.mRID)) ?? this.index.geoPointsOf(vl)[0];
+    if (location) meta.location = location;
     const metaCim = this.metaData(vl, substation, baseVoltage, kv);
     if (metaCim) meta.data = { cim: metaCim };
 
@@ -574,6 +584,91 @@ class Importer {
     return [...overall.keys()]
       .filter((diagram) => here(diagram) >= 2)
       .sort((a, b) => here(b) - here(a) || (overall.get(b) ?? 0) - (overall.get(a) ?? 0))[0];
+  }
+
+  /**
+   * Anchors to arrange some diagrams by, by document id: where the best
+   * Diagram Layout diagram draws them, or their projected map positions
+   * (`meta.location`), in `arrange` order; the first source that places at
+   * least two of them wins.
+   */
+  private anchorsFor(docs: SldDocumentJson[]): Map<string, { x: number; y: number }> {
+    const fromLayout = () => {
+      const diagram = docs.length > 1 ? this.bestDiagram(docs.map((doc) => doc.meta.id)) : undefined;
+      const out = new Map<string, { x: number; y: number }>();
+      for (const doc of docs) {
+        const p = diagram ? this.levelAnchors.get(doc.meta.id)?.get(diagram) : undefined;
+        if (p) out.set(doc.meta.id, p);
+      }
+      return out;
+    };
+    const fromMap = () => {
+      const located = docs.filter((doc) => doc.meta.location);
+      const points = projectLocations(located.map((doc) => doc.meta.location as { lat: number; lng: number }));
+      return new Map(located.map((doc, i) => [doc.meta.id, points[i]]));
+    };
+    const sources = this.options.arrange === 'geography' ? [fromMap, fromLayout] : [fromLayout, fromMap];
+    for (const source of sources) {
+      const anchors = source();
+      if (anchors.size > 1) return anchors;
+    }
+    return new Map();
+  }
+
+  private placesMemo?: Map<string, { lat: number; lng: number }>;
+
+  /**
+   * Where each substation is on the map (GL), by mRID: its own `Location`, or
+   * else the average of the ends of the lines located on the map that reach
+   * it (a line's route starts at one end and finishes at the other; each line
+   * is turned to whichever way fits the substations' other lines best).
+   */
+  private places(): Map<string, { lat: number; lng: number }> {
+    if (this.placesMemo) return this.placesMemo;
+    const places = new Map<string, { lat: number; lng: number }>();
+    const substationOf = (terminal: CimObject) => {
+      const level = this.index.levelOf(terminal);
+      return level ? this.index.get(level)?.refs['VoltageLevel.Substation'] : undefined;
+    };
+    // Each located two-ended line: its route's two ends, and the substations at its terminals.
+    const lines: { ends: [{ lat: number; lng: number }, { lat: number; lng: number }]; subs: [string, string] }[] = [];
+    for (const object of this.index.located()) {
+      if (object.cls === 'Substation') {
+        const own = this.index.geoPointsOf(object)[0];
+        if (own) places.set(object.mRID, own);
+        continue;
+      }
+      const points = this.index.geoPointsOf(object);
+      const subs = this.index.terminals(object).map(substationOf);
+      if (points.length < 2 || subs.length !== 2 || !subs[0] || !subs[1] || subs[0] === subs[1]) continue;
+      lines.push({ ends: [points[0], points[points.length - 1]], subs: [subs[0], subs[1]] });
+    }
+    const average = (flip: boolean[]) => {
+      const sums = new Map<string, { lat: number; lng: number; n: number }>();
+      lines.forEach((line, i) => {
+        line.subs.forEach((sub, end) => {
+          const p = line.ends[flip[i] ? 1 - end : end];
+          const s = sums.get(sub) ?? { lat: 0, lng: 0, n: 0 };
+          sums.set(sub, { lat: s.lat + p.lat, lng: s.lng + p.lng, n: s.n + 1 });
+        });
+      });
+      return new Map([...sums].map(([sub, s]) => [sub, { lat: s.lat / s.n, lng: s.lng / s.n }]));
+    };
+    const distance = (a: { lat: number; lng: number }, b?: { lat: number; lng: number }) =>
+      b ? Math.hypot(a.lat - b.lat, a.lng - b.lng) : 0;
+    let flip = lines.map(() => false);
+    for (let pass = 0; pass < 3; pass++) {
+      const guess = average(flip);
+      const at = (sub: string) => places.get(sub) ?? guess.get(sub);
+      flip = lines.map(
+        (line) =>
+          distance(line.ends[1], at(line.subs[0])) + distance(line.ends[0], at(line.subs[1])) <
+          distance(line.ends[0], at(line.subs[0])) + distance(line.ends[1], at(line.subs[1]))
+      );
+    }
+    for (const [sub, p] of average(flip)) if (!places.has(sub)) places.set(sub, p);
+    this.placesMemo = places;
+    return places;
   }
 
   /** Where the Diagram Layout draws a bus bar's node. */
@@ -803,20 +898,27 @@ class Importer {
       angleDeg: 0
     });
 
-    // Diagrams one Diagram Layout diagram draws are arranged as it draws them;
-    // the rest are packed in shelves below, a substation's levels side by side.
-    const diagram = docs.length > 1 ? this.bestDiagram(docs.map((doc) => doc.meta.id)) : undefined;
-    const anchorOf = (doc: SldDocumentJson) => (diagram ? this.levelAnchors.get(doc.meta.id)?.get(diagram) : undefined);
-    const drawn = docs.filter((doc) => anchorOf(doc) !== undefined);
+    // Diagrams a Diagram Layout diagram draws are arranged as it draws them,
+    // or by their map positions (whichever comes first in `arrange` and covers
+    // two of them); the rest are packed in shelves below, a substation's
+    // levels side by side.
     const at = new Map<string, { x: number; y: number }>();
     let top = 0;
-    if (drawn.length > 1) {
+    const anchors = this.anchorsFor(docs);
+    if (anchors.size > 1) {
       const placed = arrangeByAnchors(
-        drawn.map((doc) => ({ id: doc.meta.id, anchor: anchorOf(doc) as { x: number; y: number }, size: size(doc) })),
+        docs
+          .filter((doc) => anchors.has(doc.meta.id))
+          .map((doc) => ({
+            id: doc.meta.id,
+            anchor: anchors.get(doc.meta.id) as { x: number; y: number },
+            size: size(doc)
+          })),
         { gap: COMPOSITE_GAP }
       );
-      for (const doc of drawn) {
-        const p = placed.get(doc.meta.id) ?? { x: 0, y: 0 };
+      for (const doc of docs) {
+        const p = placed.get(doc.meta.id);
+        if (!p) continue;
         at.set(doc.meta.id, p);
         top = Math.max(top, p.y + size(doc).height + COMPOSITE_GAP);
       }

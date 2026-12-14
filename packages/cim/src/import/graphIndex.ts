@@ -12,6 +12,8 @@ export class GraphIndex {
   private readonly contained = new Map<string, CimObject[]>();
   private readonly auxOfTerminal = new Map<string, CimObject[]>();
   private readonly assetsOf = new Map<string, CimObject[]>();
+  private readonly locationsOf = new Map<string, CimObject[]>();
+  private readonly pointsOfLocation = new Map<string, CimObject[]>();
   private readonly namesOfObject = new Map<string, { name: CimName; object: CimObject }[]>();
   private readonly levelMemo = new Map<string, string | undefined>();
   /** Diagram Layout: each object's points, from the first `DiagramObject` that shows it. */
@@ -37,6 +39,8 @@ export class GraphIndex {
       push(this.contained, refs['VoltageLevel.Substation'], o);
       push(this.auxOfTerminal, refs['AuxiliaryEquipment.Terminal'], o);
       if (o.cls === 'Asset') push(this.assetsOf, refs['Asset.PowerSystemResources'], o);
+      if (o.cls === 'Location') push(this.locationsOf, refs['Location.PowerSystemResources'], o);
+      if (o.cls === 'PositionPoint') push(this.pointsOfLocation, refs['PositionPoint.Location'], o);
       if (o.cls === 'Name' && refs['Name.IdentifiedObject']) {
         const name = { type: nameTypes.get(refs['Name.NameType']) ?? '', name: String(o.attrs['Name.name'] ?? '') };
         push(this.namesOfObject, refs['Name.IdentifiedObject'], { name, object: o });
@@ -121,6 +125,35 @@ export class GraphIndex {
   /** The `Asset` installed in an equipment (the first, when there are several). */
   assetOf(equipment: CimObject): CimObject | undefined {
     return this.assetsOf.get(equipment.mRID)?.[0];
+  }
+
+  /**
+   * Where an object is on the map (GL): the points of its first `Location`
+   * that is in WGS84 (or names no coordinate system), in order, those in range.
+   */
+  geoPointsOf(object: CimObject): { lat: number; lng: number }[] {
+    for (const location of this.locationsOf.get(object.mRID) ?? []) {
+      const crs = this.get(location.refs['Location.CoordinateSystem']);
+      const urn = crs ? String(crs.attrs['CoordinateSystem.crsUrn'] ?? '') : '';
+      if (crs && !/(^|:)(EPSG::?)?4326$/.test(urn)) continue;
+      const points = [...(this.pointsOfLocation.get(location.mRID) ?? [])]
+        .sort(
+          (a, b) =>
+            Number(a.attrs['PositionPoint.sequenceNumber'] ?? 0) - Number(b.attrs['PositionPoint.sequenceNumber'] ?? 0)
+        )
+        .map((p) => ({
+          lat: Number(p.attrs['PositionPoint.yPosition']),
+          lng: Number(p.attrs['PositionPoint.xPosition'])
+        }))
+        .filter((p) => Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+      if (points.length > 0) return points;
+    }
+    return [];
+  }
+
+  /** The objects the GL profile locates, in file order. */
+  located(): CimObject[] {
+    return [...this.locationsOf.keys()].flatMap((id) => this.get(id) ?? []);
   }
 
   /** An object's extra names, in file order. */

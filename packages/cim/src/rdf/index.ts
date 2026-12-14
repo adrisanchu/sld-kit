@@ -10,8 +10,15 @@ import type { CimGraph, CimObject } from '../model/graph';
 import { ASSET_PROFILE_URI, CGMES_NAMESPACES, CGMES_PROFILES } from './cgmes';
 import { classProfile, keyProfile, type CgmesProfile, type ProfileOf } from './profiles';
 
-export { ASSET_PROFILE_URI, CGMES_NAMESPACES, CGMES_PROFILES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
-export { ASSET_CLASSES, DL_CLASSES, SSH_KEYS, type CgmesProfile, type ProfileOf } from './profiles';
+export {
+  ASSET_PROFILE_URI,
+  CGMES_NAMESPACES,
+  CGMES_PROFILES,
+  CIM16_NAMESPACE,
+  NON_IDENTIFIED_CLASSES,
+  WGS84_CRS_URN
+} from './cgmes';
+export { ASSET_CLASSES, DL_CLASSES, GL_CLASSES, SSH_KEYS, type CgmesProfile, type ProfileOf } from './profiles';
 
 /** The `md:FullModel` header of the written file. */
 export interface CgmesXmlOptions {
@@ -96,7 +103,7 @@ export function toCgmesXml(graph: CimGraph, options: CgmesXmlOptions = {}): stri
 }
 
 /**
- * Write every profile a graph holds, one file each: EQ first, then SSH and DL
+ * Write every profile a graph holds, one file each: EQ first, then SSH, DL, GL and AS
  * when they have content (or the ones in `include`), each depending on EQ.
  * They share `created`, so the set is reproducible.
  */
@@ -111,7 +118,9 @@ export function toCgmesFiles(
   const { include, ...rest } = options;
   const profiles =
     include ??
-    (['EQ', 'SSH', 'DL', 'AS'] as const).filter((p) => p === 'EQ' || slice(graph, p, options.profileOf).length > 0);
+    (['EQ', 'SSH', 'DL', 'GL', 'AS'] as const).filter(
+      (p) => p === 'EQ' || slice(graph, p, options.profileOf).length > 0
+    );
   const eqId = modelIdOf(slice(graph, 'EQ', options.profileOf), 'EQ', created);
   return profiles.map((profile) => {
     const modelId = modelIdOf(slice(graph, profile, options.profileOf), profile, created);

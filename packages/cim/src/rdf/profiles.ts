@@ -7,9 +7,9 @@
 
 /**
  * The profiles the writer can slice a graph into: the CGMES ones (EQ, SSH,
- * DL) and `AS`, the IEC 61968 asset side, which CGMES has no profile for.
+ * DL, GL) and `AS`, the IEC 61968 asset side, which CGMES has no profile for.
  */
-export type CgmesProfile = 'EQ' | 'SSH' | 'DL' | 'AS';
+export type CgmesProfile = 'EQ' | 'SSH' | 'DL' | 'GL' | 'AS';
 
 /** Decide a class's profile (`key` absent) or an attribute's (`key` set); `undefined` for the default. */
 export type ProfileOf = (cls: string, key?: string) => CgmesProfile | undefined;
@@ -25,6 +25,9 @@ export const DL_CLASSES: ReadonlySet<string> = new Set([
   'TextDiagramObject',
   'VisibilityLayer'
 ]);
+
+/** The Geographical Location classes. */
+export const GL_CLASSES: ReadonlySet<string> = new Set(['Location', 'PositionPoint', 'CoordinateSystem']);
 
 /** The asset classes (IEC 61968) the AS slice carries, besides every `…Info` class. */
 export const ASSET_CLASSES: ReadonlySet<string> = new Set(['Asset', 'ProductAssetModel', 'Manufacturer', 'AssetInfo']);
@@ -55,11 +58,12 @@ export const SSH_KEYS: ReadonlySet<string> = new Set([
   'PowerElectronicsConnection.q'
 ]);
 
-/** The profile of a class: DL for diagram layout classes, AS for asset classes, else EQ. */
+/** The profile of a class: DL for diagram layout classes, GL for locations, AS for asset classes, else EQ. */
 export function classProfile(cls: string, profileOf?: ProfileOf): CgmesProfile {
   const own = profileOf?.(cls);
   if (own) return own;
   if (DL_CLASSES.has(cls)) return 'DL';
+  if (GL_CLASSES.has(cls)) return 'GL';
   if (ASSET_CLASSES.has(cls) || /Info$/.test(cls)) return 'AS';
   return 'EQ';
 }

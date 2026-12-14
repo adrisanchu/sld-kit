@@ -3,10 +3,11 @@
  * Preview a CIM import: read CGMES RDF/XML files, import them with `fromCim`,
  * and write what came out, ready to look at.
  *
- *   pnpm --filter @sld-kit/cim preview <file.xml | folder>... [--out <folder>] [--columns name]
+ *   pnpm --filter @sld-kit/cim preview <file.xml | folder>... [--out <folder>] [--columns name] [--arrange geography]
  *
  * Several files (EQ, its boundary set, DL, SSH…) are read together, as one model
- * (with a DL file, bays are placed as it draws them);
+ * (with a DL file, bays are placed as it draws them; with a GL file, voltage
+ * levels get map positions, and composites use them when no DL draws them);
  * a folder adds its `*.xml` files. Paths are relative to where you ran the
  * command. Output (default: `sld-preview/` next to the first input):
  *
@@ -39,13 +40,17 @@ const args = process.argv.slice(2);
 const inputs = [];
 let out;
 let columns;
+let arrange;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--out') out = resolve(cwd, args[++i]);
   else if (args[i] === '--columns') columns = args[++i];
+  else if (args[i] === '--arrange') arrange = args[++i];
   else inputs.push(resolve(cwd, args[i]));
 }
 if (inputs.length === 0) {
-  console.error('Usage: pnpm --filter @sld-kit/cim preview <file.xml | folder>... [--out <folder>] [--columns name]');
+  console.error(
+    'Usage: pnpm --filter @sld-kit/cim preview <file.xml | folder>... [--out <folder>] [--columns name] [--arrange geography]'
+  );
   process.exit(1);
 }
 const files = inputs.flatMap((path) =>
@@ -62,7 +67,7 @@ mkdirSync(out, { recursive: true });
 // ── Read, import ────────────────────────────────────────────────────────────
 const started = performance.now();
 const read = fromCgmesXml(files.map((f) => readFileSync(f, 'utf8')));
-const imported = fromCim(read.graph, { ...(columns ? { columns } : {}) });
+const imported = fromCim(read.graph, { ...(columns ? { columns } : {}), ...(arrange ? { arrange } : {}) });
 const seconds = ((performance.now() - started) / 1000).toFixed(2);
 
 const titles = new Map(CIM_ISSUES.map((i) => [i.code, i.title]));
@@ -165,7 +170,7 @@ ${read.graph.size} objects read in ${seconds}s · ${imported.documents.length} v
   .join('')}</table>
 ${issueList(issues.filter((i) => !imported.documents.some((d) => d.meta.id === i.documentId)))}
 <h2>Grid</h2>
-<div class="card"><span class="meta">Every voltage level, arranged as the Diagram Layout draws them (else substations packed in shelves). <a href="grid.json">grid.json</a></span>
+<div class="card"><span class="meta">Every voltage level, arranged as the Diagram Layout draws them, else by map position (GL), else in shelves. <a href="grid.json">grid.json</a></span>
 ${gridSvg ? '<img src="grid.svg" alt="">' : '<p>No SVG.</p>'}</div>
 <h2>Substations</h2>
 ${composites

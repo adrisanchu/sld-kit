@@ -17,6 +17,7 @@ import {
 } from '@sld-kit/core';
 import { cimData, type CimAssetData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
 import { CimGraph, type CimObject, type CimSource } from '../model/graph';
+import { WGS84_CRS_URN } from '../rdf/cgmes';
 import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
 import type { CimIssue, CimIssueCode } from '../issues';
 import {
@@ -98,6 +99,13 @@ export interface ToCimOptions {
    * `data.sld.commissioning` date becomes its assets' installation date.
    */
   assets?: AssetOptions;
+  /**
+   * Also write where substations are (GL profile): each substation whose
+   * diagrams have a `meta.location` (the first one wins) gets a `Location`
+   * with one WGS84 `PositionPoint`. Write it with `toCgmesFiles` or
+   * `toCgmesXml(graph, { profile: 'GL' })`.
+   */
+  geoLocation?: boolean;
 }
 
 /** What `Position.state` maps to (see `ToCimOptions.positionState`). */
@@ -230,6 +238,8 @@ class Translator {
   private readonly substationData = new Map<string, CimObjectData>();
   private readonly baseVoltageData = new Map<number, CimObjectData>();
   private readonly substations = new Map<string, CimObject>();
+  /** The first `meta.location` of each substation's diagrams, by substation name. */
+  private readonly substationLocations = new Map<string, { lat: number; lng: number }>();
   /** Each translated diagram's parts, by document id (composites draw their children from them). */
   private readonly drawnParts = new Map<string, DiagramParts>();
   private subRegion?: CimObject;
@@ -274,6 +284,8 @@ class Translator {
     for (const doc of docs) {
       const data = cimData(doc.meta);
       const name = substationName(doc);
+      if (doc.meta.location && !this.substationLocations.has(name))
+        this.substationLocations.set(name, doc.meta.location);
       if (data?.substation && !this.substationData.has(name)) this.substationData.set(name, data.substation);
       const kv = doc.meta.voltageKv;
       if (kv !== undefined && data?.baseVoltage && !this.baseVoltageData.has(kv)) {
@@ -450,8 +462,41 @@ class Translator {
         data
       );
       this.substations.set(name, substation);
+      const location = this.substationLocations.get(name);
+      if (location && this.options.geoLocation) this.location(substation, location);
     }
     return substation;
+  }
+
+  /** A GL `Location` of an equipment or container: one WGS84 point (x = longitude, y = latitude). */
+  private location(target: CimObject, at: { lat: number; lng: number }): void {
+    const crsId = this.ids.derive(`crs/${WGS84_CRS_URN}`);
+    const crs =
+      this.graph.get(crsId) ??
+      this.add({
+        cls: 'CoordinateSystem',
+        mRID: crsId,
+        name: 'WGS84',
+        attrs: { 'CoordinateSystem.crsUrn': WGS84_CRS_URN }
+      });
+    const location = this.add({
+      cls: 'Location',
+      mRID: this.ids.child(target.mRID, 'location'),
+      name: target.name,
+      refs: { 'Location.CoordinateSystem': crs.mRID, 'Location.PowerSystemResources': target.mRID }
+    });
+    this.graph.add({
+      mRID: this.ids.child(location.mRID, 'p1'),
+      cls: 'PositionPoint',
+      identified: false,
+      attrs: {
+        'PositionPoint.sequenceNumber': 1,
+        'PositionPoint.xPosition': at.lng,
+        'PositionPoint.yPosition': at.lat
+      },
+      enums: {},
+      refs: { 'PositionPoint.Location': location.mRID }
+    });
   }
 
   /** The base voltage of a kV value, shared by every diagram at that voltage. */

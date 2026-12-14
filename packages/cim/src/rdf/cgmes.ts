@@ -18,8 +18,12 @@ export const CIM16_NAMESPACE = 'http://iec.ch/TC57/2013/CIM-schema-cim16#';
 export const CGMES_PROFILES = {
   EQ: 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0',
   SSH: 'http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0',
-  DL: 'http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0'
+  DL: 'http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0',
+  GL: 'http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/3.0'
 } as const;
+
+/** The WGS84 coordinate system (`CoordinateSystem.crsUrn`) geographical locations are written in. */
+export const WGS84_CRS_URN = 'urn:ogc:def:crs:EPSG::4326';
 
 /**
  * The profile URI of the asset file (`AS`, IEC 61968 classes). CGMES has no
@@ -32,4 +36,9 @@ export const ASSET_PROFILE_URI = 'urn:sld-kit:profile:asset:1.0';
  * The classes that are not `IdentifiedObject`s: written without
  * `IdentifiedObject.mRID` / `name`, and read back with `identified: false`.
  */
-export const NON_IDENTIFIED_CLASSES: ReadonlySet<string> = new Set(['Name', 'NameType', 'DiagramObjectPoint']);
+export const NON_IDENTIFIED_CLASSES: ReadonlySet<string> = new Set([
+  'Name',
+  'NameType',
+  'DiagramObjectPoint',
+  'PositionPoint'
+]);
