@@ -23,7 +23,7 @@ import type { CimIssue, CimIssueCode } from '../issues';
 import type { CimGraph, CimObject } from '../model/graph';
 import { MridResolver, type IdentityFn } from '../mrid';
 import { resolveBayTemplate, type BayTemplateFn } from '../templates';
-import { DEFAULT_FEEDER_CLASSES, toCim, type ToCimOptions } from '../translate/toCim';
+import { DEFAULT_FEEDER_CLASSES, toCim, type PositionStateMode, type ToCimOptions } from '../translate/toCim';
 import {
   addDevice,
   bestParse,
@@ -77,6 +77,13 @@ export interface FromCimOptions {
   assetFor?: (cls: string) => ExternalAssetKind | undefined;
   /** The export's identity function (as on export), to tell derived mRIDs from pinned ones. */
   identity?: IdentityFn;
+  /**
+   * Which breaker state becomes the position's `state` (as on export): the
+   * normal one (`normal`, default), the current one from SSH (`current`,
+   * falling back to the normal one), or the current one, reporting when they
+   * differ (`both`).
+   */
+  positionState?: PositionStateMode;
   /**
    * Column order of the bays: as the Diagram Layout draws them when the graph
    * has one (`layout`, the default; otherwise file order), file order, or by name.
@@ -474,12 +481,32 @@ class Importer {
       for (const d of parse.leftovers) this.explain(d);
     }
 
-    if (parse?.breaker?.object.attrs['Switch.normalOpen'] === true) planned.state = 'open';
+    // The position's state, from the bay breaker's normal (EQ) or current (SSH) state.
+    const mode = this.options.positionState ?? 'normal';
+    const states = parse?.breaker?.object.attrs;
+    if (states) {
+      const normal = states['Switch.normalOpen'];
+      const current = states['Switch.open'];
+      if (mode === 'both' && normal !== undefined && current !== undefined && normal !== current) {
+        this.issue('CIM049', documentId, bay.mRID);
+      }
+      const open = mode === 'normal' ? normal : (current ?? normal);
+      if (open === true) planned.state = 'open';
+    }
     const cim = this.elementData(bay, 'Bay')?.cim ?? {};
     const devices: Record<string, CimObjectData> = {};
     for (const device of parse?.devices ?? []) {
+      // What the export writes for this device when data.cim doesn't say: its
+      // normal state, and its current state (the normal one, or the position's).
       const defaults = { ...device.defaults };
-      if (device === parse?.breaker && planned.state === 'open') defaults['Switch.normalOpen'] = true;
+      const isBreaker = device === parse?.breaker;
+      if (isBreaker && planned.state === 'open' && mode !== 'current') defaults['Switch.normalOpen'] = true;
+      if ('Switch.normalOpen' in defaults) {
+        defaults['Switch.open'] =
+          isBreaker && mode !== 'normal'
+            ? planned.state === 'open'
+            : (device.object.attrs['Switch.normalOpen'] ?? defaults['Switch.normalOpen']);
+      }
       const folded = this.objectData(device.object, {
         mRID: this.ids.child(bay.mRID, device.role),
         name: device.name,
@@ -770,16 +797,26 @@ class Importer {
    * reported per voltage level and class.
    */
   private selfCheck(documents: SldDocumentJson[], region: CimImport['region']): void {
+    // Steady-state values are checked too when the file has them.
+    const ssh = this.graph
+      .objects()
+      .some((o) => [...Object.keys(o.attrs), ...Object.keys(o.enums)].some((k) => keyProfile(o.cls, k) === 'SSH'));
+    const checked = (cls: string, key: string) => {
+      const profile = keyProfile(cls, key);
+      return profile === 'EQ' || (ssh && profile === 'SSH');
+    };
     const exported = toCim(documents, {
       bayTemplate: this.options.bayTemplate,
       classFor: this.options.classFor,
       identity: this.options.identity,
+      ...(this.options.positionState ? { positionState: this.options.positionState } : {}),
+      ssh,
       ...(region ? { region } : {})
     }).graph;
     const notKept = new Map<string, { documentId: string; cls: string; count: number }>();
     const changed = new Map<string, { documentId: string; cls: string; count: number; keys: Set<string> }>();
     for (const o of this.graph.objects()) {
-      // Only the equipment (EQ) side: layouts and steady-state values are read, not re-exported here.
+      // Equipment objects only: layouts are read, not checked here.
       if (o.partial || this.explained.has(o.mRID) || classProfile(o.cls) !== 'EQ') continue;
       const level = this.index.levelOf(o);
       const documentId = (level && this.documentOfLevel.get(level)) ?? '';
@@ -791,7 +828,7 @@ class Importer {
         notKept.set(key, entry);
         continue;
       }
-      const keys = differences(o, r).filter((key) => key === 'class' || keyProfile(o.cls, key) === 'EQ');
+      const keys = differences(o, r).filter((key) => key === 'class' || checked(o.cls, key));
       if (keys.length === 0) continue;
       const entry = changed.get(key) ?? { documentId, cls: o.cls, count: 0, keys: new Set<string>() };
       entry.count += 1;

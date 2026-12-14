@@ -78,7 +78,24 @@ export interface ToCimOptions {
    * `toCgmesFiles`; the EQ file doesn't change.
    */
   diagramLayout?: boolean | DiagramLayoutOptions;
+  /**
+   * What a position's `state` means: the normal state (`normal`, default:
+   * the bay breaker's EQ `Switch.normalOpen`), the current one (`current`:
+   * its SSH `Switch.open`), or both. `current` and `both` imply `ssh`.
+   */
+  positionState?: PositionStateMode;
+  /**
+   * Also build the steady-state hypothesis (SSH): `Switch.open` on every
+   * switch (its normal state unless `positionState` or
+   * `data.cim.devices[role].attrs` say otherwise) and `ACDCTerminal.connected`
+   * on every terminal. Write it with `toCgmesXml(graph, { profile: 'SSH' })`
+   * or `toCgmesFiles`; the EQ file doesn't change.
+   */
+  ssh?: boolean;
 }
+
+/** What `Position.state` maps to (see `ToCimOptions.positionState`). */
+export type PositionStateMode = 'normal' | 'current' | 'both';
 
 /** Options for the Diagram Layout profile (see `ToCimOptions.diagramLayout`). */
 export interface DiagramLayoutOptions {
@@ -526,11 +543,13 @@ class Translator {
     const tailSwitch = template.busSwitch;
     if (tailSwitch) for (const bar of tailBars) busSwitch(tailSwitch, bar, outgoing);
 
-    // Switching state lives on the bay's breaker.
+    // Switching state lives on the bay's breaker: its normal state (EQ), its
+    // current one (SSH), or both.
+    const mode = this.options.positionState ?? 'normal';
+    const breaker = chain.find((d) => d.cls === 'Breaker');
     if (position.state === 'open') {
-      const breaker = chain.find((d) => d.cls === 'Breaker');
-      if (breaker) breaker.attrs['Switch.normalOpen'] = true;
-      else this.issue('CIM013', documentId, elementId);
+      if (!breaker) this.issue('CIM013', documentId, elementId);
+      else if (mode !== 'current') breaker.attrs['Switch.normalOpen'] = true;
     }
 
     // Earthing switches.
@@ -571,6 +590,20 @@ class Translator {
       drawn.push({ object: obj, role: aux.role, kind: 'auxiliary', anchor: aux.at });
     }
 
+    // SSH: every switch's current state, its normal one unless the position's state says otherwise.
+    if (this.sshOn()) {
+      for (const d of drawn) {
+        if (d.kind === 'auxiliary') continue;
+        const attrs = d.object.attrs;
+        if (d.object === breaker && mode !== 'normal') {
+          if (position.state === 'open') attrs['Switch.open'] = true;
+          else attrs['Switch.open'] ??= false;
+        } else {
+          attrs['Switch.open'] ??= attrs['Switch.normalOpen'] ?? false;
+        }
+      }
+    }
+
     scope.parts.bays.push({
       id: position.id,
       object: bay,
@@ -585,6 +618,11 @@ class Translator {
   }
 
   // ── Diagram Layout ──────────────────────────────────────────────────────────
+
+  /** Whether the SSH values are built. */
+  private sshOn(): boolean {
+    return this.options.ssh === true || (this.options.positionState ?? 'normal') !== 'normal';
+  }
 
   private layoutOptions(): DiagramLayoutOptions {
     const option = this.options.diagramLayout;
@@ -833,7 +871,7 @@ class Translator {
         cls: 'Terminal',
         mRID,
         name: `${equipment.name}.T${sequence}`,
-        attrs: { 'ACDCTerminal.sequenceNumber': sequence },
+        attrs: { 'ACDCTerminal.sequenceNumber': sequence, ...(this.sshOn() ? { 'ACDCTerminal.connected': true } : {}) },
         enums: { 'Terminal.phases': 'PhaseCode.ABC' },
         refs: {
           'Terminal.ConductingEquipment': equipment.mRID,

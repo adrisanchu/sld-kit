@@ -14,6 +14,8 @@ export {
   compositeToCim,
   DEFAULT_FEEDER_CLASSES,
   type ToCimOptions,
+  type DiagramLayoutOptions,
+  type PositionStateMode,
   type CimExport,
   type NameContext
 } from './translate/toCim';

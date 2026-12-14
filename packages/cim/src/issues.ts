@@ -165,6 +165,12 @@ export const CIM_ISSUES = [
     description: 'The diagram built for the voltage level is not valid (`params.reason`). The voltage level is skipped.'
   },
   {
+    code: 'CIM049',
+    title: 'States disagree',
+    description:
+      "The bay breaker's normal state (EQ `Switch.normalOpen`) and current state (SSH `Switch.open`) differ, and the position holds one: with `positionState: 'both'`, the current state is kept."
+  },
+  {
     code: 'CIM060',
     title: 'Element not drawn',
     description:
