@@ -14,7 +14,7 @@
  *   issues.json             every issue, with its title
  *   <n>-<name>.json / .svg  one diagram per voltage level
  *   composite-<n>-<name>.json / .svg  one composite per substation
- *   grid.json / .svg        every substation, one row each, so lines between them show
+ *   grid.json / .svg        every voltage level, as the DL draws them (else in shelves)
  *
  * Runs on the built package: `pnpm --filter @sld-kit/cim build` first (and
  * core's, if it isn't built).
@@ -23,15 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { basename, dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import {
-  COMPOSITE_SCHEMA_VERSION,
-  CompositeSerializer,
-  CompositeSvgExporter,
-  LayoutEngine,
-  MapResolver,
-  Serializer,
-  SvgExporter
-} from '@sld-kit/core';
+import { CompositeSerializer, CompositeSvgExporter, MapResolver, Serializer, SvgExporter } from '@sld-kit/core';
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 if (!existsSync(join(dist, 'read.js'))) {
@@ -117,32 +109,18 @@ const composites = imported.composites.map((json, i) => {
   return { json, file, svg };
 });
 
-// The whole grid: each substation's composite as a row, so feeders shared
-// between substations (lines) link up too. A preview aid, not part of fromCim.
-const engine = new LayoutEngine();
-const heightOf = new Map(imported.documents.map((d) => [d.meta.id, engine.layout(Serializer.fromJSON(d)).size.height]));
-let y = 0;
-const gridJson = {
-  version: COMPOSITE_SCHEMA_VERSION,
-  kind: 'composite',
-  meta: { id: 'grid', name: 'Grid', createdAt: imported.documents[0]?.meta.createdAt ?? '', updatedAt: '' },
-  children: imported.composites.flatMap((c) => {
-    const row = c.children.map((ch) => ({ ...ch, id: `${c.meta.id}/${ch.id}`, y }));
-    y += Math.max(0, ...c.children.map((ch) => heightOf.get(ch.libraryId) ?? 0)) + 120;
-    return row;
-  }),
-  lines: []
-};
-gridJson.meta.updatedAt = gridJson.meta.createdAt;
-writeFileSync(join(out, 'grid.json'), JSON.stringify(gridJson, null, 2));
+// The whole grid (fromCim's `grid` composite), so lines between substations show.
 let gridSvg = false;
-try {
-  const grid = CompositeSerializer.fromJSON(gridJson);
-  grid.resolveChildren(resolver);
-  writeFileSync(join(out, 'grid.svg'), new CompositeSvgExporter().export(grid));
-  gridSvg = true;
-} catch (error) {
-  console.warn(`  grid SVG failed: ${error.message}`);
+if (imported.grid) {
+  writeFileSync(join(out, 'grid.json'), JSON.stringify(imported.grid, null, 2));
+  try {
+    const grid = CompositeSerializer.fromJSON(imported.grid);
+    grid.resolveChildren(resolver);
+    writeFileSync(join(out, 'grid.svg'), new CompositeSvgExporter().export(grid));
+    gridSvg = true;
+  } catch (error) {
+    console.warn(`  grid SVG failed: ${error.message}`);
+  }
 }
 
 // ── index.html ──────────────────────────────────────────────────────────────
@@ -187,7 +165,7 @@ ${read.graph.size} objects read in ${seconds}s · ${imported.documents.length} v
   .join('')}</table>
 ${issueList(issues.filter((i) => !imported.documents.some((d) => d.meta.id === i.documentId)))}
 <h2>Grid</h2>
-<div class="card"><span class="meta">Every substation, one row each. <a href="grid.json">grid.json</a></span>
+<div class="card"><span class="meta">Every voltage level, arranged as the Diagram Layout draws them (else substations packed in shelves). <a href="grid.json">grid.json</a></span>
 ${gridSvg ? '<img src="grid.svg" alt="">' : '<p>No SVG.</p>'}</div>
 <h2>Substations</h2>
 ${composites

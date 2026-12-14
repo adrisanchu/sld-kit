@@ -15,6 +15,8 @@ export class GraphIndex {
   private readonly levelMemo = new Map<string, string | undefined>();
   /** Diagram Layout: each object's points, from the first `DiagramObject` that shows it. */
   private readonly drawn = new Map<string, { x: number; y: number }[]>();
+  /** Every diagram an object is drawn in, with its points there. */
+  private readonly drawnIn = new Map<string, Map<string, { x: number; y: number }[]>>();
 
   constructor(readonly graph: CimGraph) {
     const nameTypes = new Map<string, string>();
@@ -53,14 +55,25 @@ export class GraphIndex {
     }
     for (const o of graph.objects()) {
       const target = o.refs['DiagramObject.IdentifiedObject'];
-      if (o.cls !== 'DiagramObject' || !target || this.drawn.has(target)) continue;
       const points = pointsOf.get(o.mRID);
-      if (points?.length)
-        this.drawn.set(
-          target,
-          points.sort((a, b) => a.seq - b.seq).map(({ x, y }) => ({ x, y }))
-        );
+      if (o.cls !== 'DiagramObject' || !target || !points?.length) continue;
+      const ordered = points.sort((a, b) => a.seq - b.seq).map(({ x, y }) => ({ x, y }));
+      if (!this.drawn.has(target)) this.drawn.set(target, ordered);
+      const diagram = o.refs['DiagramObject.Diagram'] ?? '';
+      const byDiagram = this.drawnIn.get(target) ?? new Map<string, { x: number; y: number }[]>();
+      if (!byDiagram.has(diagram)) byDiagram.set(diagram, ordered);
+      this.drawnIn.set(target, byDiagram);
     }
+  }
+
+  /** Where each diagram that draws an object draws it (the centre of its points), by diagram mRID. */
+  drawnInDiagrams(object: CimObject): Map<string, { x: number; y: number }> {
+    const out = new Map<string, { x: number; y: number }>();
+    for (const [diagram, points] of this.drawnIn.get(object.mRID) ?? []) {
+      const c = centroid(points);
+      if (c) out.set(diagram, c);
+    }
+    return out;
   }
 
   /** Where the Diagram Layout draws an object: the centre of its points, if a `DiagramObject` shows it. */

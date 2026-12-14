@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { ConnectionJson, PositionJson, SldDocumentJson } from '@sld-kit/core';
-import { CimGraph, fromCim, toCim, type CimScalar } from '../src';
+import {
+  COMPOSITE_SCHEMA_VERSION,
+  MapResolver,
+  type CompositeDocumentJson,
+  type ConnectionJson,
+  type PositionJson,
+  type SldDocumentJson
+} from '@sld-kit/core';
+import { CimGraph, compositeToCim, fromCim, toCim, type CimScalar } from '../src';
 import { doubleBar400, level220, level400, remote400, richLevel } from './fixtures';
 
 const timestamp = '2026-01-01T00:00:00Z';
@@ -128,6 +135,59 @@ describe('fromCim — composites', () => {
     expect(a).toMatchObject({ x: 0, y: 0, angleDeg: 0 });
     expect(b.x).toBeGreaterThan(0);
     expect(composites[0].lines).toEqual([]);
+    expect(composites[0].meta.autoFacing).toBe(true);
+  });
+
+  it('adds a whole-grid composite: substations in shelves without a shared drawing', () => {
+    for (const graph of [
+      toCim([level400(), level220(), remote400()]).graph,
+      // One diagram per voltage level: their coordinates don't compare, so they aren't used.
+      toCim([level400(), level220(), remote400()], { diagramLayout: true }).graph
+    ]) {
+      const { documents, grid } = fromCim(graph, { timestamp });
+      expect(grid?.meta).toMatchObject({ name: 'Grid', autoFacing: true });
+      const at = new Map(grid?.children.map((c) => [c.libraryId, c]));
+      const [a, b, c] = documents.map((d) => at.get(d.meta.id));
+      expect([a?.y, b?.y]).toEqual([0, 0]);
+      expect(b?.x).toBeGreaterThan(a?.x ?? 0);
+      expect(c).toMatchObject({ x: 0 });
+      expect(c?.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('arranges voltage levels as one Diagram Layout diagram draws them all', () => {
+    const composite: CompositeDocumentJson = {
+      version: COMPOSITE_SCHEMA_VERSION,
+      kind: 'composite',
+      meta: { id: 'grid', name: 'Grid', createdAt: timestamp, updatedAt: timestamp },
+      // Remote straight below, then the 220 kV level far to the right.
+      children: [
+        { id: 'i1', libraryId: 'vl-400', x: 0, y: 0, angleDeg: 0 },
+        { id: 'i2', libraryId: 'remote-400', x: 0, y: 900, angleDeg: 0 },
+        { id: 'i3', libraryId: 'vl-220', x: 1500, y: 0, angleDeg: 0 }
+      ],
+      lines: []
+    };
+    const resolver = new MapResolver(
+      new Map([
+        ['vl-400', level400()],
+        ['vl-220', level220()],
+        ['remote-400', remote400()]
+      ])
+    );
+    const { graph } = compositeToCim(composite, resolver, { diagramLayout: true });
+    const { documents, grid, composites } = fromCim(graph, { timestamp });
+    const at = new Map(grid?.children.map((c) => [c.libraryId, c]));
+    const [v400, remote, v220] = ['400 kV', '400 kV', '220 kV'].map(
+      (_, i) => at.get(documents[i].meta.id) as { x: number; y: number }
+    );
+    expect(remote.y).toBeGreaterThan(v400.y);
+    expect(v220.x).toBeGreaterThan(v400.x);
+    expect(Math.abs(remote.x - v400.x)).toBeLessThan(v220.x - v400.x);
+    // The substation composites use the same drawing.
+    const example = composites.find((c) => c.meta.name === 'Example');
+    const [first, second] = example?.children ?? [];
+    expect(second.x).toBeGreaterThan(first.x);
   });
 });
 

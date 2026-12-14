@@ -1,4 +1,5 @@
 import {
+  arrangeByAnchors,
   buildDocument,
   COMPOSITE_SCHEMA_VERSION,
   EXTERNAL_ASSET_KINDS,
@@ -8,6 +9,7 @@ import {
   type BayPositionSpec,
   type BuildDocumentSpec,
   type CompositeDocumentJson,
+  type DiagramInstanceJson,
   type ExternalAssetKind,
   type FeederSpec,
   type PositionJson,
@@ -95,8 +97,18 @@ export interface FromCimOptions {
 export interface CimImport {
   /** One diagram per `VoltageLevel`, in file order. Ids are the mRIDs. */
   documents: SldDocumentJson[];
-  /** One composite per `Substation`, its voltage levels side by side; shared feeder ids link them. */
+  /**
+   * One composite per `Substation`: its voltage levels side by side, or
+   * arranged as the Diagram Layout draws them when the graph has one. Shared
+   * feeder ids link them.
+   */
   composites: CompositeDocumentJson[];
+  /**
+   * One composite of every voltage level, so lines between substations show:
+   * arranged as the Diagram Layout draws them, else substations packed in
+   * shelves. Absent when nothing was imported.
+   */
+  grid?: CompositeDocumentJson;
   /** The region the file names. Pass it to `toCim` as `region` to export the same region objects. */
   region?: NonNullable<ToCimOptions['region']>;
   issues: CimIssue[];
@@ -154,6 +166,13 @@ class Importer {
    */
   private readonly firstSeen = new Set<string>();
   private readonly timestamp: string;
+  /**
+   * Where each Diagram Layout diagram draws each imported voltage level (the
+   * centre of its bars, bays and devices there), by document id, then diagram.
+   */
+  private readonly levelAnchors = new Map<string, Map<string, { x: number; y: number }>>();
+  /** Each imported document's laid-out size, for arranging composites. */
+  private readonly sizes = new Map<string, { width: number; height: number }>();
 
   constructor(
     private readonly graph: CimGraph,
@@ -181,12 +200,23 @@ class Importer {
       bySubstation.set(key, group);
     }
 
-    const composites = [...bySubstation.entries()].map(([key, group]) =>
-      this.composite(key, group.substation, group.docs)
+    const groups = [...bySubstation.entries()];
+    const composites = groups.map(([key, group]) =>
+      this.composite(group.substation?.mRID ?? key, group.substation?.name ?? group.docs[0]?.meta.name ?? '', [
+        group.docs
+      ])
     );
+    const grid =
+      documents.length > 0
+        ? this.composite(
+            uuidv5(`grid/${documents.map((d) => d.meta.id).join(',')}`, SLD_KIT_CIM_NAMESPACE),
+            'Grid',
+            groups.map(([, group]) => group.docs)
+          )
+        : undefined;
     const region = this.region(levels);
     this.selfCheck(documents, region);
-    return { documents, composites, ...(region ? { region } : {}), issues: this.issues };
+    return { documents, composites, ...(grid ? { grid } : {}), ...(region ? { region } : {}), issues: this.issues };
   }
 
   // ── Voltage levels ────────────────────────────────────────────────────────
@@ -286,6 +316,7 @@ class Importer {
     const k = level.bars.length;
     const barIndex = new Map(level.bars.map((bar, i) => [bar.mRID, i]));
     const drawnAt = planned.map((p) => this.bayDrawnAt(p.scan));
+    this.levelAnchors.set(documentId, this.anchorsOf(level, ctx.scans));
     const slots = planned.map((p, i) => {
       const own = p.bars.map((b) => barIndex.get(b.mRID) ?? -1).filter((b) => b >= 0);
       const at = drawnAt[i];
@@ -481,6 +512,43 @@ class Importer {
     return ours ? cfg.cellWidth + cfg.cellGapX : undefined;
   }
 
+  /** Where each diagram draws a voltage level: the centre of what it draws of its bars, nodes, bays and devices. */
+  private anchorsOf(level: LevelContext, scans: BayScan[]): Map<string, { x: number; y: number }> {
+    const objects = [
+      ...level.bars,
+      ...level.bars.flatMap((bar) => this.index.get(this.index.node(this.index.terminals(bar)[0])) ?? []),
+      ...scans.flatMap((scan) => [scan.bay, ...devicesOf(scan)])
+    ];
+    const points = new Map<string, { x: number; y: number }[]>();
+    for (const o of objects) {
+      for (const [diagram, p] of this.index.drawnInDiagrams(o))
+        points.set(diagram, [...(points.get(diagram) ?? []), p]);
+    }
+    const anchors = new Map<string, { x: number; y: number }>();
+    for (const [diagram, list] of points) {
+      const c = centroid(list);
+      if (c) anchors.set(diagram, c);
+    }
+    return anchors;
+  }
+
+  /**
+   * The Diagram Layout diagram whose places to compare these voltage levels
+   * by: the one drawing the most of them (at least two; ties go to the one
+   * drawing the most voltage levels overall, a grid drawing over per-level
+   * ones). `undefined` when no diagram draws two of them.
+   */
+  private bestDiagram(documentIds: string[]): string | undefined {
+    const overall = new Map<string, number>();
+    for (const anchors of this.levelAnchors.values()) {
+      for (const diagram of anchors.keys()) overall.set(diagram, (overall.get(diagram) ?? 0) + 1);
+    }
+    const here = (diagram: string) => documentIds.filter((id) => this.levelAnchors.get(id)?.has(diagram)).length;
+    return [...overall.keys()]
+      .filter((diagram) => here(diagram) >= 2)
+      .sort((a, b) => here(b) - here(a) || (overall.get(b) ?? 0) - (overall.get(a) ?? 0))[0];
+  }
+
   /** Where the Diagram Layout draws a bus bar's node. */
   private nodeDrawnAt(bar: CimObject): { x: number; y: number } | undefined {
     const node = this.index.get(this.index.node(this.index.terminals(bar)[0]));
@@ -618,23 +686,59 @@ class Importer {
 
   // ── Composites, region ────────────────────────────────────────────────────
 
-  private composite(key: string, substation: CimObject | undefined, docs: SldDocumentJson[]): CompositeDocumentJson {
-    const engine = new LayoutEngine();
-    let x = 0;
+  /**
+   * A composite of some diagrams. Those a Diagram Layout diagram draws are
+   * arranged from where it draws them (core's `arrangeByAnchors`: who sits
+   * west or north of whom is kept, overlaps removed); the others are packed in
+   * shelves below, each group's diagrams side by side.
+   * Feeders face the diagram they link to (`autoFacing`).
+   */
+  private composite(id: string, name: string, groups: SldDocumentJson[][]): CompositeDocumentJson {
+    const docs = groups.flat();
+    const size = (doc: SldDocumentJson) => {
+      let found = this.sizes.get(doc.meta.id);
+      if (!found) {
+        found = new LayoutEngine().layout(Serializer.fromJSON(doc)).size;
+        this.sizes.set(doc.meta.id, found);
+      }
+      return found;
+    };
+    const instance = (doc: SldDocumentJson, i: number, x: number, y: number): DiagramInstanceJson => ({
+      id: `i${i + 1}`,
+      libraryId: doc.meta.id,
+      x: Math.round(x),
+      y: Math.round(y),
+      angleDeg: 0
+    });
+
+    // Diagrams one Diagram Layout diagram draws are arranged as it draws them;
+    // the rest are packed in shelves below, a substation's levels side by side.
+    const diagram = docs.length > 1 ? this.bestDiagram(docs.map((doc) => doc.meta.id)) : undefined;
+    const anchorOf = (doc: SldDocumentJson) => (diagram ? this.levelAnchors.get(doc.meta.id)?.get(diagram) : undefined);
+    const drawn = docs.filter((doc) => anchorOf(doc) !== undefined);
+    const at = new Map<string, { x: number; y: number }>();
+    let top = 0;
+    if (drawn.length > 1) {
+      const placed = arrangeByAnchors(
+        drawn.map((doc) => ({ id: doc.meta.id, anchor: anchorOf(doc) as { x: number; y: number }, size: size(doc) })),
+        { gap: COMPOSITE_GAP }
+      );
+      for (const doc of drawn) {
+        const p = placed.get(doc.meta.id) ?? { x: 0, y: 0 };
+        at.set(doc.meta.id, p);
+        top = Math.max(top, p.y + size(doc).height + COMPOSITE_GAP);
+      }
+    }
+    const rest = groups.map((group) => group.filter((doc) => !at.has(doc.meta.id))).filter((g) => g.length > 0);
+    for (const [doc, p] of shelves(rest, size)) at.set(doc.meta.id, { x: p.x, y: p.y + top });
     const children = docs.map((doc, i) => {
-      const child = { id: `i${i + 1}`, libraryId: doc.meta.id, x, y: 0, angleDeg: 0 };
-      x += engine.layout(Serializer.fromJSON(doc)).size.width + COMPOSITE_GAP;
-      return child;
+      const p = at.get(doc.meta.id) ?? { x: 0, y: 0 };
+      return instance(doc, i, p.x, p.y);
     });
     return {
       version: COMPOSITE_SCHEMA_VERSION,
       kind: 'composite',
-      meta: {
-        id: substation?.mRID ?? key,
-        name: substation?.name ?? docs[0]?.meta.name ?? '',
-        createdAt: this.timestamp,
-        updatedAt: this.timestamp
-      },
+      meta: { id, name, createdAt: this.timestamp, updatedAt: this.timestamp, autoFacing: true },
       children,
       lines: []
     };
@@ -725,8 +829,43 @@ interface Level {
   scans: BayScan[];
 }
 
-/** Horizontal gap between the voltage levels of a composite. */
+/** Gap between the voltage levels of a composite. */
 const COMPOSITE_GAP = 80;
+
+/**
+ * Pack groups of diagrams (a substation's voltage levels) in shelves: each
+ * group's diagrams side by side, groups left to right, a new shelf when the
+ * next one would pass a width that keeps the whole roughly square. Order is
+ * kept. Returns each diagram's top-left corner, from (0, 0).
+ */
+function shelves(
+  groups: SldDocumentJson[][],
+  size: (doc: SldDocumentJson) => { width: number; height: number }
+): Map<SldDocumentJson, { x: number; y: number }> {
+  const out = new Map<SldDocumentJson, { x: number; y: number }>();
+  const widthOf = (group: SldDocumentJson[]) =>
+    group.reduce((w, doc) => w + size(doc).width, 0) + COMPOSITE_GAP * (group.length - 1);
+  const area = groups
+    .flat()
+    .reduce((a, doc) => a + (size(doc).width + COMPOSITE_GAP) * (size(doc).height + COMPOSITE_GAP), 0);
+  const limit = Math.max(Math.sqrt(area), ...groups.map(widthOf));
+  let x = 0;
+  let y = 0;
+  let shelf = 0;
+  for (const group of groups) {
+    if (x > 0 && x + widthOf(group) > limit) {
+      x = 0;
+      y += shelf + COMPOSITE_GAP;
+      shelf = 0;
+    }
+    for (const doc of group) {
+      out.set(doc, { x, y });
+      x += size(doc).width + COMPOSITE_GAP;
+      shelf = Math.max(shelf, size(doc).height);
+    }
+  }
+  return out;
+}
 
 /**
  * Where a bay goes, from the indexes of the bars it connects to (`k` bars in
@@ -754,22 +893,34 @@ function slotOf(bars: number[], k: number, side?: 'above' | 'below'): Slot {
 }
 
 /**
- * Columns from drawn x positions: one column per pitch (the layout's own when
- * sld-kit drew it, else the smallest gap between distinct positions), so gaps
- * come back as empty columns. Bays the layout doesn't draw go after the others.
+ * Columns from drawn x positions. When sld-kit drew the layout (`knownPitch`,
+ * its column pitch), one column per pitch, so gaps come back as empty
+ * columns. Otherwise only the order is kept: bays drawn at about the same x
+ * (within 1% of the drawing's width) share a column, the next x is the next
+ * column. Bays the layout doesn't draw go after the others.
  */
 function layoutColumns(xs: (number | undefined)[], knownPitch?: number): number[] {
   const drawn = [...new Set(xs.filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
-  const gaps = drawn
-    .slice(1)
-    .map((x, i) => x - drawn[i])
-    .filter((g) => g > 1);
-  const pitch = Math.min(
-    knownPitch ?? Infinity,
-    ...gaps,
-    ...(knownPitch === undefined && gaps.length === 0 ? [1] : [])
-  );
-  const columns = xs.map((x) => (x === undefined ? undefined : Math.round((x - drawn[0]) / pitch)));
+  let columns: (number | undefined)[];
+  if (knownPitch !== undefined) {
+    const gaps = drawn
+      .slice(1)
+      .map((x, i) => x - drawn[i])
+      .filter((g) => g > 1);
+    const pitch = Math.min(knownPitch, ...gaps);
+    columns = xs.map((x) => (x === undefined ? undefined : Math.round((x - drawn[0]) / pitch)));
+  } else {
+    const tolerance = ((drawn[drawn.length - 1] ?? 0) - (drawn[0] ?? 0)) / 100;
+    const rank = new Map<number, number>();
+    let col = -1;
+    let last = -Infinity;
+    for (const x of drawn) {
+      if (x - last > tolerance) col += 1;
+      rank.set(x, col);
+      last = x;
+    }
+    columns = xs.map((x) => (x === undefined ? undefined : rank.get(x)));
+  }
   let next = Math.max(-1, ...columns.filter((c): c is number => c !== undefined)) + 1;
   return columns.map((c) => c ?? next++);
 }
