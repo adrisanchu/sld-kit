@@ -22,6 +22,13 @@ export const CGMES_PROFILES = {
 } as const;
 
 /**
+ * The profile URI of the asset file (`AS`, IEC 61968 classes). CGMES has no
+ * profile for the asset side, so this is sld-kit's own; pass `profiles` to the
+ * writer to use another.
+ */
+export const ASSET_PROFILE_URI = 'urn:sld-kit:profile:asset:1.0';
+
+/**
  * The classes that are not `IdentifiedObject`s: written without
  * `IdentifiedObject.mRID` / `name`, and read back with `identified: false`.
  */

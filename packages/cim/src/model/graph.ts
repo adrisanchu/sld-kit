@@ -26,6 +26,11 @@ export interface CimObject {
   enums: Record<string, string>;
   /** Associations to other objects, by mRID (`Terminal.ConnectivityNode: '<mRID>'`). */
   refs: Record<string, string>;
+  /**
+   * Compound values: a key whose value is a small structure of its own class
+   * (`Asset.lifecycleDate: { cls: 'LifecycleDate', attrs: { 'LifecycleDate.installationDate': '…' } }`).
+   */
+  compounds?: Record<string, CimCompound>;
   /** Where the object came from in the sld document, for tests and tooling. Never serialized. */
   source?: CimSource;
   /**
@@ -33,6 +38,12 @@ export interface CimObject {
    * no file defines (`rdf:ID`): its class and identity come from elsewhere.
    */
   partial?: boolean;
+}
+
+/** A compound value: its class and literal attributes. */
+export interface CimCompound {
+  cls: string;
+  attrs: Record<string, CimScalar>;
 }
 
 /** The sld element (and template role) an object was translated from. */
@@ -90,6 +101,11 @@ export class CimGraph {
         if (!(key in into)) into[key] = value;
         else if (into[key] !== value) conflicts.push(key);
       }
+    }
+    for (const [key, value] of Object.entries(object.compounds ?? {})) {
+      existing.compounds ??= {};
+      if (!(key in existing.compounds)) existing.compounds[key] = value;
+      else if (JSON.stringify(existing.compounds[key]) !== JSON.stringify(value)) conflicts.push(key);
     }
     return conflicts;
   }

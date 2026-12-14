@@ -6,7 +6,15 @@
  */
 
 // ── The `data.cim` namespace ─────────────────────────────────────────────────
-export { cimData, type CimData, type CimDeviceData, type CimName, type CimObjectData, type CimScalar } from './data';
+export {
+  cimData,
+  type CimAssetData,
+  type CimData,
+  type CimDeviceData,
+  type CimName,
+  type CimObjectData,
+  type CimScalar
+} from './data';
 
 // ── Translation ──────────────────────────────────────────────────────────────
 export {
@@ -16,6 +24,8 @@ export {
   type ToCimOptions,
   type DiagramLayoutOptions,
   type PositionStateMode,
+  type AssetOptions,
+  type Commissioning,
   type CimExport,
   type NameContext
 } from './translate/toCim';
@@ -38,7 +48,7 @@ export { CIM_ISSUES, type CimIssue, type CimIssueCode, type CimIssueInfo } from 
 export { fromCim, DEFAULT_FEEDER_ASSETS, type FromCimOptions, type CimImport } from './import/fromCim';
 
 // ── The CIM graph ────────────────────────────────────────────────────────────
-export { CimGraph, type CimObject, type CimSource } from './model/graph';
+export { CimGraph, type CimCompound, type CimObject, type CimSource } from './model/graph';
 
 // ── Identity ─────────────────────────────────────────────────────────────────
 export { assignMrids, type IdentityFn } from './mrid';

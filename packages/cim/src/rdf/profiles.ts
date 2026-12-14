@@ -5,8 +5,11 @@
  * (`Switch.open`, `ACDCTerminal.connected`…) go to SSH.
  */
 
-/** The profiles the writer can slice a graph into. */
-export type CgmesProfile = 'EQ' | 'SSH' | 'DL';
+/**
+ * The profiles the writer can slice a graph into: the CGMES ones (EQ, SSH,
+ * DL) and `AS`, the IEC 61968 asset side, which CGMES has no profile for.
+ */
+export type CgmesProfile = 'EQ' | 'SSH' | 'DL' | 'AS';
 
 /** Decide a class's profile (`key` absent) or an attribute's (`key` set); `undefined` for the default. */
 export type ProfileOf = (cls: string, key?: string) => CgmesProfile | undefined;
@@ -22,6 +25,9 @@ export const DL_CLASSES: ReadonlySet<string> = new Set([
   'TextDiagramObject',
   'VisibilityLayer'
 ]);
+
+/** The asset classes (IEC 61968) the AS slice carries, besides every `…Info` class. */
+export const ASSET_CLASSES: ReadonlySet<string> = new Set(['Asset', 'ProductAssetModel', 'Manufacturer', 'AssetInfo']);
 
 /** Attributes of EQ classes that the SSH profile carries. */
 export const SSH_KEYS: ReadonlySet<string> = new Set([
@@ -49,9 +55,13 @@ export const SSH_KEYS: ReadonlySet<string> = new Set([
   'PowerElectronicsConnection.q'
 ]);
 
-/** The profile of a class: DL for diagram layout classes, else EQ. */
+/** The profile of a class: DL for diagram layout classes, AS for asset classes, else EQ. */
 export function classProfile(cls: string, profileOf?: ProfileOf): CgmesProfile {
-  return profileOf?.(cls) ?? (DL_CLASSES.has(cls) ? 'DL' : 'EQ');
+  const own = profileOf?.(cls);
+  if (own) return own;
+  if (DL_CLASSES.has(cls)) return 'DL';
+  if (ASSET_CLASSES.has(cls) || /Info$/.test(cls)) return 'AS';
+  return 'EQ';
 }
 
 /** The profile of an attribute, enum or reference: SSH for steady-state keys, else its class's. */

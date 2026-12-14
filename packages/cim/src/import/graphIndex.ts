@@ -11,6 +11,7 @@ export class GraphIndex {
   private readonly terminalsOfNode = new Map<string, CimObject[]>();
   private readonly contained = new Map<string, CimObject[]>();
   private readonly auxOfTerminal = new Map<string, CimObject[]>();
+  private readonly assetsOf = new Map<string, CimObject[]>();
   private readonly namesOfObject = new Map<string, { name: CimName; object: CimObject }[]>();
   private readonly levelMemo = new Map<string, string | undefined>();
   /** Diagram Layout: each object's points, from the first `DiagramObject` that shows it. */
@@ -35,6 +36,7 @@ export class GraphIndex {
       push(this.contained, refs['Bay.VoltageLevel'], o);
       push(this.contained, refs['VoltageLevel.Substation'], o);
       push(this.auxOfTerminal, refs['AuxiliaryEquipment.Terminal'], o);
+      if (o.cls === 'Asset') push(this.assetsOf, refs['Asset.PowerSystemResources'], o);
       if (o.cls === 'Name' && refs['Name.IdentifiedObject']) {
         const name = { type: nameTypes.get(refs['Name.NameType']) ?? '', name: String(o.attrs['Name.name'] ?? '') };
         push(this.namesOfObject, refs['Name.IdentifiedObject'], { name, object: o });
@@ -114,6 +116,11 @@ export class GraphIndex {
   /** Auxiliary equipment associated to a terminal. */
   auxiliaryAt(terminal: CimObject): CimObject[] {
     return this.auxOfTerminal.get(terminal.mRID) ?? [];
+  }
+
+  /** The `Asset` installed in an equipment (the first, when there are several). */
+  assetOf(equipment: CimObject): CimObject | undefined {
+    return this.assetsOf.get(equipment.mRID)?.[0];
   }
 
   /** An object's extra names, in file order. */

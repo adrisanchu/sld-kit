@@ -181,6 +181,12 @@ export const CIM_ISSUES = [
     title: 'Composite not drawn',
     description:
       "A composite child (`elementId`) has no layout or wasn't exported, so the composite's diagram leaves it out. Without an element, the composite was laid out as boxes and has no diagram."
+  },
+  {
+    code: 'CIM070',
+    title: 'Asset on a device the bay lacks',
+    description:
+      "`data.cim.devices[role].asset` names a role (`params.role`) the bay's template doesn't create, so that asset isn't exported."
   }
 ] as const satisfies readonly CimIssueInfo[];
 

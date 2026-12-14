@@ -15,7 +15,7 @@ import {
   type SldDocumentJson,
   type SldLayoutConfig
 } from '@sld-kit/core';
-import { cimData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
+import { cimData, type CimAssetData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
 import { CimGraph, type CimObject, type CimSource } from '../model/graph';
 import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
 import type { CimIssue, CimIssueCode } from '../issues';
@@ -92,10 +92,32 @@ export interface ToCimOptions {
    * or `toCgmesFiles`; the EQ file doesn't change.
    */
   ssh?: boolean;
+  /**
+   * The asset side (IEC 61968) is exported wherever `data.cim.asset` (or
+   * `data.cim.devices[role].asset`) is set, into the `AS` slice; an element's
+   * `data.sld.commissioning` date becomes its assets' installation date.
+   */
+  assets?: AssetOptions;
 }
 
 /** What `Position.state` maps to (see `ToCimOptions.positionState`). */
 export type PositionStateMode = 'normal' | 'current' | 'both';
+
+/** An element's commissioning, as `data.sld.commissioning` holds it. */
+export interface Commissioning {
+  date?: string;
+  category?: string;
+}
+
+/** Options for the asset side (see `ToCimOptions.assets`). */
+export interface AssetOptions {
+  /**
+   * The `Asset.lifecycleState` (an `AssetLifecycleStateKind` literal) for an
+   * element's commissioning category, when its asset doesn't set one. The
+   * categories are yours, so there is no default mapping.
+   */
+  lifecycleState?: (commissioning: Commissioning) => string | undefined;
+}
 
 /** Options for the Diagram Layout profile (see `ToCimOptions.diagramLayout`). */
 export interface DiagramLayoutOptions {
@@ -352,6 +374,7 @@ class Translator {
       this.terminal(section, 1, node, { documentId, elementId: bar.id });
       barNodes.set(bar.id, node);
       parts.bars.push({ id: bar.id, object: section });
+      this.asset(section, cimData(bar)?.asset, commissioningOf(bar), { documentId, elementId: bar.id });
     }
 
     for (const position of positions.values()) {
@@ -590,6 +613,15 @@ class Translator {
       drawn.push({ object: obj, role: aux.role, kind: 'auxiliary', anchor: aux.at });
     }
 
+    // The units installed: the bay's own, and each device's.
+    const commissioning = commissioningOf(position);
+    this.asset(bay, data?.asset, commissioning, source);
+    for (const d of drawn)
+      this.asset(d.object, data?.devices?.[d.role]?.asset, commissioning, { ...source, role: d.role });
+    for (const [role, device] of Object.entries(data?.devices ?? {})) {
+      if (device.asset && !drawn.some((d) => d.role === role)) this.issue('CIM070', documentId, elementId, { role });
+    }
+
     // SSH: every switch's current state, its normal one unless the position's state says otherwise.
     if (this.sshOn()) {
       for (const d of drawn) {
@@ -818,6 +850,7 @@ class Translator {
         refs['Equipment.EquipmentContainer'] = bay.mRID;
       }
       const equipment = this.add({ cls, mRID, name, refs }, source, data);
+      this.asset(equipment, data?.asset, commissioningOf(conn), source);
       record = { equipment, asset: end.asset, ...source, sides: [], branches: new Set() };
       this.feeders.set(mRID, record);
     }
@@ -855,6 +888,105 @@ class Translator {
     record.sides.push(side);
     this.feederIds.add(conn.id);
     return terminal;
+  }
+
+  // ── Assets ──────────────────────────────────────────────────────────────────
+
+  /**
+   * The unit installed in an equipment (IEC 61968): an `Asset` linked to it,
+   * its `ProductAssetModel` and `Manufacturer` (shared by every unit of the
+   * same model), and its `AssetInfo`. A new serial number is a new `Asset`;
+   * the equipment doesn't change. Nothing is made without `data.cim.asset`.
+   */
+  private asset(
+    equipment: CimObject,
+    asset: CimAssetData | undefined,
+    commissioning: Commissioning | undefined,
+    source: CimSource
+  ): void {
+    if (!asset) return;
+    const mRID =
+      asset.mRID ||
+      this.ids.child(equipment.mRID, asset.serialNumber !== undefined ? `asset/${asset.serialNumber}` : 'asset');
+    const refs: Record<string, string> = { 'Asset.PowerSystemResources': equipment.mRID };
+
+    const model = asset.model;
+    if (model) {
+      let manufacturer: CimObject | undefined;
+      if (model.manufacturer !== undefined) {
+        const id = this.ids.derive(`manufacturer/${model.manufacturer}`);
+        manufacturer =
+          this.graph.get(id) ?? this.add({ cls: 'Manufacturer', mRID: id, name: model.manufacturer }, source);
+      }
+      const id =
+        model.mRID ||
+        (model.modelNumber !== undefined
+          ? this.ids.derive(`productmodel/${model.manufacturer ?? ''}/${model.modelNumber}`)
+          : this.ids.child(mRID, 'model'));
+      const found =
+        this.graph.get(id) ??
+        this.add(
+          {
+            cls: 'ProductAssetModel',
+            mRID: id,
+            name: model.name ?? model.modelNumber,
+            attrs: {
+              ...(model.modelNumber !== undefined ? { 'ProductAssetModel.modelNumber': model.modelNumber } : {}),
+              ...(model.modelVersion !== undefined ? { 'ProductAssetModel.modelVersion': model.modelVersion } : {}),
+              ...model.attrs
+            },
+            refs: manufacturer ? { 'ProductAssetModel.Manufacturer': manufacturer.mRID } : {}
+          },
+          source
+        );
+      refs['Asset.ProductAssetModel'] = found.mRID;
+    }
+    if (asset.info) {
+      const info = this.add(
+        {
+          cls: asset.info.cls,
+          mRID: asset.info.mRID || this.ids.child(mRID, 'info'),
+          name: asset.info.name,
+          attrs: { ...asset.info.attrs }
+        },
+        source
+      );
+      refs['Asset.AssetInfo'] = info.mRID;
+    }
+
+    const lifecycle = { ...asset.lifecycle };
+    if (commissioning?.date !== undefined) lifecycle.installationDate ??= commissioning.date;
+    const state =
+      asset.lifecycleState ?? (commissioning ? this.options.assets?.lifecycleState?.(commissioning) : undefined);
+    const object = this.add(
+      {
+        cls: 'Asset',
+        mRID,
+        name: asset.name ?? equipment.name,
+        attrs: {
+          ...(asset.serialNumber !== undefined ? { 'Asset.serialNumber': asset.serialNumber } : {}),
+          ...(asset.lotNumber !== undefined ? { 'Asset.lotNumber': asset.lotNumber } : {}),
+          ...(asset.type !== undefined ? { 'Asset.type': asset.type } : {}),
+          ...asset.attrs
+        },
+        enums:
+          state !== undefined
+            ? { 'Asset.lifecycleState': state.includes('.') ? state : `AssetLifecycleStateKind.${state}` }
+            : {},
+        refs
+      },
+      source,
+      { names: asset.names }
+    );
+    const dates = Object.entries(lifecycle).filter(([, v]) => v !== undefined);
+    if (dates.length > 0) {
+      object.compounds = {
+        'Asset.lifecycleDate': {
+          cls: 'LifecycleDate',
+          attrs: Object.fromEntries(dates.map(([k, v]) => [`LifecycleDate.${k}`, v as string]))
+        }
+      };
+    }
   }
 
   // ── Primitives ──────────────────────────────────────────────────────────────
@@ -947,6 +1079,18 @@ class Translator {
   private issue(code: CimIssueCode, documentId: string, elementId?: string, params?: CimIssue['params']): void {
     this.issues.push({ code, documentId, ...(elementId ? { elementId } : {}), ...(params ? { params } : {}) });
   }
+}
+
+/** `data.sld.commissioning` of an element, when it is an object. */
+function commissioningOf(target: { data?: unknown }): Commissioning | undefined {
+  const sld = (target.data as { sld?: unknown } | undefined)?.sld;
+  const commissioning = sld && typeof sld === 'object' ? (sld as { commissioning?: unknown }).commissioning : undefined;
+  if (!commissioning || typeof commissioning !== 'object') return undefined;
+  const { date, category } = commissioning as { date?: unknown; category?: unknown };
+  return {
+    ...(typeof date === 'string' ? { date } : {}),
+    ...(typeof category === 'string' ? { category } : {})
+  };
 }
 
 /** The name a diagram's substation is shared by. */

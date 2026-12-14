@@ -7,11 +7,11 @@
 import type { CimScalar } from '../data';
 import { SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
 import type { CimGraph, CimObject } from '../model/graph';
-import { CGMES_NAMESPACES, CGMES_PROFILES } from './cgmes';
+import { ASSET_PROFILE_URI, CGMES_NAMESPACES, CGMES_PROFILES } from './cgmes';
 import { classProfile, keyProfile, type CgmesProfile, type ProfileOf } from './profiles';
 
-export { CGMES_NAMESPACES, CGMES_PROFILES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
-export { DL_CLASSES, SSH_KEYS, type CgmesProfile, type ProfileOf } from './profiles';
+export { ASSET_PROFILE_URI, CGMES_NAMESPACES, CGMES_PROFILES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
+export { ASSET_CLASSES, DL_CLASSES, SSH_KEYS, type CgmesProfile, type ProfileOf } from './profiles';
 
 /** The `md:FullModel` header of the written file. */
 export interface CgmesXmlOptions {
@@ -84,7 +84,7 @@ export function toCgmesXml(graph: CimGraph, options: CgmesXmlOptions = {}): stri
   lines.push(literal('md:Model.scenarioTime', options.scenarioTime ?? created));
   if (options.description) lines.push(literal('md:Model.description', options.description));
   lines.push(literal('md:Model.version', options.version ?? 1));
-  for (const uri of options.profiles ?? [CGMES_PROFILES[profile]]) lines.push(literal('md:Model.profile', uri));
+  for (const uri of options.profiles ?? [PROFILE_URIS[profile]]) lines.push(literal('md:Model.profile', uri));
   for (const id of options.dependentOn ?? [])
     lines.push(`    <md:Model.DependentOn rdf:resource="urn:uuid:${escapeAttr(id)}"/>`);
   lines.push(literal('md:Model.modelingAuthoritySet', options.modelingAuthoritySet ?? 'urn:sld-kit'));
@@ -111,7 +111,7 @@ export function toCgmesFiles(
   const { include, ...rest } = options;
   const profiles =
     include ??
-    (['EQ', 'SSH', 'DL'] as const).filter((p) => p === 'EQ' || slice(graph, p, options.profileOf).length > 0);
+    (['EQ', 'SSH', 'DL', 'AS'] as const).filter((p) => p === 'EQ' || slice(graph, p, options.profileOf).length > 0);
   const eqId = modelIdOf(slice(graph, 'EQ', options.profileOf), 'EQ', created);
   return profiles.map((profile) => {
     const modelId = modelIdOf(slice(graph, profile, options.profileOf), profile, created);
@@ -126,19 +126,30 @@ export function toCgmesFiles(
   });
 }
 
+/** The default `md:Model.profile` of each profile. */
+const PROFILE_URIS: Record<CgmesProfile, string> = { ...CGMES_PROFILES, AS: ASSET_PROFILE_URI };
+
 /** A profile's objects, in graph order; SSH objects carry only their SSH keys. */
 function slice(graph: CimGraph, profile: CgmesProfile, profileOf?: ProfileOf): CimObject[] {
   const out: CimObject[] = [];
   for (const o of graph.objects()) {
     const keep = <T>(group: Record<string, T>) =>
       Object.fromEntries(Object.entries(group).filter(([key]) => keyProfile(o.cls, key, profileOf) === profile));
+    const part: CimObject = {
+      ...o,
+      attrs: keep(o.attrs),
+      enums: keep(o.enums),
+      refs: keep(o.refs),
+      ...(o.compounds ? { compounds: keep(o.compounds) } : {})
+    };
     if (profile === 'SSH') {
-      const part = { ...o, attrs: keep(o.attrs), enums: keep(o.enums), refs: keep(o.refs) };
-      if (Object.keys(part.attrs).length + Object.keys(part.enums).length + Object.keys(part.refs).length > 0) {
-        out.push(part);
-      }
+      const size = [part.attrs, part.enums, part.refs, part.compounds ?? {}].reduce(
+        (n, g) => n + Object.keys(g).length,
+        0
+      );
+      if (size > 0) out.push(part);
     } else if (!o.partial && classProfile(o.cls, profileOf) === profile) {
-      out.push({ ...o, attrs: keep(o.attrs), enums: keep(o.enums), refs: keep(o.refs) });
+      out.push(part);
     }
   }
   return out;
@@ -163,6 +174,11 @@ function writeObject(object: CimObject, extension: boolean): string[] {
   }
   for (const [key, mRID] of sortedEntries(object.refs)) {
     out.push(`    <${qualify(key)} rdf:resource="#_${escapeAttr(mRID)}"/>`);
+  }
+  for (const [key, compound] of sortedEntries(object.compounds ?? {})) {
+    out.push(`    <${qualify(key)}>`, `      <${qualify(compound.cls)}>`);
+    for (const [k, v] of sortedEntries(compound.attrs)) out.push(`  ${literal(qualify(k), v)}`);
+    out.push(`      </${qualify(compound.cls)}>`, `    </${qualify(key)}>`);
   }
   out.push(`  </${tag}>`);
   return out;

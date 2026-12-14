@@ -1,5 +1,6 @@
 import { buildDocument, Serializer, type BuildDocumentSpec, type SldDocumentJson } from '@sld-kit/core';
 import type { CimGraph, CimObject } from '../src';
+import { classProfile } from '../src/rdf/profiles';
 
 /** Build a diagram and return its JSON (what `toCim` takes). */
 export function diagram(spec: BuildDocumentSpec): SldDocumentJson {
@@ -59,7 +60,11 @@ export function inspect(graph: CimGraph) {
     /** The object a bay template created for `role` in position `elementId`. */
     device: (elementId: string, role: string) =>
       one(
-        (o) => o.source?.elementId === elementId && o.source.role === role && o.cls !== 'Terminal',
+        (o) =>
+          o.source?.elementId === elementId &&
+          o.source.role === role &&
+          o.cls !== 'Terminal' &&
+          classProfile(o.cls) === 'EQ',
         `${elementId}/${role}`
       ),
     /** The equipment translated from an element (no role). */

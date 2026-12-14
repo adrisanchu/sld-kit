@@ -6,7 +6,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { CimScalar } from '../data';
 import type { CimIssue, CimIssueCode } from '../issues';
-import { CimGraph, type CimObject } from '../model/graph';
+import { CimGraph, type CimCompound, type CimObject } from '../model/graph';
 import { CGMES_NAMESPACES, CIM16_NAMESPACE, NON_IDENTIFIED_CLASSES } from './cgmes';
 
 /** The `md:FullModel` header of one file. */
@@ -211,7 +211,9 @@ function readFile(
       }
       const value = readProperty(prop, propTag, cimNamespaces);
       if (value === undefined) {
-        issue('CIM034', documentId, { mRID: object.mRID, key });
+        const compound = readCompound(prop, propTag, graphName);
+        if (compound && !object.compounds?.[key]) (object.compounds ??= {})[key] = compound;
+        else issue('CIM034', documentId, { mRID: object.mRID, key });
         continue;
       }
       if (key === 'IdentifiedObject.mRID') continue; // the id is the key
@@ -274,6 +276,34 @@ function readProperty(node: XmlNode, tag: string, cimNamespaces: ReadonlySet<str
   }
   const text = textOf(node, tag);
   return text === undefined ? undefined : { kind: 'literal', text };
+}
+
+/**
+ * A compound value: one element child of a known class whose own children
+ * are literals (`<cim:Asset.lifecycleDate><cim:LifecycleDate>…</cim:LifecycleDate></cim:Asset.lifecycleDate>`).
+ */
+function readCompound(
+  node: XmlNode,
+  tag: string,
+  graphName: (qname: string) => string | undefined
+): CimCompound | undefined {
+  const inner = (node[tag] ?? []).filter((child) => tagOf(child) !== undefined);
+  const innerTag = inner.length === 1 ? tagOf(inner[0]) : undefined;
+  const cls = innerTag && graphName(innerTag);
+  if (!innerTag || !cls) return undefined;
+  const attrs: Record<string, CimScalar> = {};
+  for (const field of inner[0][innerTag] ?? []) {
+    const fieldTag = tagOf(field);
+    if (fieldTag === undefined) {
+      if ((field['#text'] ?? '').trim() !== '') return undefined; // text, not fields
+      continue;
+    }
+    const key = graphName(fieldTag);
+    const text = textOf(field, fieldTag);
+    if (key === undefined || text === undefined) return undefined;
+    attrs[key] = scalar(text);
+  }
+  return Object.keys(attrs).length > 0 ? { cls, attrs } : undefined;
 }
 
 /** The text of a leaf element; `undefined` when it has element children. */

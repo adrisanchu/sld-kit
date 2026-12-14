@@ -17,7 +17,7 @@ import {
   type SldDocumentJson,
   type SldLayoutConfig
 } from '@sld-kit/core';
-import type { CimData, CimObjectData, CimScalar } from '../data';
+import type { CimAssetData, CimData, CimDeviceData, CimObjectData, CimScalar } from '../data';
 import { isUuid, SLD_KIT_CIM_NAMESPACE, uuidv5 } from '../identity';
 import type { CimIssue, CimIssueCode } from '../issues';
 import type { CimGraph, CimObject } from '../model/graph';
@@ -669,7 +669,72 @@ class Importer {
     if (Object.keys(object.enums).length > 0) data.enums = { ...object.enums };
     const names = this.index.names(object);
     if (names.length > 0) data.names = names;
+    const asset = this.assetData(object);
+    if (asset) (data as CimDeviceData).asset = asset;
     return Object.keys(data).length > 0 ? data : undefined;
+  }
+
+  /** The unit installed in an equipment, as `data.cim.asset`: what the export can't derive. */
+  private assetData(equipment: CimObject): CimAssetData | undefined {
+    const asset = this.index.assetOf(equipment);
+    if (!asset) return undefined;
+    const out: CimAssetData = {};
+    const text = (v: CimScalar | undefined) => (v === undefined ? undefined : String(v));
+    const serial = text(asset.attrs['Asset.serialNumber']);
+    const derived = this.ids.child(equipment.mRID, serial !== undefined ? `asset/${serial}` : 'asset');
+    if (asset.mRID !== derived) out.mRID = asset.mRID;
+    if (asset.name !== undefined && asset.name !== equipment.name) out.name = asset.name;
+    if (serial !== undefined) out.serialNumber = serial;
+    const lot = text(asset.attrs['Asset.lotNumber']);
+    if (lot !== undefined) out.lotNumber = lot;
+    const type = text(asset.attrs['Asset.type']);
+    if (type !== undefined) out.type = type;
+    const attrs = Object.entries(asset.attrs).filter(
+      ([k]) => !['Asset.serialNumber', 'Asset.lotNumber', 'Asset.type'].includes(k)
+    );
+    if (attrs.length > 0) out.attrs = Object.fromEntries(attrs);
+    const state = asset.enums['Asset.lifecycleState'];
+    if (state !== undefined) out.lifecycleState = state.replace(/^AssetLifecycleStateKind\./, '');
+    const dates = asset.compounds?.['Asset.lifecycleDate']?.attrs;
+    if (dates) {
+      out.lifecycle = Object.fromEntries(
+        Object.entries(dates).map(([k, v]) => [k.replace(/^LifecycleDate\./, ''), String(v)])
+      ) as CimAssetData['lifecycle'];
+    }
+    const names = this.index.names(asset);
+    if (names.length > 0) out.names = names;
+
+    const model = this.index.get(asset.refs['Asset.ProductAssetModel']);
+    if (model) {
+      const m: NonNullable<CimAssetData['model']> = {};
+      const manufacturer = this.index.get(model.refs['ProductAssetModel.Manufacturer'])?.name;
+      const modelNumber = text(model.attrs['ProductAssetModel.modelNumber']);
+      const id =
+        modelNumber !== undefined
+          ? this.ids.derive(`productmodel/${manufacturer ?? ''}/${modelNumber}`)
+          : this.ids.child(asset.mRID, 'model');
+      if (model.mRID !== id) m.mRID = model.mRID;
+      if (model.name !== undefined && model.name !== modelNumber) m.name = model.name;
+      if (manufacturer !== undefined) m.manufacturer = manufacturer;
+      if (modelNumber !== undefined) m.modelNumber = modelNumber;
+      const version = text(model.attrs['ProductAssetModel.modelVersion']);
+      if (version !== undefined) m.modelVersion = version;
+      const rest = Object.entries(model.attrs).filter(
+        ([k]) => k !== 'ProductAssetModel.modelNumber' && k !== 'ProductAssetModel.modelVersion'
+      );
+      if (rest.length > 0) m.attrs = Object.fromEntries(rest);
+      out.model = m;
+    }
+    const info = this.index.get(asset.refs['Asset.AssetInfo']);
+    if (info) {
+      out.info = {
+        cls: info.cls,
+        ...(info.mRID !== this.ids.child(asset.mRID, 'info') ? { mRID: info.mRID } : {}),
+        ...(info.name !== undefined ? { name: info.name } : {}),
+        ...(Object.keys(info.attrs).length > 0 ? { attrs: { ...info.attrs } } : {})
+      };
+    }
+    return out;
   }
 
   /** `data` for a bus bar or a bay: its pin when its mRID isn't a UUID, a class override, and what doesn't derive. */
@@ -797,13 +862,14 @@ class Importer {
    * reported per voltage level and class.
    */
   private selfCheck(documents: SldDocumentJson[], region: CimImport['region']): void {
-    // Steady-state values are checked too when the file has them.
+    // Steady-state values and the asset side are checked too when the file has them.
     const ssh = this.graph
       .objects()
       .some((o) => [...Object.keys(o.attrs), ...Object.keys(o.enums)].some((k) => keyProfile(o.cls, k) === 'SSH'));
+    const assets = this.graph.objects().some((o) => classProfile(o.cls) === 'AS');
     const checked = (cls: string, key: string) => {
       const profile = keyProfile(cls, key);
-      return profile === 'EQ' || (ssh && profile === 'SSH');
+      return profile === 'EQ' || (ssh && profile === 'SSH') || (assets && profile === 'AS');
     };
     const exported = toCim(documents, {
       bayTemplate: this.options.bayTemplate,
@@ -817,7 +883,8 @@ class Importer {
     const changed = new Map<string, { documentId: string; cls: string; count: number; keys: Set<string> }>();
     for (const o of this.graph.objects()) {
       // Equipment objects only: layouts are read, not checked here.
-      if (o.partial || this.explained.has(o.mRID) || classProfile(o.cls) !== 'EQ') continue;
+      const profile = classProfile(o.cls);
+      if (o.partial || this.explained.has(o.mRID) || !(profile === 'EQ' || (assets && profile === 'AS'))) continue;
       const level = this.index.levelOf(o);
       const documentId = (level && this.documentOfLevel.get(level)) ?? '';
       const key = `${documentId}/${o.cls}`;
@@ -986,12 +1053,19 @@ function isBar(
 /** The keys whose values differ between a file's object and its re-export. */
 function differences(a: CimObject, b: CimObject): string[] {
   const keys: string[] = [];
+  for (const key of new Set([...Object.keys(a.compounds ?? {}), ...Object.keys(b.compounds ?? {})])) {
+    if (JSON.stringify(a.compounds?.[key]) !== JSON.stringify(b.compounds?.[key])) keys.push(key);
+  }
   if (a.cls !== b.cls) keys.push('class');
   if (a.name !== b.name) keys.push('IdentifiedObject.name');
   for (const group of ['attrs', 'enums', 'refs'] as const) {
     const x = a[group] as Record<string, unknown>;
     const y = b[group] as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[key] !== y[key]) keys.push(key);
+    // Compared as written: a model version read back as the number 2 is the "2" the import keeps.
+    const written = (v: unknown) => (v === undefined ? undefined : String(v));
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (written(x[key]) !== written(y[key])) keys.push(key);
+    }
   }
   return keys;
 }
