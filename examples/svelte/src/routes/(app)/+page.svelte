@@ -9,12 +9,14 @@
   import Zap from 'lucide-svelte/icons/zap';
   import Boxes from 'lucide-svelte/icons/boxes';
   import Github from 'lucide-svelte/icons/github';
+  import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import BookOpen from 'lucide-svelte/icons/book-open';
   import { GITHUB_URL } from '$lib/components/layout/navItems';
   import InstallBox from '$lib/components/landing/InstallBox.svelte';
   import OpenInCodePen from '$lib/components/landing/OpenInCodePen.svelte';
   import AdapterBus from '$lib/components/landing/AdapterBus.svelte';
   import CimInterchange from '$lib/components/landing/CimInterchange.svelte';
+  import VsCodeExtension from '$lib/components/landing/VsCodeExtension.svelte';
   import { FRAMEWORK_ICONS } from '$lib/components/landing/frameworkIcons';
   import CodeBlock from '$lib/components/showcase/CodeBlock.svelte';
   // Single-sourced from the runnable Node example so the two never drift.
@@ -93,6 +95,11 @@
             class="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
           >
             <Github class="h-4 w-4" /> GitHub
+          </a>
+          <span class="hidden h-4 w-px bg-border sm:block" aria-hidden="true"></span>
+          <a href="#vscode" class="group inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
+            VS Code extension
+            <ArrowDown class="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
           </a>
         </div>
       </div>
@@ -220,6 +227,15 @@
       <p class="text-sm text-muted-foreground">Same diagrams, out as the grid model other tools read, and back in.</p>
     </div>
     <CimInterchange />
+  </section>
+
+  <!-- In your editor: the VS Code extension, and its download -->
+  <section id="vscode" class="mx-auto max-w-6xl scroll-mt-8 px-6 pb-16 pt-4">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-2">
+      <p class="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">In your editor</p>
+      <p class="text-sm text-muted-foreground">Your diagram files, checked and drawn as you type.</p>
+    </div>
+    <VsCodeExtension />
   </section>
 
   <!-- Examples -->
