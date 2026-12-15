@@ -30,6 +30,11 @@ jobs:
       - run: pnpm run format:check
       - run: pnpm run test
 
+      # Package the VS Code extension the way the release does, so a broken
+      # .vsix fails here rather than on main. Thrown away afterwards.
+      - run: pnpm exec vsce package --no-dependencies --skip-license --out "$RUNNER_TEMP/sld-kit-vscode.vsix"
+        working-directory: extensions/vscode
+
       # publint + attw (guards the publishable artifacts; rebuilds each package).
       # Only schema, core, cim and react: all tsup bundles with self-contained
       # .d.ts entry points. @sld-kit/svelte has NO verify:pack script on purpose —

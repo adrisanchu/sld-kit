@@ -34,3 +34,6 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const GITHUB_URL = 'https://github.com/adrisanchu/sld-kit';
+// The newest VS Code extension build: release.yml attaches it to every
+// `vscode-v<version>` release under this fixed name, and marks it latest.
+export const VSCODE_VSIX_URL = `${GITHUB_URL}/releases/latest/download/sld-kit-vscode.vsix`;

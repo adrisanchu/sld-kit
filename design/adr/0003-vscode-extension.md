@@ -55,3 +55,15 @@ reporting a problem twice.
   the "Add `$schema`" quick fix names their schema.
 - The rules link to `/docs/schema/validation/rules/#<code>`, so those anchors
   are now a public contract of the docs site.
+
+## Distribution (2026-12-15)
+
+Until the extension is on the Marketplace and Open VSX (#134), each version is a
+GitHub Release, `vscode-v<version>`, created by the `vscode` job of
+`release.yml` when the extension's `version` changes. The asset is always named
+`sld-kit-vscode.vsix` and the release is marked latest, so
+`releases/latest/download/sld-kit-vscode.vsix` is a permanent link to the
+newest build; the landing page and the install docs use it. That link relies on
+extension releases being the repository's only GitHub Releases: if the npm
+packages ever get releases too, the link has to move (for example to a
+`vscode-latest` release that the job updates).

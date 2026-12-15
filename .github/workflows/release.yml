@@ -12,6 +12,16 @@ name: Release
 # `npm publish`: only pnpm rewrites the `workspace:` ranges (core depends on
 # "@sld-kit/schema": "workspace:^") into real ones. `pnpm run check:packages`
 # enforces both before anything is published.
+#
+# The VS Code extension (extensions/vscode) is not an npm package. The `vscode`
+# job below runs after every gate has passed: bump extensions/vscode's "version"
+# and push main → a GitHub Release `vscode-v<version>` is created with the
+# packaged extension attached as `sld-kit-vscode.vsix` (skipped when that release
+# already exists). The asset name never changes and the release is marked
+# latest, so
+#   https://github.com/adrisanchu/sld-kit/releases/latest/download/sld-kit-vscode.vsix
+# always serves the newest build; the landing page and the docs link to it.
+# That holds while extension releases are this repo's only GitHub Releases.
 
 on:
   push:
@@ -152,4 +162,55 @@ jobs:
             # devDependencies; provenance comes from publishConfig.provenance
             # + id-token: write.
             pnpm publish --access public --no-git-checks
+          fi
+
+  # The VS Code extension, as a GitHub Release asset (until it is on the
+  # Marketplace, #134). Runs only after the release job, so the same gates have
+  # passed. The only job allowed to write to the repo (tags and releases).
+  vscode:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The extension and what it bundles: schema → core → extension.
+      - run: pnpm --filter "sld-kit-vscode..." run build
+
+      - name: Release the VS Code extension if the version is new
+        working-directory: extensions/vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="vscode-v$VERSION"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already released — nothing to do."
+          else
+            echo "Releasing $TAG…"
+            # Fixed asset name, so releases/latest/download/sld-kit-vscode.vsix
+            # always serves the newest build.
+            pnpm exec vsce package --no-dependencies --skip-license --out sld-kit-vscode.vsix
+            cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Diagnostics, autocomplete and a live SVG preview for SLD files, in VS Code, Cursor and VSCodium.
+
+          Download `sld-kit-vscode.vsix` below, then run `code --install-extension sld-kit-vscode.vsix` (or Extensions view → … → Install from VSIX…).
+
+          Docs: https://adrisanchu.github.io/sld-kit/docs/schema/getting-started/vs-code-extension/
+          NOTES
+            gh release create "$TAG" sld-kit-vscode.vsix \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "SLD Kit for VS Code $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md"
           fi
