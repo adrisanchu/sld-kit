@@ -8,6 +8,8 @@ pnpm --filter sld-kit-vscode test       # vitest, on the modules that don't impo
 pnpm --filter sld-kit-vscode package    # build + vsce → sld-kit-vscode-<version>.vsix (gitignored)
 ```
 
+**Release:** bump `version` in `package.json` and push `main`. The `vscode` job in `.github/workflows/release.yml` creates the GitHub Release `vscode-v<version>` with the package attached as `sld-kit-vscode.vsix` (a fixed name, so `releases/latest/download/sld-kit-vscode.vsix`, linked from the landing page and the docs, always serves the newest build). CI packages it on every PR, so a broken `.vsix` fails there first.
+
 To debug, open this folder in VS Code and press F5: it builds, then opens an Extension Development Host on `packages/schema/conformance`. It resolves core and schema from their `dist`, so build them first.
 
 ## Layout

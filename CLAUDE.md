@@ -41,4 +41,5 @@ pnpm run check:packages   # pack every package as `pnpm publish` would and check
 
 - **Order and protocol.** Internal dependencies use `workspace:^`, which only **`pnpm publish`** rewrites into a real range (`npm publish` ships it literally and breaks installs). Release publishes `schema` → `core` → `cim` / `svelte` / `react`, every step with `pnpm publish`.
 - **`check:packages`** (`scripts/check-packages.mjs`) packs each package and fails on a surviving `workspace:` range, an internal range that excludes the local version (e.g. an adapter peering on an older core after a core bump), or any `npm publish` in `release.yml`.
+- **The VS Code extension** is not on npm: bumping `extensions/vscode`'s `version` makes the `vscode` job (after the npm one) publish a GitHub Release `vscode-v<version>` with `sld-kit-vscode.vsix` attached (see `extensions/vscode/CLAUDE.md`).
 - **`verify:pack`** (publint + attw) exists on `schema`, `core`, `cim` and `react`, not on `svelte` by design (see `packages/svelte/CLAUDE.md`).

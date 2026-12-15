@@ -11,13 +11,28 @@ The SLD Kit extension makes VS Code (and Cursor, VSCodium and other forks) under
 
 ## Install
 
-The extension is not on the Marketplace yet. Build it from the repository and install the `.vsix` file:
+The extension is not on the Marketplace yet. Each release is published on GitHub as a `.vsix` file:
+
+1. Download the latest [`sld-kit-vscode.vsix`](https://github.com/adrisanchu/sld-kit/releases/latest/download/sld-kit-vscode.vsix).
+2. Install it from a terminal:
+
+   ```bash
+   code --install-extension sld-kit-vscode.vsix
+   ```
+
+   Or, in VS Code, open the Extensions view, click **⋯** at the top and choose **Install from VSIX…**. Cursor and VSCodium have the same command.
+
+To update, download the latest file again and install it over the old one. Every version is listed on the [releases page](https://github.com/adrisanchu/sld-kit/releases).
+
+### Build it yourself
+
+To try changes that aren't released yet, build the `.vsix` from the repository:
 
 ```bash
 pnpm install
 pnpm run build
 pnpm --filter sld-kit-vscode package
-code --install-extension extensions/vscode/sld-kit-vscode-0.1.0.vsix
+code --install-extension extensions/vscode/sld-kit-vscode-*.vsix
 ```
 
 ## Which files it reads
