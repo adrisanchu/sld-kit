@@ -1,0 +1,117 @@
+{
+  "version": 2,
+  "kind": "composite",
+  "meta": {
+    "id": "south-west-towers",
+    "name": "South ⇄ West 400 kV on shared towers",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "children": [
+    {
+      "id": "inst-sw-south",
+      "libraryId": "south-400",
+      "x": -300,
+      "y": 60,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    },
+    {
+      "id": "inst-sw-west",
+      "libraryId": "west-400",
+      "x": 1266,
+      "y": -802,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    }
+  ],
+  "lines": [
+    {
+      "id": "sw-line-1",
+      "kind": "line",
+      "vertices": [
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-south",
+          "connectionId": "south-west-1"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t1"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t2"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t3"
+        },
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-west",
+          "connectionId": "south-west-1"
+        }
+      ]
+    },
+    {
+      "id": "sw-line-2",
+      "kind": "line",
+      "vertices": [
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-south",
+          "connectionId": "south-west-2"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t1"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t2"
+        },
+        {
+          "kind": "tower",
+          "towerId": "t3"
+        },
+        {
+          "kind": "anchor",
+          "instanceId": "inst-sw-west",
+          "connectionId": "south-west-2"
+        }
+      ]
+    }
+  ],
+  "towers": [
+    {
+      "id": "t1",
+      "name": "T-1",
+      "x": 500,
+      "y": 60,
+      "axis": "h",
+      "locked": true,
+      "data": {
+        "cim": {
+          "constructionKind": "tension"
+        }
+      }
+    },
+    {
+      "id": "t2",
+      "name": "T-2"
+    },
+    {
+      "id": "t3",
+      "name": "T-3",
+      "x": 1240,
+      "y": -300,
+      "circuitOrder": ["sw-line-2", "sw-line-1"]
+    },
+    {
+      "name": "T-9"
+    }
+  ]
+}

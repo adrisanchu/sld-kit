@@ -1301,6 +1301,11 @@ const portKey = (p: Port): string =>
 /** The world point a resolved floating endpoint attaches at (port attach point or free point). */
 const floatingEndPoint = (e: NonNullable<BoxEnd>): Point => (e.port ? e.port.point : e.point);
 
+/** Pinned towers' positions by id: the fixed points their lines pass through. */
+function pinnedTowers(doc: CompositeDocument): Map<string, Point> {
+  return new Map(doc.allTowers().flatMap((t) => (t.position ? [[t.id, { ...t.position }] as const] : [])));
+}
+
 /** Attach `handles` (see `CompositeLineLayout.handles`) when every vertex resolved. */
 function withHandles(layout: CompositeLineLayout, ends: BoxEnd[]): CompositeLineLayout {
   const vertices: Point[] = [];
@@ -1572,7 +1577,7 @@ export class CompositeLayoutEngine {
     }
 
     if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-    const lines = this.resolveLines(this.linesOf(doc), children, defaultRouting);
+    const lines = this.resolveLines(this.linesOf(doc), children, defaultRouting, pinnedTowers(doc));
     // A manual line for a shared id takes precedence: suppress its auto-link.
     const claimed = new Set<string>();
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
@@ -1932,6 +1937,8 @@ export class CompositeLayoutEngine {
     // for the mid-line jog, so they don't overlap (lines and auto-links alike).
     const offsets = this.bundleOffsets(doc, resolver, linkPairs, routingDefault, obstacles);
 
+    // Pinned towers are fixed points their lines pass through.
+    const pinned = pinnedTowers(doc);
     const lines: CompositeLineLayout[] = [];
     for (const line of this.linesOf(doc)) {
       const routed = this.routeFloatingLine(
@@ -1940,7 +1947,8 @@ export class CompositeLayoutEngine {
         line.routing ?? routingDefault,
         obstacles,
         offsets.get(`line:${line.id}`) ?? 0,
-        (key, compute) => this.frozenRoute(frozen, `${view}:line:${line.id}`, key, compute)
+        (key, compute) => this.frozenRoute(frozen, `${view}:line:${line.id}`, key, compute),
+        pinned
       );
       if (routed) lines.push(routed);
     }
@@ -2089,9 +2097,11 @@ export class CompositeLayoutEngine {
     obstacles: Rect[],
     laneOffset = 0,
     /** Reuse a remembered route while its key (ports + lane) holds (frozen layout). */
-    remember: (key: string, compute: () => Point[] | null) => Point[] | null = (_key, compute) => compute()
+    remember: (key: string, compute: () => Point[] | null) => Point[] | null = (_key, compute) => compute(),
+    /** Pinned towers' positions by id (see `pinnedTowers`). */
+    pinned: ReadonlyMap<string, Point> = new Map()
   ): CompositeLineLayout | null {
-    const ends = this.resolveFloatingEnds(line, resolver);
+    const ends = this.resolveFloatingEnds(line, resolver, pinned);
     const first = ends[0];
     const last = ends[ends.length - 1];
 
@@ -2152,7 +2162,11 @@ export class CompositeLayoutEngine {
    * `handles.vertices`, so an editor's conversion round-trips). Unresolvable
    * vertices (a missing child or feeder; a `rel` bend without a chord) are `null`.
    */
-  private resolveFloatingEnds(line: CompositeLine, resolver: PortResolver): BoxEnd[] {
+  private resolveFloatingEnds(
+    line: CompositeLine,
+    resolver: PortResolver,
+    pinned: ReadonlyMap<string, Point>
+  ): BoxEnd[] {
     const ports = line.vertices.map((v) =>
       v.kind === 'anchor' ? resolver.resolve(v.instanceId, v.connectionId) : null
     );
@@ -2164,7 +2178,10 @@ export class CompositeLayoutEngine {
         return port ? { port } : null;
       }
       if (v.kind === 'point') return { point: { x: v.x, y: v.y } };
-      return frame ? { point: frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }) } : null;
+      if (v.kind === 'rel') return frame ? { point: frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }) } : null;
+      // A pinned tower is a point the route passes; a riding one isn't placed yet (#150 phase 3).
+      const at = pinned.get(v.towerId);
+      return at ? { point: at } : null;
     });
   }
 
@@ -2347,7 +2364,8 @@ export class CompositeLayoutEngine {
   private resolveLines(
     lines: CompositeLine[],
     children: ChildLayout[],
-    defaultRouting: LineRouting | undefined
+    defaultRouting: LineRouting | undefined,
+    pinned: ReadonlyMap<string, Point>
   ): CompositeLineLayout[] {
     const byId = new Map(children.map((c) => [c.instance.id, c]));
     const out: CompositeLineLayout[] = [];
@@ -2379,6 +2397,9 @@ export class CompositeLayoutEngine {
           points.push({ x: v.x, y: v.y });
         } else if (v.kind === 'rel') {
           if (frame) points.push(frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }));
+        } else if (v.kind === 'tower') {
+          const at = pinned.get(v.towerId);
+          if (at) points.push(at);
         } else {
           const tip = anchorTips.get(i);
           if (tip) points.push(tip);

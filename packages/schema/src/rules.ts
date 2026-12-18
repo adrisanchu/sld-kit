@@ -337,8 +337,62 @@ export const COMPOSITE_RULES = [
     code: 'C051',
     structural: true,
     title: 'Vertex kind',
-    description: 'A vertex `kind` must be `point`, `rel` or `anchor`.'
-  }
+    description: 'A vertex `kind` must be `point`, `rel`, `anchor` or `tower`.'
+  },
+  {
+    code: 'C052',
+    structural: true,
+    title: 'Tower vertex',
+    description: 'A `tower` vertex needs a non-empty string `towerId`.'
+  },
+  {
+    code: 'C053',
+    structural: false,
+    title: 'Tower vertex references a tower',
+    description: 'A `tower` vertex `towerId` must name a tower of the composite.'
+  },
+  {
+    code: 'C054',
+    structural: false,
+    title: 'Tower is not a line end',
+    description: "A `tower` vertex can't be a line's first or last vertex: a line ends at a feeder or a free point."
+  },
+  {
+    code: 'C055',
+    structural: false,
+    title: 'A line passes a tower once',
+    description: 'A line must not list the same tower twice.'
+  },
+  // ── Towers ──
+  { code: 'C060', structural: true, title: 'Tower list', description: '`towers`, when present, must be an array.' },
+  { code: 'C061', structural: true, title: 'Tower id', description: 'Every tower must have a non-empty string `id`.' },
+  {
+    code: 'C062',
+    structural: false,
+    title: 'Unique tower ids',
+    description: 'Tower ids must be unique within the composite.'
+  },
+  {
+    code: 'C063',
+    structural: true,
+    title: 'Tower position',
+    description: '`x` and `y`, when present, must be finite numbers.'
+  },
+  {
+    code: 'C064',
+    structural: false,
+    title: 'Pinned tower has both coordinates',
+    description: 'A tower gives both `x` and `y` (pinned) or neither (it rides its lines).'
+  },
+  { code: 'C065', structural: true, title: 'Tower name', description: '`name`, when present, must be a string.' },
+  { code: 'C066', structural: true, title: 'Tower axis', description: '`axis`, when present, must be `h` or `v`.' },
+  {
+    code: 'C067',
+    structural: true,
+    title: 'Tower circuit order',
+    description: '`circuitOrder`, when present, must be an array of line ids (strings).'
+  },
+  { code: 'C068', structural: true, title: 'Tower lock', description: '`locked`, when present, must be a boolean.' }
 ] as const satisfies readonly ValidationRule[];
 
 /** A code from {@link DIAGRAM_RULES}. */

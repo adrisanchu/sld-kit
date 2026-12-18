@@ -8,6 +8,7 @@ import {
 } from '@sld-kit/schema';
 import { CompositeDocument } from './CompositeDocument';
 import { CompositeLine } from './CompositeLine';
+import { CompositeTower } from './CompositeTower';
 import { DiagramInstance } from './DiagramInstance';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -40,7 +41,8 @@ export class CompositeSerializer {
         ...(Object.keys(c.portDirections).length ? { portDirections: { ...c.portDirections } } : {}),
         ...(c.locked ? { locked: true } : {})
       })),
-      lines: doc.allLines().map((l) => l.toJSON())
+      lines: doc.allLines().map((l) => l.toJSON()),
+      ...(doc.allTowers().length ? { towers: doc.allTowers().map((t) => t.toJSON()) } : {})
     };
   }
 
@@ -48,6 +50,7 @@ export class CompositeSerializer {
     const json = this.validate(input);
     const doc = new CompositeDocument(json.meta);
     for (const child of json.children) doc.addChild(DiagramInstance.fromJSON(child));
+    for (const tower of json.towers ?? []) doc.addTower(CompositeTower.fromJSON(tower));
     for (const line of json.lines) doc.addLine(CompositeLine.fromJSON(line));
     doc.meta.updatedAt = json.meta.updatedAt;
     return doc;

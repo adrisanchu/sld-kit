@@ -116,6 +116,10 @@ export interface DiagramInstanceJson {
  * - `point` is a free bend fixed in absolute composite coordinates. It's the
  *   fallback for lines that lack two anchored ends (no chord to be relative to),
  *   and the legacy shape for documents authored before `rel` existed.
+ * - `tower` attaches the line to a {@link CompositeTowerJson} of the same
+ *   composite, by id. A line lists its towers in physical order; a tower is
+ *   never a line's first or last vertex. A pinned tower (one with a position)
+ *   also routes the line through it; an unpinned one rides the line.
  */
 export type LineVertexJson =
   | { kind: 'point'; x: number; y: number }
@@ -126,7 +130,60 @@ export type LineVertexJson =
       instanceId: string;
       /** @minLength 1 */
       connectionId: string;
+    }
+  | {
+      kind: 'tower';
+      /** @minLength 1 */
+      towerId: string;
     };
+
+/**
+ * The corridor direction at a pinned tower: `h` (the lines pass through it
+ * left–right) or `v` (top–bottom). Its glyph's bar runs across that direction.
+ */
+export type TowerAxis = 'h' | 'v';
+
+/**
+ * A transmission tower: an identified asset that composite lines are attached
+ * to, in order (`{ kind: 'tower', towerId }` vertices). One line through it is
+ * a single-circuit tower; two or more lines sharing it are a double (or
+ * multi) circuit, drawn tight together between towers they share. Maps to a
+ * CIM (IEC 61968) `Tower` whose `Asset.PowerSystemResources` are the lines'
+ * segments. See ADR 0007.
+ *
+ * - **Pinned** (`x` and `y` set): the routes of its lines pass through it.
+ * - **Riding** (no position): drawn on its lines, spaced evenly between their
+ *   pinned neighbours; it never bends a route. This is how every tower of a
+ *   line can be drawn.
+ */
+export interface CompositeTowerJson {
+  /**
+   * Tower id — unique among the composite's towers.
+   * @minLength 1
+   */
+  id: string;
+  /** The tower's code or label (e.g. `T-32`), drawn beside it. Absent → unnamed. */
+  name?: string;
+  /** Pinned position in composite world units; give `y` too. Absent → the tower rides its lines. */
+  x?: number;
+  /** Pinned position in composite world units; give `x` too. */
+  y?: number;
+  /** Corridor direction at a pinned tower. Absent → derived from its lines. */
+  axis?: TowerAxis;
+  /**
+   * The order of the lines across the tower (line ids), overriding the
+   * automatic one. Ids of lines that don't pass the tower are ignored; lines
+   * missing from the list follow in the automatic order.
+   */
+  circuitOrder?: string[];
+  /** The pinned position can't be dragged or moved by any layout algorithm. Omitted when unlocked. */
+  locked?: boolean;
+  /**
+   * Opaque consumer-owned metadata (e.g. `cim`: mRID, construction kind,
+   * height), roundtripped but never read by the library. Structured-cloneable.
+   */
+  data?: unknown;
+}
 
 /**
  * The functional type of a composite line — drives its stroke style and any
@@ -233,4 +290,6 @@ export interface CompositeDocumentJson {
   children: DiagramInstanceJson[];
   /** Manual lines. Optional on read (default `[]`); writers emit it. */
   lines: CompositeLineJson[];
+  /** Transmission towers the lines attach to. Optional (default `[]`); writers omit it when empty. */
+  towers?: CompositeTowerJson[];
 }

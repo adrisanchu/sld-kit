@@ -88,58 +88,89 @@ export function pointAtFraction(points: Point[], t: number): { at: Point; dx: nu
   };
 }
 
-/**
- * Where a line's editing handles sit on its drawn route: given the polyline
- * and its vertices' world points (in order, each on the polyline — as a route
- * through fixed points guarantees), the point halfway along the drawn run
- * between each pair of consecutive vertices. Each vertex is located by its
- * nearest point on the polyline, searching forward from the previous one, so a
- * route that passes near itself still maps in order. `vertices.length - 1`
- * points; fewer than two vertices or a degenerate polyline give `[]`.
- */
-export function segmentMidpoints(points: Point[], vertices: Point[]): Point[] {
-  if (points.length < 2 || vertices.length < 2) return [];
+/** Cumulative arc length at each point of a polyline (`cum[0] = 0`). */
+function arcLengths(points: Point[]): number[] {
   const cum = [0];
   for (let i = 1; i < points.length; i++)
     cum.push(cum[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  return cum;
+}
+
+/**
+ * Arc position of the point of `points` nearest `p`, at or after `from` (an
+ * arc position) — the projection a forward walk along a route uses.
+ */
+function nearestArc(points: Point[], cum: number[], p: Point, from = 0): number {
+  let bestD = Infinity;
+  let best = from;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const len = cum[i + 1] - cum[i];
+    if (len < EPS || cum[i + 1] < from - EPS) continue;
+    const a = points[i];
+    const b = points[i + 1];
+    const proj = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len);
+    // Never behind `from`: clamp into [from, segment end].
+    const f = Math.max(Math.max(0, (from - cum[i]) / len), Math.min(1, proj));
+    const d = Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y);
+    if (d < bestD - EPS) {
+      bestD = d;
+      best = cum[i] + f * len;
+    }
+  }
+  return best;
+}
+
+/**
+ * Arc positions along a drawn route of a line's vertices (in order, each on the
+ * route — as a route through fixed points guarantees), each located by its
+ * nearest point on the route searching forward from the previous one, so a
+ * route that passes near itself still maps in order.
+ */
+function vertexArcs(points: Point[], cum: number[], vertices: Point[]): number[] {
+  const at: number[] = [];
+  let from = 0;
+  for (const v of vertices) {
+    from = nearestArc(points, cum, v, from);
+    at.push(from);
+  }
+  return at;
+}
+
+/**
+ * Where a line's editing handles sit on its drawn route: given the polyline
+ * and its vertices' world points (in order, each on the polyline), the point
+ * halfway along the drawn run between each pair of consecutive vertices.
+ * `vertices.length - 1` points; fewer than two vertices or a degenerate
+ * polyline give `[]`.
+ */
+export function segmentMidpoints(points: Point[], vertices: Point[]): Point[] {
+  if (points.length < 2 || vertices.length < 2) return [];
+  const cum = arcLengths(points);
   const total = cum[cum.length - 1];
   if (total < EPS) return [];
-
-  // Arc position of each vertex: nearest point on segments at or after the last one found.
-  const at: number[] = [];
-  let fromSeg = 0;
-  let fromPos = 0;
-  for (const v of vertices) {
-    let bestD = Infinity;
-    let bestPos = fromPos;
-    let bestSeg = fromSeg;
-    for (let i = fromSeg; i + 1 < points.length; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      const len = cum[i + 1] - cum[i];
-      if (len < EPS) continue;
-      const proj = ((v.x - a.x) * (b.x - a.x) + (v.y - a.y) * (b.y - a.y)) / (len * len);
-      // Never behind the previous vertex: clamp into [fromPos, segment end].
-      const lo = i === fromSeg ? (fromPos - cum[i]) / len : 0;
-      const f = Math.max(lo, Math.min(1, proj));
-      const pos = cum[i] + f * len;
-      const d = Math.hypot(a.x + (b.x - a.x) * f - v.x, a.y + (b.y - a.y) * f - v.y);
-      if (d < bestD - EPS) {
-        bestD = d;
-        bestPos = pos;
-        bestSeg = i;
-      }
-    }
-    at.push(bestPos);
-    fromSeg = bestSeg;
-    fromPos = bestPos;
-  }
+  const at = vertexArcs(points, cum, vertices);
   const out: Point[] = [];
   for (let i = 0; i + 1 < at.length; i++) {
     const mid = pointAtFraction(points, (at[i] + at[i + 1]) / 2 / total);
     if (mid) out.push(mid.at);
   }
   return out;
+}
+
+/**
+ * Which segment of a line a point is on (or nearest): the index `i` of the
+ * drawn run between vertex `i` and `i + 1` — the insert position for a new
+ * vertex there is `i + 1`. Same inputs as {@link segmentMidpoints}; `-1` for
+ * fewer than two vertices or a degenerate polyline.
+ */
+export function segmentAt(points: Point[], vertices: Point[], p: Point): number {
+  if (points.length < 2 || vertices.length < 2) return -1;
+  const cum = arcLengths(points);
+  if (cum[cum.length - 1] < EPS) return -1;
+  const at = vertexArcs(points, cum, vertices);
+  const s = nearestArc(points, cum, p);
+  for (let i = 0; i + 1 < at.length; i++) if (s <= at[i + 1] + EPS) return i;
+  return at.length - 2;
 }
 
 /**

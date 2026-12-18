@@ -75,6 +75,11 @@ export class CompositeLine {
     );
   }
 
+  /** The ids of the towers this line is attached to, in route order. */
+  towerIds(): string[] {
+    return this.vertices.flatMap((v) => (v.kind === 'tower' ? [v.towerId] : []));
+  }
+
   /** Connection ids this line claims via anchor vertices (drives auto-link suppression). */
   anchoredConnectionIds(): Set<string> {
     const ids = new Set<string>();
@@ -92,7 +97,9 @@ export class CompositeLine {
           ? { kind: 'point', x: round2(v.x), y: round2(v.y) }
           : v.kind === 'rel'
             ? { kind: 'rel', t: round2(v.t), ox: round2(v.ox), oy: round2(v.oy) }
-            : { kind: 'anchor', instanceId: v.instanceId, connectionId: v.connectionId }
+            : v.kind === 'tower'
+              ? { kind: 'tower', towerId: v.towerId }
+              : { kind: 'anchor', instanceId: v.instanceId, connectionId: v.connectionId }
       ),
       ...(this.data !== undefined ? { data: cloneData(this.data) } : {}),
       ...(this.name ? { name: this.name } : {}),
