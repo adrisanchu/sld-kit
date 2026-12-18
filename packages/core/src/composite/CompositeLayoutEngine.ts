@@ -19,7 +19,7 @@ import { Transform2D } from '../layout/Transform2D';
 import type { Point, Rect } from '../layout/geometry';
 import { CompositeDocument } from './CompositeDocument';
 import { CompositeLine } from './CompositeLine';
-import type { CompositeTower } from './CompositeTower';
+import { CompositeTower } from './CompositeTower';
 import { isOrthogonalRouting, routePolyline } from './routing';
 import { chordFrame } from './lineFrame';
 import { DiagramInstance } from './DiagramInstance';
@@ -33,6 +33,7 @@ import {
   spanKey,
   spanOffsets,
   towerGlyphBox,
+  towerGroups,
   towerLayout,
   type TowerLayout,
   type TowerLineInput,
@@ -64,6 +65,8 @@ import {
   LINE_NAME_MAX_LINE_FRACTION,
   LINE_NAME_MIN_SCALE,
   LINE_NAME_OFFSET,
+  PARALLEL_LANE_SPACING,
+  TOWER_LANE_MAX_SPACING,
   TRANSFORMER_SYMBOL,
   TRANSFORMER3W_SYMBOL
 } from './layout-constants';
@@ -1335,9 +1338,20 @@ const portKey = (p: Port): string =>
 /** The world point a resolved floating endpoint attaches at (port attach point or free point). */
 const floatingEndPoint = (e: NonNullable<BoxEnd>): Point => (e.port ? e.port.point : e.point);
 
-/** The composite's towers by id. */
-function towersById(doc: CompositeDocument): Map<string, CompositeTower> {
-  return new Map(doc.allTowers().map((t) => [t.id, t]));
+/**
+ * The composite's towers by id. With `ride`, every tower rides its lines: a
+ * copy without its position, for a view whose coordinates aren't the ones the
+ * positions were stored in (the spread detail view).
+ */
+function towersById(doc: CompositeDocument, ride = false): Map<string, CompositeTower> {
+  return new Map(
+    doc
+      .allTowers()
+      .map((t) => [
+        t.id,
+        ride && t.position ? new CompositeTower(t.id, t.name, undefined, t.axis, t.circuitOrder, t.locked, t.data) : t
+      ])
+  );
 }
 
 /** A riding tower vertex: a tower without a position (or one the document lacks). */
@@ -1369,6 +1383,50 @@ function towerInput(
     if (p) nodes.push({ point: p });
   });
   return pinned && nodes.length >= 3 ? { id: line.id, nodes } : null;
+}
+
+/**
+ * Each pinned tower's lane spacing, by corridor (see `towerGroups`): the
+ * spacing of the ports two or more of its lines leave one box side from, so
+ * they run straight out of it (the tightest such side when there are several),
+ * kept within `PARALLEL_LANE_SPACING`…`TOWER_LANE_MAX_SPACING`.
+ * `PARALLEL_LANE_SPACING` when the lines leave from different sides.
+ */
+function towerSpacing(
+  inputs: readonly TowerLineInput[],
+  lines: readonly CompositeLine[],
+  endsOf: ReadonlyMap<string, readonly BoxEnd[]>
+): (towerId: string) => number {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const spacing = new Map<string, number>();
+  for (const group of towerGroups(inputs)) {
+    const sides = new Map<string, number[]>();
+    for (const id of group.lines) {
+      const line = byId.get(id);
+      const ends = endsOf.get(id);
+      if (!line || !ends) continue;
+      for (const i of new Set([0, line.vertices.length - 1])) {
+        const v = line.vertices[i];
+        const port = ends[i]?.port;
+        if (v?.kind !== 'anchor' || !port) continue;
+        const key = sideKey(v.instanceId, port);
+        sides.set(key, [...(sides.get(key) ?? []), port.axis === 'h' ? port.point.y : port.point.x]);
+      }
+    }
+    let pitch = Infinity;
+    for (const along of sides.values()) {
+      const sorted = [...along].sort((a, b) => a - b);
+      for (let k = 1; k < sorted.length; k++) {
+        const gap = sorted[k] - sorted[k - 1];
+        if (gap > 0.5) pitch = Math.min(pitch, gap);
+      }
+    }
+    const s = Number.isFinite(pitch)
+      ? Math.min(TOWER_LANE_MAX_SPACING, Math.max(PARALLEL_LANE_SPACING, pitch))
+      : PARALLEL_LANE_SPACING;
+    for (const t of group.towers) spacing.set(t, s);
+  }
+  return (towerId) => spacing.get(towerId) ?? PARALLEL_LANE_SPACING;
 }
 
 /** A line's vertex points with each planned tower at the line's own slot there. */
@@ -1675,11 +1733,14 @@ export class CompositeLayoutEngine {
       if (boxMode && expanded.size && request.spreadExpanded) children = this.spreadOpened(children, request, placeOf);
       // Spread on the final frames (the arrow re-layout may have resized them).
       if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-      return this.share(doc, this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf));
+      return this.share(
+        doc,
+        this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf, spread)
+      );
     }
 
     if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-    const towers = towersById(doc);
+    const towers = towersById(doc, spread);
     const { lines, plan } = this.resolveLines(this.linesOf(doc), children, defaultRouting, towers);
     // A manual line for a shared id takes precedence: suppress its auto-link.
     const claimed = new Set<string>();
@@ -2032,7 +2093,9 @@ export class CompositeLayoutEngine {
     boxMode: boolean,
     defaultRouting: LineRouting | undefined,
     autoFacing: boolean,
-    peerCenterOf: Map<string, Point> | undefined
+    peerCenterOf: Map<string, Point> | undefined,
+    /** The spread detail view: tower positions are box-view coordinates, so every tower rides its lines. */
+    spread = false
   ): CompositeLayout {
     const resolver = new PortResolver(children, boxMode, { autoFacing, peerCenterOf });
     const routingDefault = defaultRouting ?? 'straight';
@@ -2053,21 +2116,19 @@ export class CompositeLayoutEngine {
 
     // Towers (ADR 0007): plan the pinned ones the lines pass (axis, circuit
     // order, slots), then route each shared span's centre once.
-    const towers = towersById(doc);
+    const towers = towersById(doc, spread);
     const centreOf = (id: string) => towers.get(id)?.position;
     const passLines = this.linesOf(doc);
     const endsOf = new Map(passLines.map((line) => [line.id, this.resolveFloatingEnds(line, resolver, centreOf)]));
-    const plan = planTowers(
-      towers,
-      passLines.flatMap((line) => {
-        const input = towerInput(
-          line,
-          (endsOf.get(line.id) ?? []).map((e) => (e ? floatingEndPoint(e) : null)),
-          towers
-        );
-        return input ? [input] : [];
-      })
-    );
+    const inputs = passLines.flatMap((line) => {
+      const input = towerInput(
+        line,
+        (endsOf.get(line.id) ?? []).map((e) => (e ? floatingEndPoint(e) : null)),
+        towers
+      );
+      return input ? [input] : [];
+    });
+    const plan = planTowers(towers, inputs, towerSpacing(inputs, passLines, endsOf));
     const routingOf = new Map(passLines.map((l) => [l.id, l.routing ?? routingDefault]));
     const spanRoutes = this.spanRoutes(plan, routingOf, obstacles, (key, k, compute) =>
       this.frozenRoute(frozen, `${view}:span:${key}`, k, compute)
@@ -2449,11 +2510,22 @@ export class CompositeLayoutEngine {
           return at && shown.has(lineId) ? [{ lineId, at }] : [];
         });
         if (!slots.length && used.has(tower.id)) continue;
-        out.push(towerLayout(tower, tower.position, planned?.axis ?? tower.axis ?? 'h', slots, this.towerNames));
+        out.push(
+          towerLayout(
+            tower,
+            tower.position,
+            planned?.axis ?? tower.axis ?? 'h',
+            slots,
+            this.towerNames,
+            planned?.spacing
+          )
+        );
         continue;
       }
       const riding = this.ridingTower(tower, towers, plan, on, spanRoutes);
-      if (riding) out.push(riding);
+      // A tower made to ride for this view is drawn as the document's own.
+      const own = doc.getTower(tower.id);
+      if (riding) out.push(own && own !== tower ? { ...riding, tower: own } : riding);
     }
     return out;
   }
@@ -2507,7 +2579,10 @@ export class CompositeLayoutEngine {
       const slot = nearestPointOn(l.points, point);
       return slot ? [{ lineId: l.line.id, at: slot }] : [];
     });
-    return towerLayout(tower, point, tower.axis ?? axisAt(route, point), slots, this.towerNames);
+    // Its circuits' spacing: the pinned tower its lanes come from, if any.
+    const near = shared?.from ?? stretch(on[0])?.from;
+    const spacing = near ? plan.towers.get(near)?.spacing : undefined;
+    return towerLayout(tower, point, tower.axis ?? axisAt(route, point), slots, this.towerNames, spacing);
   }
 
   /**

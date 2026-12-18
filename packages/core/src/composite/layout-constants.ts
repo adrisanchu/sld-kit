@@ -49,6 +49,13 @@ export const MIN_JOG = 2 * CURVE_RADIUS;
 export const PARALLEL_LANE_SPACING = 16;
 
 /**
+ * The widest lane spacing of the circuits through a tower. Their lanes take the
+ * spacing of the ports they leave a box from together (so they run straight out
+ * of it), between {@link PARALLEL_LANE_SPACING} and this.
+ */
+export const TOWER_LANE_MAX_SPACING = 32;
+
+/**
  * Uniform box-view frame. Every box in box mode gets this size regardless of how
  * many feeders its child has, so grid-aligned boxes produce exactly straight
  * ties (matching the reference drawings). Pass `boxSize: null` to the

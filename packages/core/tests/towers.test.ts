@@ -8,7 +8,6 @@ import {
   CompositeLine,
   CompositeSerializer,
   CompositeSvgExporter,
-  PARALLEL_LANE_SPACING,
   TOWER_BAR_OVERHANG,
   TOWER_CIRCLE_RADIUS,
   filterLayout,
@@ -297,6 +296,12 @@ const runAcross = (points: Point[], x0: number, x1: number): number | null => {
   return null;
 };
 
+/**
+ * The corridor's lane spacing: its two circuits leave one box side from ports
+ * 24 apart, so their lanes keep that spacing out of the box.
+ */
+const LANES = 24;
+
 describe('towers in the layout', () => {
   it('routes each circuit through its own slot on a shared pinned tower', () => {
     const layout = new CompositeLayoutEngine().layout(grid());
@@ -308,7 +313,7 @@ describe('towers in the layout', () => {
       expect(line.handles?.vertices[1]).toEqual(slot.at);
     }
     const [p, q] = t1.slots.map((s) => s.at);
-    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(PARALLEL_LANE_SPACING);
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(LANES);
   });
 
   it('a moved tower takes its lines along', () => {
@@ -326,7 +331,7 @@ describe('towers in the layout', () => {
     const yac = runAcross(lineOf(layout, 'ac').points, 400, 800);
     expect(yab).not.toBeNull();
     expect(yac).not.toBeNull();
-    expect(Math.abs((yab ?? 0) - (yac ?? 0))).toBeCloseTo(PARALLEL_LANE_SPACING);
+    expect(Math.abs((yab ?? 0) - (yac ?? 0))).toBeCloseTo(LANES);
     // The circuit heading down to C runs on the lower lane, so they part without crossing.
     expect(yac ?? 0).toBeGreaterThan(yab ?? 0);
     // …and they part after the last shared tower.
@@ -341,7 +346,7 @@ describe('towers in the layout', () => {
     expect(towerOf(layout, 't3').slots.map((s) => s.lineId)).toEqual(['ac', 'ab']);
     const yab = runAcross(lineOf(layout, 'ab').points, 400, 800) ?? 0;
     const yac = runAcross(lineOf(layout, 'ac').points, 400, 800) ?? 0;
-    expect(yab - yac).toBeCloseTo(PARALLEL_LANE_SPACING);
+    expect(yab - yac).toBeCloseTo(LANES);
   });
 
   it('spaces riding towers evenly between pinned ones, never bending the route', () => {
@@ -375,7 +380,7 @@ describe('towers in the layout', () => {
     const t2 = towerOf(new CompositeLayoutEngine().layout(doc), 't2');
     const [p, q] = t2.bar;
     // Two circuits, a lane apart, plus the overhang each side: not the gap to the stray line.
-    expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeCloseTo(PARALLEL_LANE_SPACING + 2 * TOWER_BAR_OVERHANG, 6);
+    expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeCloseTo(LANES + 2 * TOWER_BAR_OVERHANG, 6);
     expect(t2.slots).toHaveLength(2);
   });
 
@@ -393,7 +398,7 @@ describe('towers in the layout', () => {
 
   it('draws the glyph: a bar past the outer circuits, the circle in its middle, the name beyond', () => {
     const t1 = towerOf(new CompositeLayoutEngine().layout(corridor()), 't1');
-    const reach = PARALLEL_LANE_SPACING / 2 + TOWER_BAR_OVERHANG;
+    const reach = LANES / 2 + TOWER_BAR_OVERHANG;
     expect(t1.bar).toEqual([
       { x: 400, y: 40 - reach },
       { x: 400, y: 40 + reach }

@@ -246,12 +246,20 @@ positions. From these:
   heading when the line has a span there, else the way it runs from its
   previous node to its next.
 - **Order and slots.** Each tower orders its circuits across its bar (top to
-  bottom for `h`, left to right for `v`). Each circuit gets a slot one
-  `PARALLEL_LANE_SPACING` apart, centred on the tower. A stored `circuitOrder`
+  bottom for `h`, left to right for `v`). Each circuit gets a slot one lane
+  apart, centred on the tower. A stored `circuitOrder`
   comes first. Otherwise the order starts from where each line's neighbours
   sit across the bar, then coordinate descent tries every permutation of each
   tower (up to 6 circuits) and keeps the one with the fewest crossings around
   it, the other towers held.
+- **Lane spacing** (`towerSpacing`). Pinned towers joined by spans form a
+  corridor (`towerGroups`), and every tower of a corridor uses one spacing.
+  When two or more of its lines leave one box side (same `sideKey`), the
+  spacing is the tightest gap between their ports there, so the circuits run
+  straight out of the box instead of jogging in to the lanes. It stays within
+  `PARALLEL_LANE_SPACING`…`TOWER_LANE_MAX_SPACING` (16…32), and is
+  `PARALLEL_LANE_SPACING` when the lines leave from different sides. A riding
+  tower's glyph takes the spacing of the pinned tower its lanes come from.
 
 **Crossing cost.**
 
@@ -523,6 +531,14 @@ overlap. With `new CompositeLayoutEngine(…, { detailSpread: { gap } })`:
 
 Auto-facing derives feeder sides from the box centres, before the spread, so a
 feeder leaves on the same side in both views.
+
+Tower positions are box-view coordinates too, and they can't be carried over:
+the spread shrinks the space between two drawings to the gap (600 → 47 px in
+the react-box fixture), so a corridor mapped into it would collapse, and kept
+as stored it lands inside the drawings. In the spread detail view every tower
+**rides** its lines instead (`towersById(doc, true)`: a copy without its
+position, drawn as the document's own tower). Lines route as if no tower were
+pinned, and a double circuit is no longer held together there.
 
 ### Locks
 

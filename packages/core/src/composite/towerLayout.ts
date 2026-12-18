@@ -41,6 +41,8 @@ export interface PinnedTowerPlan {
   slots: Map<string, Point>;
   /** Which way each line travels through the tower (along its axis). */
   headings: Map<string, Heading>;
+  /** The distance between neighbouring slots. */
+  spacing: number;
 }
 
 /**
@@ -116,13 +118,15 @@ interface Through {
  * direction its lines run through it), its circuit order (stored
  * `circuitOrder` first, else the order with the fewest crossings, on the
  * spans it shares and where the lines leave it), each line's slot and heading,
- * and the spans between consecutive pinned towers.
+ * and the spans between consecutive pinned towers. `spacing` is the slot
+ * spacing, for every tower or by tower id.
  */
 export function planTowers(
   towers: ReadonlyMap<string, CompositeTower>,
   lines: readonly TowerLineInput[],
-  spacing: number = PARALLEL_LANE_SPACING
+  spacing: number | ((towerId: string) => number) = PARALLEL_LANE_SPACING
 ): TowerPlan {
+  const spacingOf = typeof spacing === 'number' ? () => spacing : spacing;
   // Who passes each tower, with their neighbouring nodes.
   const through = new Map<string, Through[]>();
   for (const line of lines) {
@@ -149,7 +153,7 @@ export function planTowers(
       sy += Math.abs(d.y);
     }
     const axis: TowerAxis = tower.axis ?? (sy > sx ? 'v' : 'h');
-    plans.set(id, { id, at, axis, order: [], slots: new Map(), headings: new Map() });
+    plans.set(id, { id, at, axis, order: [], slots: new Map(), headings: new Map(), spacing: spacingOf(id) });
   }
 
   // Spans: consecutive pinned towers on a line, directed as the first line runs them.
@@ -202,8 +206,46 @@ export function planTowers(
     });
   }
 
-  orderCircuits(towers, plans, spans, through, spacing);
+  orderCircuits(towers, plans, spans, through);
   return { towers: plans, spans };
+}
+
+/**
+ * The groups of pinned towers that spans join (consecutive on some line), each
+ * with the lines through it: a corridor, whose lanes keep one spacing.
+ */
+export function towerGroups(lines: readonly TowerLineInput[]): { towers: Set<string>; lines: Set<string> }[] {
+  const parent = new Map<string, string>();
+  const root = (id: string): string => {
+    let r = id;
+    while (parent.get(r) !== r) r = parent.get(r) ?? r;
+    parent.set(id, r);
+    return r;
+  };
+  const add = (id: string) => {
+    if (!parent.has(id)) parent.set(id, id);
+  };
+  for (const line of lines) {
+    let prev: string | undefined;
+    for (const node of line.nodes) {
+      if (node.towerId) {
+        add(node.towerId);
+        if (prev) parent.set(root(node.towerId), root(prev));
+      }
+      prev = node.towerId;
+    }
+  }
+  const groups = new Map<string, { towers: Set<string>; lines: Set<string> }>();
+  for (const id of parent.keys()) {
+    const r = root(id);
+    const g = groups.get(r) ?? { towers: new Set<string>(), lines: new Set<string>() };
+    g.towers.add(id);
+    groups.set(r, g);
+  }
+  for (const line of lines) {
+    for (const node of line.nodes) if (node.towerId) groups.get(root(node.towerId))?.lines.add(line.id);
+  }
+  return [...groups.values()];
 }
 
 /** Set each tower's `order` and `slots`: stored orders as given, the rest by crossing count. */
@@ -211,15 +253,14 @@ function orderCircuits(
   towers: ReadonlyMap<string, CompositeTower>,
   plans: Map<string, PinnedTowerPlan>,
   spans: Map<string, SpanPlan>,
-  through: Map<string, Through[]>,
-  spacing: number
+  through: Map<string, Through[]>
 ): void {
   // Slot offsets along each tower's bar, by line.
   const offset = new Map<string, Map<string, number>>();
   const setOrder = (plan: PinnedTowerPlan, order: string[]) => {
     plan.order = order;
     const n = order.length;
-    offset.set(plan.id, new Map(order.map((line, k) => [line, (k - (n - 1) / 2) * spacing])));
+    offset.set(plan.id, new Map(order.map((line, k) => [line, (k - (n - 1) / 2) * plan.spacing])));
   };
   const s = (towerId: string, line: string) => offset.get(towerId)?.get(line) ?? 0;
 
@@ -466,21 +507,22 @@ const NAME_CHAR_WIDTH = 0.6;
  *
  * The glyph keeps its proportions: a slot further from the tower than its
  * circuits' lanes reach (the line runs elsewhere) doesn't widen the bar, which
- * then takes its natural length, `PARALLEL_LANE_SPACING` per circuit gap,
- * centred on the slots that do pass the tower.
+ * then takes its natural length, `spacing` per circuit gap, centred on the
+ * slots that do pass the tower.
  */
 export function towerLayout(
   tower: CompositeTower,
   at: Point,
   axis: TowerAxis,
   slots: { lineId: string; at: Point }[],
-  showName: boolean
+  showName: boolean,
+  spacing: number = PARALLEL_LANE_SPACING
 ): TowerLayout {
   const b = barDir(axis);
   const across = slots.map((sl) => dot(sub(sl.at, at), b));
   // How far the circuits' lanes reach either side of the tower, plus a lane's slack.
-  const half = (Math.max(slots.length - 1, 0) * PARALLEL_LANE_SPACING) / 2;
-  const reach = half + PARALLEL_LANE_SPACING;
+  const half = (Math.max(slots.length - 1, 0) * spacing) / 2;
+  const reach = half + spacing;
   const near = across.filter((t, i) => Math.hypot(slots[i].at.x - at.x, slots[i].at.y - at.y) <= reach);
   let lo = across.length ? Math.min(...across) : 0;
   let hi = across.length ? Math.max(...across) : 0;
