@@ -48,6 +48,26 @@ const link = layout.links.find((l) => l.connectionId === 'south-west-1')!;
 stack.execute(new AddLineCommand(CompositeLine.fromLink(link, { name: 'L-400 kV West-South 1' })), composite);
 ```
 
+## Towers and double circuits
+
+Two circuits often share one row of transmission towers (a double circuit) for part of their route, then split towards different substations. A [`CompositeTower`](@core#CompositeTower) is that tower: an asset with an id, a `name` (its code, such as `T-32`) and a `data` channel. A line lists the towers it passes, in order, as `tower` vertices; which lines a tower carries is derived ([`linesThrough`](@core#CompositeDocument)).
+
+- A **pinned** tower has a position, and the lines through it pass there. Lines that share two consecutive pinned towers run side by side between them, one lane apart, in the order with the fewest crossings (or the tower's stored `circuitOrder`).
+- A **riding** tower has no position: it is spaced evenly along its lines between the pinned towers around it, and never bends a route. So every tower of a line can be drawn without fixing each one.
+
+```ts
+// Put a pinned tower on a line where the user clicked, as one undo step.
+stack.execute(addTowerOnLineCommand(composite, layout, 'l1', new CompositeTower('t1', 'T-1'), at), composite);
+// Run a second circuit through it.
+stack.execute(attachLineToTowerCommand(composite, layout, 'l2', 't1'), composite);
+```
+
+[`detachLineFromTowerCommand`](@core#detachLineFromTowerCommand) and [`removeTowerCommand`](@core#removeTowerCommand) (which also drops the tower from its lines) complete the set; [`UpdateTowerCommand`](@core#UpdateTowerCommand) renames, pins, unpins, turns, locks or reorders a tower, and [`MoveTowersCommand`](@core#MoveTowersCommand) moves pinned ones. The layout draws each tower in [`layout.towers`](@core#TowerLayout): a bar across its circuits with an open circle in the middle, and its name.
+
+The lanes keep the spacing of the box ports the circuits leave from together, so they run straight out of the box. Tower positions are box-view coordinates: in a detail view spread apart with `detailSpread`, every tower rides its lines instead.
+
+> [!NOTE] In CIM terms a tower is an IEC 61968 `Tower` asset whose `Asset.PowerSystemResources` are the segments of the lines through it ([`@sld-kit/cim`](/docs/cim/guides/assets/) exports it that way). In PowerFactory, lines sharing consecutive towers are a line coupling on that stretch. The electrical coupling between circuits is not modelled.
+
 ## Box view
 
 With `meta.boxMode`, every child draws as a uniform box instead of its full drawing: the grid-level view. Feeders spread along each box's edge, and hanging assets (renewables, storage, loads…) leave their box with their own glyph. A box view can also open one child in place: `engine.layout(doc, { expanded: [instanceId] })`.
