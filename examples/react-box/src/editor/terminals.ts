@@ -16,6 +16,7 @@ import {
   Grid,
   Position,
   nextPositionLabel,
+  relativeBends,
   type ChildLayout,
   type Command,
   type CompositeDocument,
@@ -278,7 +279,13 @@ class AddDraftLineCommand implements Command<CompositeDocument> {
           );
         } else vertices.push({ kind: 'point', x: v.point.x, y: v.point.y });
       });
-      this.inner = new AddLineCommand(new CompositeLine(this.id, vertices, this.kind));
+      // Clicked bends are stored relative to the two ends, so they follow the
+      // boxes (the orthogonal route passes through them).
+      const stored = relativeBends(
+        vertices,
+        this.draft.map((v) => v.point)
+      );
+      this.inner = new AddLineCommand(new CompositeLine(this.id, stored, this.kind));
     }
     this.inner.do(doc);
   }

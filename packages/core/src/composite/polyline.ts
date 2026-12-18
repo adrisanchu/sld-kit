@@ -89,6 +89,60 @@ export function pointAtFraction(points: Point[], t: number): { at: Point; dx: nu
 }
 
 /**
+ * Where a line's editing handles sit on its drawn route: given the polyline
+ * and its vertices' world points (in order, each on the polyline — as a route
+ * through fixed points guarantees), the point halfway along the drawn run
+ * between each pair of consecutive vertices. Each vertex is located by its
+ * nearest point on the polyline, searching forward from the previous one, so a
+ * route that passes near itself still maps in order. `vertices.length - 1`
+ * points; fewer than two vertices or a degenerate polyline give `[]`.
+ */
+export function segmentMidpoints(points: Point[], vertices: Point[]): Point[] {
+  if (points.length < 2 || vertices.length < 2) return [];
+  const cum = [0];
+  for (let i = 1; i < points.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  const total = cum[cum.length - 1];
+  if (total < EPS) return [];
+
+  // Arc position of each vertex: nearest point on segments at or after the last one found.
+  const at: number[] = [];
+  let fromSeg = 0;
+  let fromPos = 0;
+  for (const v of vertices) {
+    let bestD = Infinity;
+    let bestPos = fromPos;
+    let bestSeg = fromSeg;
+    for (let i = fromSeg; i + 1 < points.length; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const len = cum[i + 1] - cum[i];
+      if (len < EPS) continue;
+      const proj = ((v.x - a.x) * (b.x - a.x) + (v.y - a.y) * (b.y - a.y)) / (len * len);
+      // Never behind the previous vertex: clamp into [fromPos, segment end].
+      const lo = i === fromSeg ? (fromPos - cum[i]) / len : 0;
+      const f = Math.max(lo, Math.min(1, proj));
+      const pos = cum[i] + f * len;
+      const d = Math.hypot(a.x + (b.x - a.x) * f - v.x, a.y + (b.y - a.y) * f - v.y);
+      if (d < bestD - EPS) {
+        bestD = d;
+        bestPos = pos;
+        bestSeg = i;
+      }
+    }
+    at.push(bestPos);
+    fromSeg = bestSeg;
+    fromPos = bestPos;
+  }
+  const out: Point[] = [];
+  for (let i = 0; i + 1 < at.length; i++) {
+    const mid = pointAtFraction(points, (at[i] + at[i + 1]) / 2 / total);
+    if (mid) out.push(mid.at);
+  }
+  return out;
+}
+
+/**
  * Like {@link pointAtFraction}, but the point lands on a segment at least `need`
  * long, with `need / 2` of room on both sides — so a label never sits on a short
  * jog of an orthogonal route. Picks the roomy segment nearest the target arc

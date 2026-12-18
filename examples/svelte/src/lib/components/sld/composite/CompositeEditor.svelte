@@ -17,6 +17,8 @@
     DiagramInstance,
     CompositeLine,
     chordFrame,
+    lineChordFrame,
+    relativeBends,
     newId,
     tallyComposite,
     type CompositeDocument,
@@ -25,6 +27,7 @@
     type ChildLayout,
     type ChordFrame,
     type CompositeLineLayout,
+    type LineHandles,
     type LineVertexJson,
     type LineNamePlacement,
     type LabelAnchor,
@@ -410,34 +413,10 @@
   // pointer maths below works in world coords; we convert to/from `rel` only at
   // the anchor chord, using the same helper the core layout engine resolves with.
 
-  /** The chord frame (first→last anchor) for a set of vertices given their aligned
-   *  resolved world points, or null when there aren't two distinct anchored ends. */
-  function frameFor(vertices: LineVertexJson[], points: Point[]): ChordFrame | null {
-    if (points.length !== vertices.length) return null;
-    let first = -1;
-    let last = -1;
-    vertices.forEach((v, i) => {
-      if (v.kind === 'anchor') {
-        if (first < 0) first = i;
-        last = i;
-      }
-    });
-    if (first < 0 || first === last) return null;
-    return chordFrame(points[first], points[last]);
-  }
-
-  /** Rewrite a line's free `point` bends to `rel` against its anchor chord; a no-op
-   *  when the line lacks two anchored ends (bends stay absolute). */
-  function relativize(vertices: LineVertexJson[], points: Point[]): LineVertexJson[] {
-    const frame = frameFor(vertices, points);
-    if (!frame) return vertices;
-    return vertices.map((v, i) => (v.kind === 'point' ? { kind: 'rel', ...frame.toRel(points[i]) } : v));
-  }
-
-  /** The live resolved layout for a line already in the doc, if its vertices ↔ points map 1:1. */
-  function resolvedLine(id: string): CompositeLineLayout | null {
+  /** The live layout of a line already in the doc, with its vertices' world points (`handles`). */
+  function resolvedLine(id: string): (CompositeLineLayout & { handles: LineHandles }) | null {
     const rl = layout.lines.find((l) => l.line.id === id);
-    return rl && rl.points.length === rl.line.vertices.length ? rl : null;
+    return rl?.handles ? (rl as CompositeLineLayout & { handles: LineHandles }) : null;
   }
 
   // One-time upgrade on open: rewrite any legacy absolute (`point`) bends on lines
@@ -448,9 +427,8 @@
     for (const line of doc.allLines()) {
       if (!line.vertices.some((v) => v.kind === 'point')) continue;
       const rl = resolvedLine(line.id);
-      if (!rl) continue;
-      const next = relativize(line.vertices, rl.points);
-      if (next !== line.vertices) doc.setLineVertices(line.id, next);
+      if (!rl || !lineChordFrame(line.vertices, rl.handles.vertices)) continue;
+      doc.setLineVertices(line.id, relativeBends(line.vertices, rl.handles.vertices));
     }
   });
 
@@ -489,14 +467,14 @@
     // The double-click that finishes drawing also fires two clicks at the same
     // spot; collapse consecutive duplicate vertices before committing. `draftPoints`
     // holds each vertex's world position (1:1 with `draftVertices`), so filter both
-    // in lockstep to keep them aligned for `relativize`.
+    // in lockstep to keep them aligned for `relativeBends`.
     const keep = draftVertices
       .map((_, i) => i)
       .filter((i) => i === 0 || !sameVertex(draftVertices[i], draftVertices[i - 1]));
     const vertices = keep.map((i) => draftVertices[i]);
     const points = keep.map((i) => draftPoints[i]);
     if (vertices.length >= 2) {
-      const line = new CompositeLine(newId(), relativize(vertices, points));
+      const line = new CompositeLine(newId(), relativeBends(vertices, points));
       run(new AddLineCommand(line));
       selectedLineId = line.id;
       selectedId = null;
@@ -549,15 +527,15 @@
     const { id, index, event } = e.detail;
     const line = doc.getLine(id);
     const rl = resolvedLine(id);
-    // Handles only render when vertices ↔ points map 1:1, so `rl` is present here.
+    // Handles only render when every vertex resolves, so `rl` is present here.
     if (!line || !rl) return;
     const snapshot = line.vertices.map((v) => ({ ...v }));
     lineDrag = {
       id,
       index,
       startClient: { x: event.clientX, y: event.clientY },
-      startWorld: rl.points[index],
-      frame: frameFor(line.vertices, rl.points),
+      startWorld: rl.handles.vertices[index],
+      frame: lineChordFrame(line.vertices, rl.handles.vertices),
       base: snapshot,
       commitBefore: snapshot,
       moved: false,
@@ -582,7 +560,7 @@
     const commitBefore = line.vertices.map((v) => ({ ...v }));
     // A new bend is a free `point`, never an anchor, so the anchor chord is
     // unchanged by the insert — the pre-insert frame stays valid.
-    const frame = frameFor(line.vertices, rl.points);
+    const frame = lineChordFrame(line.vertices, rl.handles.vertices);
     const inserted: LineVertexJson = frame
       ? { kind: 'rel', ...frame.toRel(point) }
       : { kind: 'point', x: point.x, y: point.y };

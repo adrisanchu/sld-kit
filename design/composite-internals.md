@@ -85,6 +85,25 @@ unchanged.
 Pass `{ avoidObstacles: false }` as the router's third argument to turn this off.
 `straight` lines keep their stored vertices and are never re-routed.
 
+**Bends.** An `orthogonal` or `curved` line with free vertices (`point`, or `rel`
+resolved against the chord between its first and last anchored port) is routed
+leg by leg (`OrthogonalRouter.routeLegs`). The first leg leaves the port on its
+side; every leg then goes from where the last one ended to the next bend, as the
+fewest-bend L or Z whose first run doesn't double back on the run before it; the
+last leg enters the far port's stub travelling inward. Each leg is detoured and
+jog-straightened on its own, with its two ends fixed, so straightening never
+slides a run off a bend. `joinLegs` concatenates them. A line ending at a free
+point routes the same way, without the far port. Lines with bends stay out of
+lane bundling, and frozen layout keys their routes by ports plus bend points.
+
+Because such a route has corners of its own, its `points` no longer map 1:1 to
+its vertices. Every line layout whose vertices all resolve carries `handles`:
+each vertex's world point, plus a point halfway along the drawn run between
+consecutive vertices (`segmentMidpoints`, which locates each vertex on the
+route in order). Both canvases draw bend chrome from `handles`, and editors
+convert a dragged point with `lineChordFrame(line.vertices, handles.vertices)`,
+the same chord the layout resolves `rel` bends against.
+
 The router also avoids small jogs:
 
 - Facing ports closer than two stubs get their stubs capped at half the gap, so

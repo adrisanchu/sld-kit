@@ -22,7 +22,7 @@ import { CompositeLine } from './CompositeLine';
 import { isOrthogonalRouting, routePolyline } from './routing';
 import { chordFrame } from './lineFrame';
 import { DiagramInstance } from './DiagramInstance';
-import { OrthogonalRouter } from './OrthogonalRouter';
+import { joinLegs, OrthogonalRouter } from './OrthogonalRouter';
 import { laneOffsets, sideKey, type BundleMember } from './bundles';
 import { PortResolver, feederKey } from './PortResolver';
 import { facingSide, rotateSide, type BoxSide, type Port } from './ports';
@@ -57,6 +57,7 @@ import {
   readableAngle,
   roomyPointAtFraction,
   segmentAngleDeg,
+  segmentMidpoints,
   simplify
 } from './polyline';
 import {
@@ -594,6 +595,22 @@ export interface CompositeLineLayout {
    * glyphs, labels and handles sit exactly where they do for `orthogonal`.
    */
   cornerRadius?: number;
+  /**
+   * Where an editor draws the line's handles, present when every vertex
+   * resolves. `vertices[i]` is vertex `i`'s world point (an anchor's attach
+   * point, a bend's position), and `segments[i]` a point on the drawn line
+   * between vertex `i` and `i + 1` (where "add a bend" goes). Use these, not
+   * `points`: an `orthogonal` or `curved` route has corners of its own, so its
+   * `points` don't map 1:1 to the vertices. Convert a dragged bend back with
+   * `lineChordFrame(line.vertices, handles.vertices)` to store it as `rel`.
+   */
+  handles?: LineHandles;
+}
+
+/** See {@link CompositeLineLayout.handles}. */
+export interface LineHandles {
+  vertices: Point[];
+  segments: Point[];
 }
 
 /**
@@ -1283,6 +1300,16 @@ const portKey = (p: Port): string =>
 
 /** The world point a resolved floating endpoint attaches at (port attach point or free point). */
 const floatingEndPoint = (e: NonNullable<BoxEnd>): Point => (e.port ? e.port.point : e.point);
+
+/** Attach `handles` (see `CompositeLineLayout.handles`) when every vertex resolved. */
+function withHandles(layout: CompositeLineLayout, ends: BoxEnd[]): CompositeLineLayout {
+  const vertices: Point[] = [];
+  for (const e of ends) {
+    if (!e) return layout;
+    vertices.push(floatingEndPoint(e));
+  }
+  return { ...layout, handles: { vertices, segments: segmentMidpoints(layout.points, vertices) } };
+}
 
 /**
  * Lays out a composite by reusing the existing single-diagram `LayoutEngine`
@@ -2064,7 +2091,7 @@ export class CompositeLayoutEngine {
     /** Reuse a remembered route while its key (ports + lane) holds (frozen layout). */
     remember: (key: string, compute: () => Point[] | null) => Point[] | null = (_key, compute) => compute()
   ): CompositeLineLayout | null {
-    const ends = line.vertices.map((v) => this.resolveFloatingEnd(v, resolver));
+    const ends = this.resolveFloatingEnds(line, resolver);
     const first = ends[0];
     const last = ends[ends.length - 1];
 
@@ -2078,43 +2105,67 @@ export class CompositeLayoutEngine {
     }
 
     // Non-orthogonal styles draw every resolved vertex as-is (ports at their
-    // attach point), preserving intermediate free `point` bends. The auto router
-    // is used only for `orthogonal`/`curved`, where it ignores intermediate bends
-    // and routes between the two floating ends (perpendicular stubs + L/Z join,
-    // detouring around child boxes in the way).
+    // attach point), preserving intermediate free bends.
     if (!isOrthogonalRouting(routing)) {
       const pts = ends.flatMap((e) => (e ? [floatingEndPoint(e)] : []));
-      return pts.length >= 2 ? this.decorateFloatingLine(line, simplify(pts)) : null;
+      return pts.length >= 2 ? withHandles(this.decorateFloatingLine(line, simplify(pts)), ends) : null;
     }
 
+    // Orthogonal / curved: leave and enter each port along its side, passing
+    // exactly through every free bend in between (leg by leg, see
+    // `OrthogonalRouter.routeLegs`). Without bends, one L/Z between the ends.
+    const bends = ends.slice(1, -1).flatMap((e) => (e?.point ? [e.point] : []));
+    const key = (pts: Point[]) => pts.map((p) => `${p.x},${p.y}`).join(';');
     let points: Point[] | null = null;
     if (first?.port && last?.port) {
       const [a, b] = [first.port, last.port];
-      points = remember(`route|${portKey(a)}|${portKey(b)}|${laneOffset}`, () =>
-        this.router.route(a, b, obstacles, { laneOffset })
-      );
+      points = bends.length
+        ? remember(`via|${portKey(a)}|${key(bends)}|${portKey(b)}`, () =>
+            joinLegs(this.router.routeLegs(a, bends, b, obstacles))
+          )
+        : remember(`route|${portKey(a)}|${portKey(b)}|${laneOffset}`, () =>
+            this.router.route(a, b, obstacles, { laneOffset })
+          );
     } else if (first?.port && last?.point) {
-      const [a, p] = [first.port, last.point];
-      points = remember(`to|${portKey(a)}|${p.x},${p.y}`, () => this.router.toPoint(a, p, obstacles));
+      const [a, via] = [first.port, [...bends, last.point]];
+      points = remember(`to|${portKey(a)}|${key(via)}`, () => joinLegs(this.router.routeLegs(a, via, null, obstacles)));
     } else if (first?.point && last?.port) {
-      const [a, p] = [last.port, first.point];
-      points = remember(`to|${portKey(a)}|${p.x},${p.y}`, () => this.router.toPoint(a, p, obstacles));
+      // Route from the port end, then read it back in vertex order.
+      const [a, via] = [last.port, [...bends].reverse().concat(first.point)];
+      points =
+        remember(`to|${portKey(a)}|${key(via)}`, () => joinLegs(this.router.routeLegs(a, via, null, obstacles)))
+          ?.slice()
+          .reverse() ?? null;
     } else {
       // No floating end: draw the resolved free points straight (manual polyline).
       const raw = ends.flatMap((e) => (e?.point ? [e.point] : []));
       points = raw.length >= 2 ? simplify(raw) : null;
     }
 
-    return points ? { ...this.decorateFloatingLine(line, points), ...this.corner(routing) } : null;
+    return points ? withHandles({ ...this.decorateFloatingLine(line, points), ...this.corner(routing) }, ends) : null;
   }
 
-  private resolveFloatingEnd(v: CompositeLine['vertices'][number], resolver: PortResolver): BoxEnd {
-    if (v.kind === 'anchor') {
-      const port = resolver.resolve(v.instanceId, v.connectionId);
-      return port ? { port } : null;
-    }
-    if (v.kind === 'point') return { point: { x: v.x, y: v.y } };
-    return null; // `rel` bends aren't used by the auto router (phase 1)
+  /**
+   * Resolve a line's vertices against the floating ports: an anchor to its
+   * port, a `point` bend as stored, a `rel` bend against the chord between the
+   * first and last anchored port (the same frame `lineChordFrame` builds from
+   * `handles.vertices`, so an editor's conversion round-trips). Unresolvable
+   * vertices (a missing child or feeder; a `rel` bend without a chord) are `null`.
+   */
+  private resolveFloatingEnds(line: CompositeLine, resolver: PortResolver): BoxEnd[] {
+    const ports = line.vertices.map((v) =>
+      v.kind === 'anchor' ? resolver.resolve(v.instanceId, v.connectionId) : null
+    );
+    const anchored = ports.filter((p): p is Port => !!p);
+    const frame = anchored.length >= 2 ? chordFrame(anchored[0].point, anchored[anchored.length - 1].point) : null;
+    return line.vertices.map((v, i): BoxEnd => {
+      if (v.kind === 'anchor') {
+        const port = ports[i];
+        return port ? { port } : null;
+      }
+      if (v.kind === 'point') return { point: { x: v.x, y: v.y } };
+      return frame ? { point: frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }) } : null;
+    });
   }
 
   /** Attach the kind's stroke/glyph presentation to a routed floating-line polyline. */
@@ -2337,7 +2388,14 @@ export class CompositeLayoutEngine {
         // Apply the drawing style (per-line, else the composite default) to the
         // resolved world path before decorating, so glyphs sit on the drawn line.
         const routing = line.routing ?? defaultRouting ?? 'straight';
-        out.push({ ...this.decorateLine(line, routePolyline(points, routing)), ...this.corner(routing) });
+        const drawn: CompositeLineLayout = {
+          ...this.decorateLine(line, routePolyline(points, routing)),
+          ...this.corner(routing)
+        };
+        // Every vertex resolved: points are 1:1 with the vertices.
+        if (points.length === line.vertices.length)
+          drawn.handles = { vertices: points, segments: segmentMidpoints(drawn.points, points) };
+        out.push(drawn);
       }
     }
     return out;

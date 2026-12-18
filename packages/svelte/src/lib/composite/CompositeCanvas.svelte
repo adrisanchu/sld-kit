@@ -606,30 +606,25 @@
     {/each}
   {/if}
 
-  <!-- All bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to
-       its resolved world position (a `rel` bend has no absolute coords of its own,
-       so handles are drawn at the resolved point). If some vertex didn't resolve,
-       the mapping breaks and we hide the handles rather than misplace them. -->
-  {#if selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length}
+  <!-- Bend chrome sits on the layout's handles: one per vertex, one "add" point
+       per segment on the drawn route (an orthogonal line has corners of its own,
+       so its points don't map to its vertices). No handles (some vertex didn't
+       resolve) → no chrome, rather than misplaced handles. -->
+  {#if selectedLine?.handles && interactive && !drawMode}
+    {@const handles = selectedLine.handles}
     <g data-sld-chrome>
-      <!-- Hollow "add" handles at each segment midpoint: click-drag to insert a
-         new bend; the segment index maps straight to a vertex insert position. -->
-      {#each selectedLine.points.slice(0, -1) as p, i}
+      <!-- Hollow "add" handles on each segment: click-drag to insert a new bend;
+         the segment index maps straight to a vertex insert position. -->
+      {#each handles.segments as mid, i}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <circle
-          cx={(p.x + selectedLine.points[i + 1].x) / 2}
-          cy={(p.y + selectedLine.points[i + 1].y) / 2}
+          cx={mid.x}
+          cy={mid.y}
           r={cs.addHandleRadius}
           class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
           stroke-width={cs.handleStrokeWidth}
           stroke-dasharray={cs.addHandleDashArray}
-          on:pointerdown={(e) =>
-            handleSegmentDown(
-              selectedLine.line.id,
-              i,
-              { x: (p.x + selectedLine.points[i + 1].x) / 2, y: (p.y + selectedLine.points[i + 1].y) / 2 },
-              e
-            )}
+          on:pointerdown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
         >
           <title>Click to add a bend</title>
         </circle>
@@ -641,8 +636,8 @@
         {#if v.kind === 'point' || v.kind === 'rel'}
           <!-- svelte-ignore a11y-no-static-element-interactions -->
           <circle
-            cx={selectedLine.points[i].x}
-            cy={selectedLine.points[i].y}
+            cx={handles.vertices[i].x}
+            cy={handles.vertices[i].y}
             r={cs.vertexHandleRadius}
             class="fill-background stroke-primary pointer-events-auto cursor-grab"
             stroke-width={cs.handleStrokeWidth}

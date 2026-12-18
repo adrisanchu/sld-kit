@@ -1,3 +1,4 @@
+import type { LineVertexJson } from '@sld-kit/schema';
 import type { Point } from '../layout/geometry';
 
 /**
@@ -52,4 +53,35 @@ export function chordFrame(a: Point, b: Point): ChordFrame | null {
       return { x: a.x + c.t * dx + c.ox, y: a.y + c.t * dy + c.oy };
     }
   };
+}
+
+/**
+ * The chord frame of a line given its vertices' world points (1:1, as in
+ * `CompositeLineLayout.handles.vertices`): first to last `anchor`. The layout
+ * resolves `rel` bends against this same frame, so an editor converting a
+ * dragged world point with it lands the bend exactly there. `null` without two
+ * distinct anchored ends, or when the points don't map 1:1.
+ */
+export function lineChordFrame(vertices: readonly LineVertexJson[], points: readonly Point[]): ChordFrame | null {
+  if (points.length !== vertices.length) return null;
+  let first = -1;
+  let last = -1;
+  vertices.forEach((v, i) => {
+    if (v.kind !== 'anchor') return;
+    if (first < 0) first = i;
+    last = i;
+  });
+  if (first < 0 || first === last) return null;
+  return chordFrame(points[first], points[last]);
+}
+
+/**
+ * Rewrite a line's absolute `point` bends as `rel` bends against its anchor
+ * chord (see {@link lineChordFrame}), so they follow the line's ends when a box
+ * moves. Returns `vertices` unchanged when there is no chord.
+ */
+export function relativeBends(vertices: readonly LineVertexJson[], points: readonly Point[]): LineVertexJson[] {
+  const frame = lineChordFrame(vertices, points);
+  if (!frame) return [...vertices];
+  return vertices.map((v, i) => (v.kind === 'point' ? { kind: 'rel', ...frame.toRel(points[i]) } : v));
 }

@@ -1191,57 +1191,49 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             />
           ))}
 
-        {/* Bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to its
-          resolved world position; if some vertex didn't resolve we hide the handles
-          rather than misplace them. */}
-        {selectedLine &&
-          interactive &&
-          !drawMode &&
-          selectedLine.points.length === selectedLine.line.vertices.length && (
-            <g data-sld-chrome>
-              {/* Hollow "add" handles at each segment midpoint: click-drag to insert
-                a new bend; the segment index maps to a vertex insert position. */}
-              {selectedLine.points.slice(0, -1).map((p, i) => {
-                const mid = {
-                  x: (p.x + selectedLine.points[i + 1].x) / 2,
-                  y: (p.y + selectedLine.points[i + 1].y) / 2
-                };
-                return (
-                  <circle
-                    key={`add:${i}`}
-                    cx={mid.x}
-                    cy={mid.y}
-                    r={cs.addHandleRadius}
-                    className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-                    strokeWidth={cs.handleStrokeWidth}
-                    strokeDasharray={cs.addHandleDashArray}
-                    onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
-                  >
-                    <title>Click to add a bend</title>
-                  </circle>
-                );
-              })}
+        {/* Bend chrome sits on the layout's handles: one per vertex, one "add"
+          point per segment on the drawn route (an orthogonal line has corners of
+          its own, so its points don't map to its vertices). No handles (some
+          vertex didn't resolve) → no chrome, rather than misplaced handles. */}
+        {selectedLine?.handles && interactive && !drawMode && (
+          <g data-sld-chrome>
+            {/* Hollow "add" handles on each segment: click-drag to insert a new
+              bend; the segment index maps to a vertex insert position. */}
+            {selectedLine.handles.segments.map((mid, i) => (
+              <circle
+                key={`add:${i}`}
+                cx={mid.x}
+                cy={mid.y}
+                r={cs.addHandleRadius}
+                className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+                strokeWidth={cs.handleStrokeWidth}
+                strokeDasharray={cs.addHandleDashArray}
+                onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+              >
+                <title>Click to add a bend</title>
+              </circle>
+            ))}
 
-              {/* Only free bend vertices are draggable; anchored ends follow their
-                child. Drawn at the resolved point. Double-click removes. */}
-              {selectedLine.line.vertices.map((v, i) =>
-                v.kind === 'point' || v.kind === 'rel' ? (
-                  <circle
-                    key={`vtx:${i}`}
-                    cx={selectedLine.points[i].x}
-                    cy={selectedLine.points[i].y}
-                    r={cs.vertexHandleRadius}
-                    className="fill-background stroke-primary pointer-events-auto cursor-grab"
-                    strokeWidth={cs.handleStrokeWidth}
-                    onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
-                    onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
-                  >
-                    <title>Drag to move · double-click to delete</title>
-                  </circle>
-                ) : null
-              )}
-            </g>
-          )}
+            {/* Only free bend vertices are draggable; anchored ends follow their
+              child. Drawn at the resolved point. Double-click removes. */}
+            {selectedLine.handles.vertices.map((at, i) =>
+              selectedLine.line.vertices[i]?.kind === 'point' || selectedLine.line.vertices[i]?.kind === 'rel' ? (
+                <circle
+                  key={`vtx:${i}`}
+                  cx={at.x}
+                  cy={at.y}
+                  r={cs.vertexHandleRadius}
+                  className="fill-background stroke-primary pointer-events-auto cursor-grab"
+                  strokeWidth={cs.handleStrokeWidth}
+                  onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
+                  onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
+                >
+                  <title>Drag to move · double-click to delete</title>
+                </circle>
+              ) : null
+            )}
+          </g>
+        )}
 
         {/* Box-mode feeder handles on the selected child: click one to override its
           exit side (cycles clockwise). Only shown for the selected box so the

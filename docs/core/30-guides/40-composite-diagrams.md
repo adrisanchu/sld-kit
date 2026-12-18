@@ -39,6 +39,8 @@ Two external endpoints in different children that carry the **same connection id
 
 A [`CompositeLine`](@core#CompositeLine) is a polyline whose ends can anchor to children's feeders, so it follows them when they move. When a line anchors a connection id, it replaces the automatic link for that id. Its `routing` is `straight` (vertices as stored), `orthogonal` (axis-aligned runs that detour around boxes) or `curved` (the orthogonal route with rounded bends).
 
+A line's free vertices are its bends, and every routing passes through them: `orthogonal` and `curved` leave each end along its side, then route stretch by stretch through each bend in order. Store a bend as `rel` (relative to the line's two anchored ends) so it follows the boxes when they move. An editor draws its handles from the layout's [`handles`](@core#LineHandles), which has one point per vertex and one per segment, and turns a dragged point back into a `rel` bend with [`lineChordFrame`](@core#lineChordFrame). [`relativeBends`](@core#relativeBends) converts a freshly drawn line's `point` bends the same way.
+
 A line can carry its own name, placed by the layout so the screen and the export agree:
 
 ```ts

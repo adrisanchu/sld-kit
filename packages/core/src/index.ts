@@ -111,10 +111,15 @@ export { type DocumentResolver, MapResolver } from './composite/DocumentResolver
 export { DiagramInstance, type DiagramInstanceOptions, type LabelPlacement } from './composite/DiagramInstance';
 export { CompositeLine, type LineName, type LinkEnds } from './composite/CompositeLine';
 export { orthogonalizePolyline, routePolyline, isOrthogonalRouting } from './composite/routing';
-export { chordFrame, type ChordFrame, type RelCoord } from './composite/lineFrame';
+export { chordFrame, lineChordFrame, relativeBends, type ChordFrame, type RelCoord } from './composite/lineFrame';
 // Floating-connector box router (promoted from the react-box example).
 export { Port, SIDE_VECTORS, sideAxis, sideFromAngle, rotateSide, facingSide, type BoxSide } from './composite/ports';
-export { OrthogonalRouter, type OrthogonalRouterOptions, type RouteOptions } from './composite/OrthogonalRouter';
+export {
+  joinLegs,
+  OrthogonalRouter,
+  type OrthogonalRouterOptions,
+  type RouteOptions
+} from './composite/OrthogonalRouter';
 export { PortResolver, feederKey, type PortResolverOptions } from './composite/PortResolver';
 export {
   segmentAngleDeg,
@@ -122,6 +127,7 @@ export {
   arcMidpoint,
   pointAtFraction,
   roomyPointAtFraction,
+  segmentMidpoints,
   readableAngle,
   VERTICAL_READING_TOLERANCE
 } from './composite/polyline';
@@ -177,6 +183,7 @@ export {
   type NameLabelLayout,
   type CompositeLink,
   type CompositeLineLayout,
+  type LineHandles,
   type HangingTieLayout,
   type LineLabelLayout,
   type LineLabelResolver,

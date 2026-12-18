@@ -109,6 +109,7 @@ import { BayPicker } from './editor/BayPicker';
 import { LinePopover } from './editor/LinePopover';
 import { LinkPopover } from './editor/LinkPopover';
 import { TargetPin } from './editor/TargetPin';
+import { useBendDrag } from './editor/useBendDrag';
 import type { AnchorFn } from './editor/Floating';
 import type { LineRatingData } from './fixture';
 import { SubstationDialog, type SubstationEditTarget } from './editor/SubstationDialog';
@@ -499,6 +500,22 @@ export default function App() {
   const autoFacing = !!composite.meta.autoFacing;
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
+
+  // A selected line's bends (Move): drag, add from a segment, double-click to delete.
+  const bends = useBendDrag({
+    composite,
+    layout,
+    canvasRef,
+    run,
+    onLine: useCallback(
+      (id: string) => {
+        setSelectedLineId(id);
+        setSelectedLink(null);
+        setSelectedChildId(null);
+      },
+      [setSelectedChildId]
+    )
+  });
 
   // The filter hid what you were working on: let go of it (a line's editor, an
   // opened substation, a bay picker).
@@ -1445,6 +1462,9 @@ export default function App() {
               setSelectedChildId(null);
               setLineEditAt(canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y) ?? null);
             }}
+            onLineVertexDown={tool === 'move' ? bends.onLineVertexDown : undefined}
+            onLineSegmentDown={tool === 'move' ? bends.onLineSegmentDown : undefined}
+            onLineVertexDelete={tool === 'move' ? bends.onLineVertexDelete : undefined}
             onPortDirection={pinPortDirection}
             explore={operating}
             focusedId={operating ? focusedId : null}
