@@ -339,13 +339,17 @@ export function filterLayout(layout: CompositeLayout, visible: ReadonlySet<strin
   const lines = layout.lines.filter((ln) => ln.line.vertices.every((v) => v.kind !== 'anchor' || shown(v.instanceId)));
   const links = layout.links.filter((l) => shown(l.a.instanceId) && shown(l.b.instanceId));
   const hangers = layout.hangers.filter((h) => shown(h.instanceId));
+  // A tower stays while any of its lines does (or it has none).
+  const kept = new Set(lines.map((ln) => ln.line.id));
+  const towers = layout.towers?.filter((t) => !t.slots.length || t.slots.some((sl) => kept.has(sl.lineId)));
   return {
     ...layout,
     children,
     lines,
     links,
     hangers,
+    ...(towers ? { towers } : {}),
     snapTips: layout.snapTips.filter((t) => shown(t.instanceId)),
-    bounds: unionLayoutBounds(children, links, lines, hangers)
+    bounds: unionLayoutBounds(children, links, lines, hangers, towers)
   };
 }

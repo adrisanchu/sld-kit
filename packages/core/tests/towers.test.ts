@@ -7,6 +7,11 @@ import {
   CompositeLayoutEngine,
   CompositeLine,
   CompositeSerializer,
+  CompositeSvgExporter,
+  PARALLEL_LANE_SPACING,
+  TOWER_BAR_OVERHANG,
+  TOWER_CIRCLE_RADIUS,
+  filterLayout,
   CompositeTower,
   DiagramInstance,
   DuplicateIdError,
@@ -21,8 +26,10 @@ import {
   removeTowerCommand,
   segmentAt,
   type BaySpec,
+  type CompositeLayout,
   type Point
 } from '../src';
+import { offsetOrthogonal } from '../src/composite/polyline';
 
 const sub = (id: string, feeders: Record<string, ExternalDirection>) =>
   buildDocument({
@@ -204,26 +211,229 @@ describe('tower commands', () => {
   });
 });
 
-describe('towers in the layout (before shared spans)', () => {
-  it('routes a line through its pinned tower, with a handle on it', () => {
-    const doc = grid();
-    const ac = new CompositeLayoutEngine().layout(doc).lines.find((l) => l.line.id === 'ac')!;
-    expect(onPolyline(ac.points, { x: 500, y: -200 })).toBe(true);
-    expect(ac.handles?.vertices[1]).toEqual({ x: 500, y: -200 });
+/**
+ * A double circuit: A feeds B (level with it) and C (below), both lines on
+ * pinned towers T-1 and T-3 and riding T-2 between them.
+ */
+function corridor(opts: { boxMode?: boolean; riding?: string[]; order?: string[] } = {}) {
+  const docs = {
+    a: sub('a', { 'a-b': 'right', 'a-c': 'right' }),
+    b: sub('b', { 'b-a': 'left' }),
+    c: sub('c', { 'c-a': 'left' })
+  };
+  const boxMode = opts.boxMode ?? true;
+  const doc = new CompositeDocument({
+    id: 'k',
+    name: 'k',
+    boxMode,
+    ...(boxMode ? { defaultRouting: 'orthogonal' as const } : {})
+  });
+  doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'a', x: 0, y: 0 }));
+  doc.addChild(DiagramInstance.of({ id: 'b', libraryId: 'b', x: 1200, y: 0 }));
+  doc.addChild(DiagramInstance.of({ id: 'c', libraryId: 'c', x: 1200, y: 600 }));
+  doc.addTower(new CompositeTower('t1', 'T-1', { x: 400, y: 40 }, undefined, opts.order));
+  const riding = opts.riding ?? ['t2'];
+  for (const id of riding) doc.addTower(new CompositeTower(id, id.toUpperCase().replace('T', 'T-')));
+  doc.addTower(new CompositeTower('t3', 'T-3', { x: 800, y: 40 }));
+  const through = ['t1', ...riding, 't3'].map(tower);
+  doc.addLine(new CompositeLine('ab', [anchor('a', 'a-b'), ...through, anchor('b', 'b-a')]));
+  doc.addLine(new CompositeLine('ac', [anchor('a', 'a-c'), ...through, anchor('c', 'c-a')]));
+  doc.resolveChildren(new MapResolver(new Map(Object.entries(docs).map(([k, d]) => [k, Serializer.toJSON(d)]))));
+  return doc;
+}
+
+const lineOf = (layout: CompositeLayout, id: string) => {
+  const line = layout.lines.find((l) => l.line.id === id);
+  if (!line) throw new Error(`no line ${id}`);
+  return line;
+};
+const towerOf = (layout: CompositeLayout, id: string) => {
+  const tower = layout.towers?.find((t) => t.tower.id === id);
+  if (!tower) throw new Error(`no tower ${id}`);
+  return tower;
+};
+/** The y of the one horizontal run of `points` covering x0..x1, or null. */
+const runAcross = (points: Point[], x0: number, x1: number): number | null => {
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    if (Math.abs(a.y - b.y) < 1e-6 && Math.min(a.x, b.x) <= x0 + 1e-6 && Math.max(a.x, b.x) >= x1 - 1e-6) return a.y;
+  }
+  return null;
+};
+
+describe('towers in the layout', () => {
+  it('routes each circuit through its own slot on a shared pinned tower', () => {
+    const layout = new CompositeLayoutEngine().layout(grid());
+    const t1 = towerOf(layout, 't1');
+    expect(t1.slots.map((s) => s.lineId).sort()).toEqual(['ab', 'ac']);
+    for (const slot of t1.slots) {
+      const line = lineOf(layout, slot.lineId);
+      expect(onPolyline(line.points, slot.at)).toBe(true);
+      expect(line.handles?.vertices[1]).toEqual(slot.at);
+    }
+    const [p, q] = t1.slots.map((s) => s.at);
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(PARALLEL_LANE_SPACING);
   });
 
   it('a moved tower takes its lines along', () => {
     const doc = grid();
-    const engine = new CompositeLayoutEngine();
     doc.setTowerPosition('t1', { x: 600, y: 900 });
-    const ac = engine.layout(doc).lines.find((l) => l.line.id === 'ac')!;
-    expect(onPolyline(ac.points, { x: 600, y: 900 })).toBe(true);
+    const layout = new CompositeLayoutEngine().layout(doc);
+    for (const slot of towerOf(layout, 't1').slots)
+      expect(onPolyline(lineOf(layout, slot.lineId).points, slot.at)).toBe(true);
+    expect(towerOf(layout, 't1').at).toEqual({ x: 600, y: 900 });
   });
 
-  it('still draws a line attached to a riding tower', () => {
-    const ab = new CompositeLayoutEngine().layout(grid()).lines.find((l) => l.line.id === 'ab')!;
-    expect(ab.points.length).toBeGreaterThan(1);
-    expect(onPolyline(ab.points, { x: 500, y: -200 })).toBe(true);
+  it('keeps a double circuit parallel between shared towers, a lane apart', () => {
+    const layout = new CompositeLayoutEngine().layout(corridor());
+    const yab = runAcross(lineOf(layout, 'ab').points, 400, 800);
+    const yac = runAcross(lineOf(layout, 'ac').points, 400, 800);
+    expect(yab).not.toBeNull();
+    expect(yac).not.toBeNull();
+    expect(Math.abs((yab ?? 0) - (yac ?? 0))).toBeCloseTo(PARALLEL_LANE_SPACING);
+    // The circuit heading down to C runs on the lower lane, so they part without crossing.
+    expect(yac ?? 0).toBeGreaterThan(yab ?? 0);
+    // …and they part after the last shared tower.
+    expect(lineOf(layout, 'ab').points.at(-1)?.y).toBeLessThan(100);
+    expect(lineOf(layout, 'ac').points.at(-1)?.y).toBeGreaterThan(600);
+  });
+
+  it('a stored circuit order swaps the circuits, and the corridor follows', () => {
+    const layout = new CompositeLayoutEngine().layout(corridor({ order: ['ac', 'ab'] }));
+    expect(towerOf(layout, 't1').slots.map((s) => s.lineId)).toEqual(['ac', 'ab']);
+    // T-3 has no stored order: it takes the same one, so the span stays parallel.
+    expect(towerOf(layout, 't3').slots.map((s) => s.lineId)).toEqual(['ac', 'ab']);
+    const yab = runAcross(lineOf(layout, 'ab').points, 400, 800) ?? 0;
+    const yac = runAcross(lineOf(layout, 'ac').points, 400, 800) ?? 0;
+    expect(yab - yac).toBeCloseTo(PARALLEL_LANE_SPACING);
+  });
+
+  it('spaces riding towers evenly between pinned ones, never bending the route', () => {
+    const engine = new CompositeLayoutEngine();
+    const bare = corridor({ riding: [] });
+    const withRiding = corridor({ riding: ['t2', 't4'] });
+    const before = engine.layout(bare);
+    const after = new CompositeLayoutEngine().layout(withRiding);
+    expect(lineOf(after, 'ab').points).toEqual(lineOf(before, 'ab').points);
+    expect(lineOf(after, 'ac').points).toEqual(lineOf(before, 'ac').points);
+    expect(towerOf(after, 't2').at.x).toBeCloseTo(400 + 400 / 3);
+    expect(towerOf(after, 't4').at.x).toBeCloseTo(400 + 800 / 3);
+    // On the corridor: one slot per circuit, on its lane.
+    const t2 = towerOf(after, 't2');
+    expect(t2.pinned).toBe(false);
+    expect(t2.axis).toBe('h');
+    expect(t2.slots.map((s) => s.at.y)).toEqual([...towerOf(after, 't1').slots.map((s) => s.at.y)]);
+    // Each line's handles carry the riding towers too.
+    expect(lineOf(after, 'ab').handles?.vertices).toHaveLength(6);
+  });
+
+  it('places a riding tower on a line without pinned towers', () => {
+    const doc = corridor({ riding: [] });
+    const lone = new CompositeLayoutEngine().layout(doc);
+    doc.addTower(new CompositeTower('r', 'R-1'));
+    doc.setLineVertices('ab', [anchor('a', 'a-b'), tower('r'), anchor('b', 'b-a')]);
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const r = towerOf(layout, 'r');
+    expect(onPolyline(lineOf(layout, 'ab').points, r.at)).toBe(true);
+    expect(r.slots).toHaveLength(1);
+    expect(lone.lines.length).toBe(layout.lines.length);
+  });
+
+  it('draws the glyph: a bar past the outer circuits, the circle in its middle, the name beyond', () => {
+    const t1 = towerOf(new CompositeLayoutEngine().layout(corridor()), 't1');
+    const reach = PARALLEL_LANE_SPACING / 2 + TOWER_BAR_OVERHANG;
+    expect(t1.bar).toEqual([
+      { x: 400, y: 40 - reach },
+      { x: 400, y: 40 + reach }
+    ]);
+    expect(t1.circle).toEqual({ at: { x: 400, y: 40 }, r: TOWER_CIRCLE_RADIUS });
+    expect(t1.nameLabel?.text).toBe('T-1');
+    expect(t1.nameLabel?.y).toBeLessThan(40 - reach);
+    const quiet = new CompositeLayoutEngine(undefined, undefined, undefined, { towerNames: false });
+    expect(towerOf(quiet.layout(corridor()), 't1').nameLabel).toBeUndefined();
+  });
+
+  it('draws a pinned tower with no lines, and hides towers whose lines are all hidden', () => {
+    const doc = corridor();
+    doc.addTower(new CompositeTower('lone', 'T-9', { x: 0, y: 400 }));
+    const layout = new CompositeLayoutEngine().layout(doc);
+    expect(towerOf(layout, 'lone').slots).toEqual([]);
+    const shown = filterLayout(layout, new Set(['a']));
+    expect(shown.towers?.map((t) => t.tower.id)).toEqual(['lone']);
+  });
+
+  it('shares unchanged towers between layouts', () => {
+    const doc = corridor();
+    const engine = new CompositeLayoutEngine();
+    const first = engine.layout(doc);
+    doc.setTower({ ...doc.getTower('t3')!.toJSON(), name: 'T-3b' });
+    const second = engine.layout(doc);
+    expect(towerOf(second, 't1')).toBe(towerOf(first, 't1'));
+    expect(towerOf(second, 't3')).not.toBe(towerOf(first, 't3'));
+    expect(towerOf(second, 't3').nameLabel?.text).toBe('T-3b');
+  });
+
+  it('places towers on plain (straight, detail-view) lines too', () => {
+    const layout = new CompositeLayoutEngine().layout(corridor({ boxMode: false }));
+    expect(layout.boxMode).toBe(false);
+    for (const id of ['t1', 't2', 't3']) {
+      for (const slot of towerOf(layout, id).slots) {
+        expect(onPolyline(lineOf(layout, slot.lineId).points, slot.at)).toBe(true);
+      }
+    }
+  });
+
+  it('exports the glyphs Office-safe, and nothing for a composite without towers', () => {
+    const doc = corridor();
+    const svg = new CompositeSvgExporter().export(doc);
+    expect(svg).toContain(`r="${TOWER_CIRCLE_RADIUS}"`);
+    expect(svg).toContain('>T-1</text>');
+    expect(svg).not.toContain('<style');
+    expect(svg).not.toContain('class=');
+
+    // Without towers: exactly the export of the same lines drawn port to port.
+    const stack = new CommandStack<CompositeDocument>();
+    for (const t of doc.allTowers()) stack.execute(removeTowerCommand(doc, t.id)!, doc);
+    const bare = new CompositeSvgExporter().export(doc);
+    expect(bare).not.toContain(`r="${TOWER_CIRCLE_RADIUS}"`);
+    const plain = corridor({ riding: [] });
+    for (const id of ['t1', 't3']) stack.execute(removeTowerCommand(plain, id)!, plain);
+    expect(new CompositeSvgExporter().export(plain)).toBe(bare);
+  });
+});
+
+describe('offsetOrthogonal', () => {
+  it('offsets an orthogonal route to the right of its direction', () => {
+    const z = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 100 },
+      { x: 100, y: 100 }
+    ];
+    expect(offsetOrthogonal(z, 10)).toEqual([
+      { x: 0, y: 10 },
+      { x: 40, y: 10 },
+      { x: 40, y: 110 },
+      { x: 100, y: 110 }
+    ]);
+  });
+
+  it('steps a straight run between lanes at its middle', () => {
+    expect(
+      offsetOrthogonal(
+        [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 }
+        ],
+        -8,
+        8
+      )
+    ).toEqual([
+      { x: 0, y: -8 },
+      { x: 50, y: -8 },
+      { x: 50, y: 8 },
+      { x: 100, y: 8 }
+    ]);
   });
 });
 

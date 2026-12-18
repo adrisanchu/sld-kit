@@ -225,6 +225,88 @@ which it is a line like any other. Use the connection id as the line id unless
 a line already has it. react-box offers _Make it a line_, plus _Convert all N
 auto-links_ as one `BatchCommand` for large imports.
 
+## Transmission towers
+
+Towers are a composite asset that lines attach to through `tower` vertices
+([ADR 0007](./adr/0007-towers.md)). A **pinned** tower (with a position) shapes
+its lines' routes. A **riding** tower (without one) is placed after routing and
+never bends a route. The geometry lives in `towerLayout.ts`, and the engine
+routes the legs and spans with its router.
+
+**Planning** (`planTowers`, once per layout, before routing). Each line is
+given as its resolved route nodes: ends, free bends and pinned towers at their
+positions. From these:
+
+- **Axis.** A pinned tower's axis is its stored `axis`, else the dominant
+  direction its lines run from their previous node to their next.
+- **Spans.** Two pinned towers consecutive on a line form a span, keyed by the
+  unordered pair and directed as the first line met runs it. Its centre route
+  leaves and arrives along each tower's axis.
+- **Headings.** A line crosses a tower travelling along its axis: the span's
+  heading when the line has a span there, else the way it runs from its
+  previous node to its next.
+- **Order and slots.** Each tower orders its circuits across its bar (top to
+  bottom for `h`, left to right for `v`). Each circuit gets a slot one
+  `PARALLEL_LANE_SPACING` apart, centred on the tower. A stored `circuitOrder`
+  comes first. Otherwise the order starts from where each line's neighbours
+  sit across the bar, then coordinate descent tries every permutation of each
+  tower (up to 6 circuits) and keeps the one with the fewest crossings around
+  it, the other towers held.
+
+**Crossing cost.**
+
+- **Span crossing** (weight 2): two lines in one order at one end of a span and
+  the other order at the other end. Comparing the two ends goes through
+  `sideOf`, because the bar direction flips with the route's heading.
+- **Exit crossing** (weight 1): two lines leaving a tower on the same side
+  towards neighbours (not a shared span) whose positions across the bar are in
+  the other order.
+- Weighting the span higher keeps a corridor parallel and moves an unavoidable
+  crossing to where the circuits part.
+
+**Routing** (`routeThroughTowers`).
+
+- **Spans.** The legs between consecutive pinned towers that share a span
+  follow its centre route, offset per line by `offsetOrthogonal`. The offset
+  is the line's slot at each end, mapped to the right of the centre's
+  direction (`spanOffsets`). The first half of the segments takes the start
+  offset and the rest the end offset, so a line changing lane steps at a
+  corner, or mid-run on a straight span.
+- **Other legs.** The rest run through `routeLegs` with the slots as
+  `RouteNode`s: a point crossed along a heading.
+  - A route runs straight for half a stub length along the heading on each
+    side of a slot, kept through jog straightening the way a port's stub is.
+    So a line always enters and leaves a tower along its axis.
+  - A turn at a slot, or at a port stub on a leg into a tower, costs more than
+    a Z.
+  - The Z's jog is shifted by the line's slot offset (`RouteNode.lane`), so
+    circuits entering one tower don't share a jog.
+- **Exclusions.** Span centres are routed only when every line on the span
+  routes orthogonally. Lines through pinned towers, like lines with bends,
+  stay out of lane bundling.
+- **Frozen layout.** It remembers span centres per span, and each line's route
+  keyed by its stops and lane paths.
+
+**Placement and output.**
+
+- **Riding towers.** In a line's `handles`, they are spaced evenly by arc
+  length between the nearest placed vertices around them (`spaceAlong`). The
+  glyph goes on the shared span's centre route when every line through the
+  tower rides the same span, else on its first line. Its slots are the nearest
+  point on each line.
+- **`CompositeLayout.towers`.** One entry per pinned tower (a pinned tower
+  whose lines are all hidden or unresolved is left out) and one per placed
+  riding tower.
+  - Each entry carries its slots, the bar past the outer circuits
+    (`TOWER_BAR_OVERHANG`), the open circle in the bar's middle and its name.
+    The name sits beyond the bar's first end; the engine option `towerNames`
+    turns names off.
+  - Towers are structurally shared like lines and included in the bounds.
+  - `filterLayout` keeps a tower while any of its lines is shown.
+- **Export.** The exporter draws each glyph after the lines, as a `<path>` and
+  a `<circle>` filled with the background, in the first circuit's colour, and
+  draws the names with the other text.
+
 ## Line names
 
 A tie-line is an entity in its own right: the connection id two children share

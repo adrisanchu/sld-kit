@@ -158,6 +158,85 @@ export function segmentMidpoints(points: Point[], vertices: Point[]): Point[] {
 }
 
 /**
+ * Arc positions along a polyline of points that lie on it, in order (a line's
+ * resolved vertices on its drawn route), each searched forward from the last.
+ * `[]` for a degenerate polyline.
+ */
+export function vertexArcPositions(points: Point[], vertices: Point[]): number[] {
+  if (points.length < 2) return [];
+  return vertexArcs(points, arcLengths(points), vertices);
+}
+
+/** Total arc length of a polyline. */
+export function polylineLength(points: Point[]): number {
+  const cum = arcLengths(points);
+  return cum[cum.length - 1];
+}
+
+/**
+ * Point at arc length `s` along a polyline (clamped to its ends), with the unit
+ * direction of the segment it lies on. `null` for a degenerate polyline.
+ */
+export function pointAtArc(points: Point[], s: number): { at: Point; dx: number; dy: number } | null {
+  const total = polylineLength(points);
+  return total < EPS ? null : pointAtFraction(points, s / total);
+}
+
+/** The point of a polyline nearest `p`. `null` for an empty polyline. */
+export function nearestPointOn(points: Point[], p: Point): Point | null {
+  if (points.length === 0) return null;
+  if (points.length === 1) return points[0];
+  const cum = arcLengths(points);
+  return pointAtArc(points, nearestArc(points, cum, p))?.at ?? points[0];
+}
+
+/**
+ * A parallel copy of an orthogonal polyline, `d1` to the right of its start
+ * (in its direction of travel; negative = left) and `d2` to the right of its
+ * end: one lane of a corridor whose lanes may sit differently at each end. The
+ * first half of the segments carries `d1`, the rest `d2`, so corners join at
+ * the crossing of their offset runs; a single straight run changing lane gets a
+ * step at its middle. Non-axis-aligned segments keep their points (offset by
+ * their own normal, joined directly).
+ */
+export function offsetOrthogonal(points: Point[], d1: number, d2: number = d1): Point[] {
+  const path = simplify(points);
+  if (path.length < 2) return path.map((p) => ({ ...p }));
+  // A straight run changing lane: split it, so the step sits at its middle.
+  const runs =
+    path.length === 2 && Math.abs(d1 - d2) > EPS
+      ? [path[0], { x: (path[0].x + path[1].x) / 2, y: (path[0].y + path[1].y) / 2 }, path[1]]
+      : path;
+  const n = runs.length - 1;
+  const half = Math.ceil(n / 2);
+  const seg = (i: number) => {
+    const a = runs[i];
+    const b = runs[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / len;
+    const ny = (b.x - a.x) / len;
+    const d = i < half ? d1 : d2;
+    return {
+      a: { x: a.x + nx * d, y: a.y + ny * d },
+      b: { x: b.x + nx * d, y: b.y + ny * d },
+      horiz: Math.abs(b.y - a.y) < EPS,
+      vert: Math.abs(b.x - a.x) < EPS
+    };
+  };
+  const segs = Array.from({ length: n }, (_, i) => seg(i));
+  const out: Point[] = [segs[0].a];
+  for (let i = 0; i + 1 < n; i++) {
+    const s = segs[i];
+    const t = segs[i + 1];
+    if (s.horiz && t.vert) out.push({ x: t.a.x, y: s.a.y });
+    else if (s.vert && t.horiz) out.push({ x: s.a.x, y: t.a.y });
+    else out.push(s.b, t.a); // parallel (a lane step) or not axis-aligned
+  }
+  out.push(segs[n - 1].b);
+  return simplify(out);
+}
+
+/**
  * Which segment of a line a point is on (or nearest): the index `i` of the
  * drawn run between vertex `i` and `i + 1` — the insert position for a new
  * vertex there is `i + 1`. Same inputs as {@link segmentMidpoints}; `-1` for

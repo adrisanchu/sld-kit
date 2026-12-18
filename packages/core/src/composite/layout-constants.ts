@@ -141,3 +141,18 @@ export const LINE_NAME_MIN_SCALE = 0.5;
 export const LEADER_STROKE_WIDTH = 0.75;
 export const LEADER_OPACITY = 0.6;
 export const LEADER_DOT_RADIUS = 1.75;
+
+/** Radius of a transmission tower's open circle (world units). */
+export const TOWER_CIRCLE_RADIUS = 4.5;
+
+/** How far a tower's bar reaches past its outermost circuits (world units). */
+export const TOWER_BAR_OVERHANG = 7;
+
+/** Stroke width of a tower's bar and circle. */
+export const TOWER_STROKE_WIDTH = 1.5;
+
+/** Font size of a tower's name (world units). */
+export const TOWER_NAME_FONT_SIZE = 10;
+
+/** Gap between a tower's bar end and its name (world units). */
+export const TOWER_NAME_GAP = 4;

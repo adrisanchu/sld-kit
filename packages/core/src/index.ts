@@ -120,8 +120,10 @@ export {
   joinLegs,
   OrthogonalRouter,
   type OrthogonalRouterOptions,
-  type RouteOptions
+  type RouteOptions,
+  type RouteNode
 } from './composite/OrthogonalRouter';
+export { type TowerLayout, type TowerNameLayout } from './composite/towerLayout';
 export { PortResolver, feederKey, type PortResolverOptions } from './composite/PortResolver';
 export {
   segmentAngleDeg,
@@ -162,7 +164,12 @@ export {
   LEADER_STROKE_WIDTH,
   LEADER_OPACITY,
   LEADER_DOT_RADIUS,
-  DETAIL_SPREAD_GAP
+  DETAIL_SPREAD_GAP,
+  TOWER_CIRCLE_RADIUS,
+  TOWER_BAR_OVERHANG,
+  TOWER_STROKE_WIDTH,
+  TOWER_NAME_FONT_SIZE,
+  TOWER_NAME_GAP
 } from './composite/layout-constants';
 export { CompositeDocument, type CompositeChange } from './composite/CompositeDocument';
 export {
