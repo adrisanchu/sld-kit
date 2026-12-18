@@ -25,13 +25,15 @@ import {
   Connection,
   CompositeDocument,
   CompositeLine,
+  CompositeTower,
   DiagramInstance,
   buildDocument,
   element,
   external,
   newId,
   type ExternalAssetKind,
-  type ExternalDirection
+  type ExternalDirection,
+  type LineVertexJson
 } from '@sld-kit/core';
 
 /**
@@ -273,6 +275,12 @@ export function buildSouthComposite(): CompositeDocument {
   return doc;
 }
 
+/** The South ⇄ West double circuit's towers, in route order (both lines pass them). */
+const SW_TOWERS: LineVertexJson[] = ['sw-t-1', 'sw-t-2', 'sw-t-3', 'sw-t-4'].map((towerId) => ({
+  kind: 'tower',
+  towerId
+}));
+
 /** Stable instance ids for the South ⇄ West composite — its manual lines anchor to them. */
 const SW_SOUTH_INSTANCE_ID = 'inst-sw-south';
 const SW_WEST_INSTANCE_ID = 'inst-sw-west';
@@ -283,12 +291,20 @@ const SW_WEST_INSTANCE_ID = 'inst-sw-west';
  * anchored to the matching feeder on both children with free bends between — so
  * they claim those ids and replace the default straight dashed auto-links.
  * Each carries its own name — the line as an entity, distinct from the far-end
- * feeder labels each diagram shows ("WEST 1", "SOUTH 1").
+ * feeder labels each diagram shows ("WEST 1", "SOUTH 1"). Both pass the same
+ * four transmission towers (T-1…T-4) where they run side by side.
  */
 export function buildSouthWestComposite(): CompositeDocument {
   const doc = new CompositeDocument({ id: SOUTH_WEST_COMPOSITE_ID, name: 'South ⇄ West 400 kV' });
   doc.addChild(new DiagramInstance(SW_SOUTH_INSTANCE_ID, SOUTH_400_ID, -300, 60, 0));
   doc.addChild(new DiagramInstance(SW_WEST_INSTANCE_ID, WEST_400_ID, 1266, -802, 0));
+  // The two circuits share a row of towers on their common stretch (a double
+  // circuit): T-1 and T-4 pinned, the routes pass through them; T-2 and T-3
+  // ride between them, spaced evenly.
+  doc.addTower(new CompositeTower('sw-t-1', 'T-1', { x: 485, y: 56 }));
+  doc.addTower(new CompositeTower('sw-t-2', 'T-2'));
+  doc.addTower(new CompositeTower('sw-t-3', 'T-3'));
+  doc.addTower(new CompositeTower('sw-t-4', 'T-4', { x: 1239, y: -103 }));
   doc.addLine(
     new CompositeLine(
       'sw-line-1',
@@ -296,6 +312,7 @@ export function buildSouthWestComposite(): CompositeDocument {
         { kind: 'anchor', instanceId: SW_SOUTH_INSTANCE_ID, connectionId: SOUTH_WEST_1 },
         { kind: 'point', x: 65, y: 33 },
         { kind: 'point', x: 475, y: 24 },
+        ...SW_TOWERS,
         { kind: 'point', x: 1236, y: -135 },
         { kind: 'point', x: 1234, y: -749 },
         { kind: 'anchor', instanceId: SW_WEST_INSTANCE_ID, connectionId: SOUTH_WEST_1 }
@@ -314,6 +331,7 @@ export function buildSouthWestComposite(): CompositeDocument {
         { kind: 'anchor', instanceId: SW_SOUTH_INSTANCE_ID, connectionId: SOUTH_WEST_2 },
         { kind: 'point', x: 495, y: 686 },
         { kind: 'point', x: 494, y: 89 },
+        ...SW_TOWERS,
         { kind: 'point', x: 1242, y: -72 },
         { kind: 'point', x: 1777, y: -91 },
         { kind: 'anchor', instanceId: SW_WEST_INSTANCE_ID, connectionId: SOUTH_WEST_2 }

@@ -14,6 +14,8 @@
     AddLineCommand,
     RemoveLineCommand,
     UpdateLineCommand,
+    MoveTowersCommand,
+    removeTowerCommand,
     DiagramInstance,
     CompositeLine,
     chordFrame,
@@ -172,6 +174,9 @@
   }
   let selectedLineId: string | null = null;
   let selectedLinkId: string | null = null;
+  // A selected transmission tower: Delete removes it (its lines stay); a pinned
+  // one drags. The full tower editing (add, attach, swap…) lives in the box demo.
+  let selectedTowerId: string | null = null;
   let importOpen = false;
 
   // ── Draw-line tool ──────────────────────────────────────────────────────────
@@ -190,7 +195,9 @@
   onDestroy(unsubStack);
 
   $: canEdit = userRole !== 'viewer';
-  $: hasSelection = selectedId !== null || selectedLineId !== null;
+  $: hasSelection = selectedId !== null || selectedLineId !== null || selectedTowerId !== null;
+  // Drop a tower that no longer exists (deleted, an undone add).
+  $: if (selectedTowerId && !$docStore.getTower(selectedTowerId)) selectedTowerId = null;
 
   function run(cmd: Command<CompositeDocument>) {
     stack.execute(cmd, doc);
@@ -198,6 +205,7 @@
 
   // ── Selection ──────────────────────────────────────────────────────────────
   function clearSelection() {
+    selectedTowerId = null;
     selectedId = null;
     selectedLineId = null;
     selectedLinkId = null;
@@ -207,12 +215,64 @@
     selectedLineId = e.detail.id;
     selectedId = null;
     selectedLinkId = null;
+    selectedTowerId = null;
   }
 
   function handleLinkDown(e: CustomEvent<{ connectionId: string; event: PointerEvent }>) {
     selectedLinkId = e.detail.connectionId;
     selectedId = null;
     selectedLineId = null;
+    selectedTowerId = null;
+  }
+
+  // ── Towers ─────────────────────────────────────────────────────────────────
+  // Drawing: a click on a tower passes the line through it. Otherwise it selects
+  // the tower, and a pinned, unlocked one drags (one undo step on release).
+  let towerDrag: { id: string; startClient: Point; before: Point; moved: boolean } | null = null;
+
+  function handleTowerDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
+    const { id, event } = e.detail;
+    const drawn = layout.towers?.find((t) => t.tower.id === id);
+    if (!drawn) return;
+    if (drawActive) {
+      const passes = draftVertices.some((v) => v.kind === 'tower' && v.towerId === id);
+      if (draftVertices.length === 0 || passes) return; // a line starts on a feeder, and passes a tower once
+      draftPoints = [...draftPoints, drawn.at];
+      draftVertices = [...draftVertices, { kind: 'tower', towerId: id }];
+      return;
+    }
+    selectedTowerId = id;
+    selectedId = null;
+    selectedLineId = null;
+    selectedLinkId = null;
+    const tower = doc.getTower(id);
+    if (!canEdit || !tower?.position || tower.locked) return;
+    towerDrag = {
+      id,
+      startClient: { x: event.clientX, y: event.clientY },
+      before: { ...tower.position },
+      moved: false
+    };
+    window.addEventListener('pointermove', onTowerDragMove);
+    window.addEventListener('pointerup', onTowerDragUp);
+  }
+
+  function onTowerDragMove(e: PointerEvent) {
+    if (!towerDrag) return;
+    const p0 = canvas.clientToSvg(towerDrag.startClient.x, towerDrag.startClient.y);
+    const p1 = canvas.clientToSvg(e.clientX, e.clientY);
+    if (!towerDrag.moved && Math.hypot(p1.x - p0.x, p1.y - p0.y) < 2) return;
+    towerDrag.moved = true;
+    doc.setTowerPosition(towerDrag.id, { x: towerDrag.before.x + p1.x - p0.x, y: towerDrag.before.y + p1.y - p0.y });
+  }
+
+  function onTowerDragUp() {
+    window.removeEventListener('pointermove', onTowerDragMove);
+    window.removeEventListener('pointerup', onTowerDragUp);
+    const after = towerDrag?.moved ? doc.getTower(towerDrag.id)?.position : undefined;
+    if (towerDrag && after)
+      run(new MoveTowersCommand([{ id: towerDrag.id, before: towerDrag.before, after: { ...after } }]));
+    towerDrag = null;
   }
 
   // ── Diagram-name label ───────────────────────────────────────────────────────
@@ -301,6 +361,7 @@
     selectedId = id;
     selectedLineId = null;
     selectedLinkId = null;
+    selectedTowerId = null;
     if (!canEdit) return;
     const inst = doc.getChild(id);
     if (!inst) return;
@@ -460,7 +521,9 @@
       ? a.x === b.x && a.y === b.y
       : a.kind === 'anchor' && b.kind === 'anchor'
         ? a.instanceId === b.instanceId && a.connectionId === b.connectionId
-        : false;
+        : a.kind === 'tower' && b.kind === 'tower'
+          ? a.towerId === b.towerId
+          : false;
   }
 
   function handleDrawCommit() {
@@ -473,6 +536,8 @@
       .filter((i) => i === 0 || !sameVertex(draftVertices[i], draftVertices[i - 1]));
     const vertices = keep.map((i) => draftVertices[i]);
     const points = keep.map((i) => draftPoints[i]);
+    // A line passes a tower, never ends on one: keep drawing to its far end.
+    if (vertices[vertices.length - 1]?.kind === 'tower') return;
     if (vertices.length >= 2) {
       const line = new CompositeLine(newId(), relativeBends(vertices, points));
       run(new AddLineCommand(line));
@@ -649,6 +714,12 @@
 
   // ── Delete ─────────────────────────────────────────────────────────────────
   function deleteSelection() {
+    if (selectedTowerId) {
+      const cmd = removeTowerCommand(doc, selectedTowerId);
+      if (cmd) run(cmd);
+      selectedTowerId = null;
+      return;
+    }
     if (selectedLineId) {
       run(new RemoveLineCommand(selectedLineId));
       selectedLineId = null;
@@ -710,6 +781,7 @@
     {selectedId}
     {selectedLineId}
     {selectedLinkId}
+    {selectedTowerId}
     drawMode={drawActive}
     {snapTargets}
     {draftPoints}
@@ -729,6 +801,7 @@
     on:clearselection={clearSelection}
     on:linedown={handleLineDown}
     on:linkdown={handleLinkDown}
+    on:towerdown={handleTowerDown}
     on:linevertexdown={handleLineVertexDown}
     on:linesegmentdown={handleLineSegmentDown}
     on:linevertexdelete={handleLineVertexDelete}
