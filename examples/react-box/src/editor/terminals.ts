@@ -261,7 +261,8 @@ class AddDraftLineCommand implements Command<CompositeDocument> {
     private id: string,
     private draft: DraftVertex[],
     private bays: Map<number, AutoBayCommand>,
-    private kind: CompositeLineKind
+    private kind: CompositeLineKind,
+    private resolve?: (doc: CompositeDocument) => CompositeLayout
   ) {}
 
   do(doc: CompositeDocument): void {
@@ -281,13 +282,29 @@ class AddDraftLineCommand implements Command<CompositeDocument> {
       });
       // Clicked bends are stored relative to the two ends, so they follow the
       // boxes (the orthogonal route passes through them).
-      const stored = relativeBends(
-        vertices,
-        this.draft.map((v) => v.point)
-      );
+      const stored = relativeBends(vertices, this.resolvedPoints(doc, vertices));
       this.inner = new AddLineCommand(new CompositeLine(this.id, stored, this.kind));
     }
     this.inner.do(doc);
+  }
+
+  /**
+   * Where each vertex really sits once the line exists: the draft's end points
+   * are where the user clicked, but a new bay's port (or a feeder whose port
+   * moves to face the line) lands elsewhere on the box. Laying the line out
+   * once, its bends as the clicked points, gives the true ends to store the
+   * bends against. Falls back to the clicked points.
+   */
+  private resolvedPoints(doc: CompositeDocument, vertices: LineVertexJson[]): Point[] {
+    const clicked = this.draft.map((v) => v.point);
+    if (!this.resolve || !vertices.some((v) => v.kind === 'point')) return clicked;
+    doc.addLine(new CompositeLine(this.id, vertices, this.kind));
+    try {
+      const drawn = this.resolve(doc).lines.find((l) => l.line.id === this.id);
+      return drawn?.handles?.vertices.length === vertices.length ? drawn.handles.vertices : clicked;
+    } finally {
+      doc.removeLine(this.id);
+    }
   }
 
   undo(doc: CompositeDocument): void {
@@ -312,13 +329,16 @@ export function draftProblem(composite: CompositeDocument, draft: DraftVertex[])
 
 /**
  * The whole draw as ONE composite step: grow any new bays (each in its child's
- * history via `wrap`), then add the line anchored to them.
+ * history via `wrap`), then add the line anchored to them. `resolve` lays the
+ * composite out as shown, so clicked bends are stored against the line's real
+ * ends (see `AddDraftLineCommand`).
  */
 export function draftCommand(
   draft: DraftVertex[],
   kind: CompositeLineKind,
   lineId: string,
-  wrap: (instanceId: string, cmd: Command<SldDocument>) => Command<CompositeDocument>
+  wrap: (instanceId: string, cmd: Command<SldDocument>) => Command<CompositeDocument>,
+  resolve?: (doc: CompositeDocument) => CompositeLayout
 ): Command<CompositeDocument> {
   const bays = new Map<number, AutoBayCommand>();
   const steps: Command<CompositeDocument>[] = [];
@@ -328,6 +348,6 @@ export function draftCommand(
     bays.set(i, cmd);
     steps.push(wrap(v.instanceId, cmd));
   });
-  steps.push(new AddDraftLineCommand(lineId, draft, bays, kind));
+  steps.push(new AddDraftLineCommand(lineId, draft, bays, kind, resolve));
   return new BatchCommand('Add line', steps);
 }

@@ -637,10 +637,15 @@ export default function App() {
       }
       // Store the raw clicked path; the composite's `defaultRouting: 'orthogonal'`
       // makes the core layout render it axis-aligned — as the draft preview shows.
-      run(draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd)));
+      const resolve = (doc: CompositeDocument) =>
+        engine.layout(
+          doc,
+          detailLayout ? { boxMode: false, visible: visibleIds, fixed: dragFixed } : { boxMode: true, fixed: dragFixed }
+        );
+      run(draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd), resolve));
       setDraft([]);
     },
-    [composite, lineKind, run]
+    [composite, lineKind, run, engine, detailLayout, visibleIds, dragFixed]
   );
 
   const addVertex = useCallback(
