@@ -62,7 +62,10 @@ lines point to:
   readers reject a `tower` vertex (`C051`).
 - Lines through a pinned tower are routed leg by leg, like lines with free
   bends.
-- `@sld-kit/cim` can export each tower as a `Tower` asset that supports the
-  segments of every line through it.
+- `@sld-kit/cim` exports each tower as a `Tower` asset (AS profile) that
+  supports the segments of every line through it, with one DL point where the
+  layout draws it. `Asset.PowerSystemResources` is many-valued, so the CIM
+  graph gained `refLists` (a key repeated in RDF/XML, read back in file order).
+  Reading towers back into a composite is a follow-up.
 - Lines sharing consecutive towers are, in PowerFactory terms, a line coupling
   on that stretch. Electrical coupling (`LineSegmentCoupling`) is not modelled.

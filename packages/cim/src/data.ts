@@ -88,6 +88,18 @@ export interface CimDeviceData extends CimObjectData {
   asset?: CimAssetData;
 }
 
+/**
+ * `data.cim` on a composite's transmission tower (ADR 0007): exported as an
+ * IEC 61968 `Tower` asset that supports the `ACLineSegment` of every line
+ * through it (`Asset.PowerSystemResources`).
+ */
+export interface CimTowerData extends CimObjectData {
+  /** `Tower.constructionKind`, a `TowerConstructionKind` literal: `suspension` or `tension`. */
+  constructionKind?: 'suspension' | 'tension';
+  /** `Structure.height`, in metres. */
+  height?: number;
+}
+
 /** The shape of `element.data.cim` (and `meta.data.cim`). */
 export interface CimData {
   /** Pinned mRID; otherwise the element id is used. */

@@ -149,10 +149,11 @@ function slice(graph: CimGraph, profile: CgmesProfile, profileOf?: ProfileOf): C
       attrs: keep(o.attrs),
       enums: keep(o.enums),
       refs: keep(o.refs),
+      ...(o.refLists ? { refLists: keep(o.refLists) } : {}),
       ...(o.compounds ? { compounds: keep(o.compounds) } : {})
     };
     if (profile === 'SSH') {
-      const size = [part.attrs, part.enums, part.refs, part.compounds ?? {}].reduce(
+      const size = [part.attrs, part.enums, part.refs, part.refLists ?? {}, part.compounds ?? {}].reduce(
         (n, g) => n + Object.keys(g).length,
         0
       );
@@ -181,8 +182,13 @@ function writeObject(object: CimObject, extension: boolean): string[] {
   for (const [key, value] of sortedEntries(object.enums)) {
     out.push(`    <${qualify(key)} rdf:resource="${escapeAttr(enumUri(value))}"/>`);
   }
-  for (const [key, mRID] of sortedEntries(object.refs)) {
-    out.push(`    <${qualify(key)} rdf:resource="#_${escapeAttr(mRID)}"/>`);
+  // One element per reference; a many-valued key repeats, in its stored order.
+  const refs: [string, string[]][] = [
+    ...Object.entries(object.refs).map(([key, mRID]): [string, string[]] => [key, [mRID]]),
+    ...Object.entries(object.refLists ?? {})
+  ];
+  for (const [key, mRIDs] of sortedEntries(Object.fromEntries(refs))) {
+    for (const mRID of mRIDs) out.push(`    <${qualify(key)} rdf:resource="#_${escapeAttr(mRID)}"/>`);
   }
   for (const [key, compound] of sortedEntries(object.compounds ?? {})) {
     out.push(`    <${qualify(key)}>`, `      <${qualify(compound.cls)}>`);

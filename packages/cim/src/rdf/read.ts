@@ -221,6 +221,14 @@ function readFile(
         object.name = value.text;
         continue;
       }
+      // A repeated reference is many-valued (`Asset.PowerSystemResources`): a list, in file order.
+      if (value.kind === 'ref' && (key in object.refs || key in (object.refLists ?? {}))) {
+        object.refLists ??= {};
+        object.refLists[key] ??= [object.refs[key]];
+        object.refLists[key].push(value.text);
+        object.refs = Object.fromEntries(Object.entries(object.refs).filter(([k]) => k !== key));
+        continue;
+      }
       const group = value.kind === 'literal' ? object.attrs : value.kind === 'enum' ? object.enums : object.refs;
       if (key in group) {
         issue('CIM034', documentId, { mRID: object.mRID, key });
