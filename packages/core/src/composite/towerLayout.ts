@@ -445,7 +445,11 @@ export interface TowerLayout {
   pinned: boolean;
   /** Each circuit's crossing point, in bar order (top to bottom for `h`, left to right for `v`). */
   slots: { lineId: string; at: Point }[];
-  /** The bar across every circuit, a little past the outermost ones. */
+  /**
+   * The bar across every circuit, a little past the outermost ones. Never
+   * longer than its circuits need a lane apart: a circuit whose route strays
+   * from the tower (a line re-routed off a shared stretch) doesn't stretch it.
+   */
   bar: [Point, Point];
   /** The open circle, in the middle of the bar. */
   circle: { at: Point; r: number };
@@ -459,6 +463,11 @@ const NAME_CHAR_WIDTH = 0.6;
  * A tower's glyph from its point, axis and circuits: a bar across the axis
  * spanning every slot plus {@link TOWER_BAR_OVERHANG}, and the open circle in
  * the bar's middle. Slots are ordered along the bar.
+ *
+ * The glyph keeps its proportions: a slot further from the tower than its
+ * circuits' lanes reach (the line runs elsewhere) doesn't widen the bar, which
+ * then takes its natural length, `PARALLEL_LANE_SPACING` per circuit gap,
+ * centred on the slots that do pass the tower.
  */
 export function towerLayout(
   tower: CompositeTower,
@@ -469,8 +478,17 @@ export function towerLayout(
 ): TowerLayout {
   const b = barDir(axis);
   const across = slots.map((sl) => dot(sub(sl.at, at), b));
-  const lo = across.length ? Math.min(...across) : 0;
-  const hi = across.length ? Math.max(...across) : 0;
+  // How far the circuits' lanes reach either side of the tower, plus a lane's slack.
+  const half = (Math.max(slots.length - 1, 0) * PARALLEL_LANE_SPACING) / 2;
+  const reach = half + PARALLEL_LANE_SPACING;
+  const near = across.filter((t, i) => Math.hypot(slots[i].at.x - at.x, slots[i].at.y - at.y) <= reach);
+  let lo = across.length ? Math.min(...across) : 0;
+  let hi = across.length ? Math.max(...across) : 0;
+  if (near.length < across.length) {
+    const centre = near.length ? near.reduce((sum, t) => sum + t, 0) / near.length : 0;
+    lo = centre - half;
+    hi = centre + half;
+  }
   const point = (t: number): Point => ({ x: at.x + b.x * t, y: at.y + b.y * t });
   const ordered = slots.map((sl, i) => ({ sl, t: across[i] })).sort((p, q) => p.t - q.t);
   const bar: [Point, Point] = [point(lo - TOWER_BAR_OVERHANG), point(hi + TOWER_BAR_OVERHANG)];

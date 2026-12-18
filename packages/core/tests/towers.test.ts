@@ -363,6 +363,22 @@ describe('towers in the layout', () => {
     expect(lineOf(after, 'ab').handles?.vertices).toHaveLength(6);
   });
 
+  it('keeps a riding tower to its size when one of its circuits is re-routed away', () => {
+    const doc = corridor();
+    // Two bends below the corridor, either side of T-2, take `ac` off the shared stretch: it runs under T-2.
+    const ac = doc.getLine('ac')!;
+    const vs = [...ac.vertices];
+    vs.splice(2, 0, { kind: 'point', x: 450, y: 150 });
+    vs.splice(4, 0, { kind: 'point', x: 750, y: 150 });
+    doc.removeLine('ac');
+    doc.addLine(new CompositeLine('ac', vs, ac.kind));
+    const t2 = towerOf(new CompositeLayoutEngine().layout(doc), 't2');
+    const [p, q] = t2.bar;
+    // Two circuits, a lane apart, plus the overhang each side: not the gap to the stray line.
+    expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeCloseTo(PARALLEL_LANE_SPACING + 2 * TOWER_BAR_OVERHANG, 6);
+    expect(t2.slots).toHaveLength(2);
+  });
+
   it('places a riding tower on a line without pinned towers', () => {
     const doc = corridor({ riding: [] });
     const lone = new CompositeLayoutEngine().layout(doc);

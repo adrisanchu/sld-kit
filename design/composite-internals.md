@@ -299,6 +299,10 @@ positions. From these:
   riding tower.
   - Each entry carries its slots, the bar past the outer circuits
     (`TOWER_BAR_OVERHANG`), the open circle in the bar's middle and its name.
+    The glyph keeps its proportions: a slot further from the tower than its
+    circuits' lanes reach (a line re-routed off the shared stretch) doesn't
+    widen the bar, which then takes its natural length, centred on the slots
+    that do pass the tower.
     The name sits beyond the bar's first end; the engine option `towerNames`
     turns names off.
   - Towers are structurally shared like lines and included in the bounds.
