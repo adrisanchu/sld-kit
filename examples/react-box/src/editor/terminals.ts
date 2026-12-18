@@ -230,15 +230,20 @@ export class AutoBayCommand implements Command<SldDocument> {
   }
 }
 
-/** One vertex of a line being drawn: a free point, a terminal, or a bay to create on commit. */
+/**
+ * One vertex of a line being drawn: a free point, a transmission tower it
+ * passes (interior only), a terminal, or a bay to create on commit.
+ */
 export type DraftVertex =
   | { kind: 'point'; point: Point }
+  | { kind: 'tower'; point: Point; towerId: string }
   | { kind: 'anchor'; point: Point; instanceId: string; connectionId: string }
   | { kind: 'newBay'; point: Point; instanceId: string; barId: string };
 
 export function sameVertex(a: DraftVertex, b: DraftVertex): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'point' && b.kind === 'point') return a.point.x === b.point.x && a.point.y === b.point.y;
+  if (a.kind === 'tower' && b.kind === 'tower') return a.towerId === b.towerId;
   if (a.kind === 'anchor' && b.kind === 'anchor')
     return a.instanceId === b.instanceId && a.connectionId === b.connectionId;
   return false; // two new bays are always two different bays
@@ -278,7 +283,8 @@ class AddDraftLineCommand implements Command<CompositeDocument> {
               ? { kind: 'anchor', instanceId: v.instanceId, connectionId: feederId }
               : { kind: 'point', ...v.point }
           );
-        } else vertices.push({ kind: 'point', x: v.point.x, y: v.point.y });
+        } else if (v.kind === 'tower') vertices.push({ kind: 'tower', towerId: v.towerId });
+        else vertices.push({ kind: 'point', x: v.point.x, y: v.point.y });
       });
       // Clicked bends are stored relative to the two ends, so they follow the
       // boxes (the orthogonal route passes through them).
@@ -316,7 +322,8 @@ class AddDraftLineCommand implements Command<CompositeDocument> {
 export function draftProblem(composite: CompositeDocument, draft: DraftVertex[]): string | null {
   if (draft.length < 2) return 'A line needs at least two points';
   // Both ends join a bay: a line never ends in mid-air (consumers are feeders, not lines).
-  if (draft[0].kind === 'point' || draft[draft.length - 1].kind === 'point') {
+  const loose = (v: DraftVertex) => v.kind === 'point' || v.kind === 'tower';
+  if (loose(draft[0]) || loose(draft[draft.length - 1])) {
     return 'End the line on a feeder dot or a substation';
   }
   const anchors = draft.filter((v): v is Extract<DraftVertex, { kind: 'anchor' }> => v.kind === 'anchor');

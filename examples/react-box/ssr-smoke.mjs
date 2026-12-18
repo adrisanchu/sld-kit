@@ -8,7 +8,8 @@
  * the fixture's double bus starts with its coupler open, so the box view draws
  * two section boxes joined by a muted tie; closing the coupler merges them into
  * one box labelled with both bus ids. A named line (`CompositeLine.name`) draws
- * its always-on name on screen and in the export. Run with: node ssr-smoke.mjs
+ * its always-on name on screen and in the export. The fixture's double circuit
+ * draws its transmission towers (T-1…T-5) on screen and in the export. Run with: node ssr-smoke.mjs
  */
 import { performance } from 'node:perf_hooks';
 import { createElement as h } from 'react';
@@ -443,7 +444,7 @@ const checks = [
   [
     'open coupler: two sections, feeders on their own bar',
     openSections.length === 2 &&
-      sectionFeeders(openSections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3'
+      sectionFeeders(openSections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3,charlie-foxtrot'
   ],
   [
     'open coupler: CHARLIE lays out as two boxes joined by a tie',
@@ -458,6 +459,16 @@ const checks = [
     splitSvg.includes('>39770<') && splitSvg.includes('>39771<') && splitSvg.includes('stroke-opacity="0.45"')
   ],
   [
+    'towers: the double circuit draws its five towers and their codes',
+    (splitHtml.match(/class="sld-tower /g) ?? []).length === 5 &&
+      splitHtml.includes('>T-1</text>') &&
+      splitHtml.includes('>T-5</text>')
+  ],
+  [
+    'towers: the export draws them too, office-safe',
+    splitSvg.includes('>T-1</text>') && splitSvg.includes('>T-5</text>') && !splitSvg.includes('class=')
+  ],
+  [
     'closed coupler: one section with both bus ids',
     closedSections.length === 1 && sectionLabel(charlie) === '39770 / 39771'
   ],
@@ -467,7 +478,7 @@ const checks = [
   ],
   [
     'open bay: feeder stays on its bar, flagged de-energised',
-    sectionFeeders(openBaySections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3' &&
+    sectionFeeders(openBaySections) === 'charlie-alpha | charlie-delta,charlie-dem,charlie-dem3,charlie-foxtrot' &&
       openBaySections[1].openConnectionIds.join() === 'charlie-delta'
   ],
   [

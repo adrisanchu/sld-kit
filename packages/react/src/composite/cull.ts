@@ -15,6 +15,7 @@ export interface CullBounds {
   lines: Rect[];
   links: Rect[];
   hangers: Rect[];
+  towers: Rect[];
 }
 
 /** Which items of each list meet the region (indices into the layout's lists). */
@@ -23,6 +24,7 @@ export interface CullSet {
   lines: number[];
   links: number[];
   hangers: number[];
+  towers: number[];
 }
 
 /** Slack around texts and leaders measured from a point (world units). */
@@ -52,7 +54,7 @@ function boundsOf(points: Point[], rects: (Rect | undefined)[] = [], slack = 0):
 /**
  * Every item's bounds, once per layout: a child's shown frame; a line's route
  * with its rating box, name box and leaders; a link's route; a hanging tie's
- * lead with its label. Texts that zoom-aware sizing grows still sit inside the
+ * lead with its label; a tower's glyph with its name. Texts that zoom-aware sizing grows still sit inside the
  * region's buffer.
  */
 export function cullBounds(layout: CompositeLayout): CullBounds {
@@ -66,7 +68,8 @@ export function cullBounds(layout: CompositeLayout): CullBounds {
       )
     ),
     links: layout.links.map((link) => boundsOf(link.points)),
-    hangers: layout.hangers.map((h) => boundsOf([...h.points, ...(h.label ? [h.label.at] : [])], [], TEXT_SLACK))
+    hangers: layout.hangers.map((h) => boundsOf([...h.points, ...(h.label ? [h.label.at] : [])], [], TEXT_SLACK)),
+    towers: (layout.towers ?? []).map((t) => boundsOf([...t.bar, t.circle.at], [t.nameLabel?.box], t.circle.r))
   };
 }
 
@@ -87,7 +90,8 @@ export function cullSet(bounds: CullBounds, region: Rect): CullSet {
     children: indicesIn(bounds.children, region),
     lines: indicesIn(bounds.lines, region),
     links: indicesIn(bounds.links, region),
-    hangers: indicesIn(bounds.hangers, region)
+    hangers: indicesIn(bounds.hangers, region),
+    towers: indicesIn(bounds.towers, region)
   };
 }
 

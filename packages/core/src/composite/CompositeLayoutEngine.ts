@@ -32,6 +32,7 @@ import {
   spaceAlong,
   spanKey,
   spanOffsets,
+  towerGlyphBox,
   towerLayout,
   type TowerLayout,
   type TowerLineInput,
@@ -1684,8 +1685,8 @@ export class CompositeLayoutEngine {
     const claimed = new Set<string>();
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
     const links = this.detectLinks(children, claimed, defaultRouting);
-    this.resolveTextCollisions(lines, links, [], children);
     const towerLayouts = this.towerLayouts(doc, towers, plan, lines, new Map());
+    this.resolveTextCollisions(lines, links, [], children, towerLayouts);
     const bounds = unionLayoutBounds(children, links, lines, [], towerLayouts);
     return this.share(doc, {
       children,
@@ -2091,8 +2092,8 @@ export class CompositeLayoutEngine {
       this.frozenRoute(frozen, `${view}:link:${id}`, key, compute)
     );
     const hangers = boxMode ? this.hangingTies(children, resolver, claimed, links) : [];
-    this.resolveTextCollisions(lines, links, hangers, children);
     const towerLayouts = this.towerLayouts(doc, towers, plan, lines, spanRoutes);
+    this.resolveTextCollisions(lines, links, hangers, children, towerLayouts);
 
     // Snap targets come from the same resolver that attached the lines, so a
     // ring always sits on the line end it would create (view + effective side).
@@ -2889,7 +2890,8 @@ export class CompositeLayoutEngine {
 
   /**
    * Keep line texts readable: move each numeric label and name whose default
-   * slot overlaps another text, a line, a glyph or a child box to the cheapest
+   * slot overlaps another text, a line, a glyph, a tower (and its name) or a
+   * child box to the cheapest
    * clear slot along its line (see `labelCollisions.ts`). Runs after every line
    * is placed, in document order; a text with a clear default slot is untouched.
    */
@@ -2897,7 +2899,8 @@ export class CompositeLayoutEngine {
     lines: CompositeLineLayout[],
     links: CompositeLink[],
     hangers: HangingTieLayout[],
-    children: ChildLayout[]
+    children: ChildLayout[],
+    towers: TowerLayout[] = []
   ): void {
     // Round 1: hanging-tie labels, arranged per box side. A crowded side makes
     // room by lengthening leads (staggered heights); each lead is its own
@@ -2912,6 +2915,10 @@ export class CompositeLayoutEngine {
     for (const h of hangers) {
       rects.push(glyphBox(h.terminus));
       if (h.label) rects.push(hangingLabelBox(h.label));
+    }
+    for (const t of towers) {
+      rects.push(towerGlyphBox(t));
+      if (t.nameLabel) rects.push(t.nameLabel.box);
     }
     const polylines = [...linePolylines, ...hangers.map((h) => h.points)];
 

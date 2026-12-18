@@ -303,6 +303,10 @@ positions. From these:
     turns names off.
   - Towers are structurally shared like lines and included in the bounds.
   - `filterLayout` keeps a tower while any of its lines is shown.
+  - Towers are laid out before the line-text collision pass, so the line
+    labels and names treat each glyph (`towerGlyphBox`) and tower name as an
+    obstacle. Tower names themselves are not moved: two towers close together
+    can still overlap their names.
 - **Export.** The exporter draws each glyph after the lines, as a `<path>` and
   a `<circle>` filled with the background, in the first circuit's colour, and
   draws the names with the other text.

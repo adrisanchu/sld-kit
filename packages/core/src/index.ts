@@ -111,7 +111,12 @@ export { type DocumentResolver, MapResolver } from './composite/DocumentResolver
 export { DiagramInstance, type DiagramInstanceOptions, type LabelPlacement } from './composite/DiagramInstance';
 export { CompositeLine, type LineName, type LinkEnds } from './composite/CompositeLine';
 export { CompositeTower } from './composite/CompositeTower';
-export { removeTowerCommand, attachLineToTowerCommand, detachLineFromTowerCommand } from './composite/towers';
+export {
+  removeTowerCommand,
+  addTowerOnLineCommand,
+  attachLineToTowerCommand,
+  detachLineFromTowerCommand
+} from './composite/towers';
 export { orthogonalizePolyline, routePolyline, isOrthogonalRouting } from './composite/routing';
 export { chordFrame, lineChordFrame, relativeBends, type ChordFrame, type RelCoord } from './composite/lineFrame';
 // Floating-connector box router (promoted from the react-box example).

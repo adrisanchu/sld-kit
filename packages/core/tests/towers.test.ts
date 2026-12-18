@@ -20,6 +20,7 @@ import {
   RemoveTowerCommand,
   Serializer,
   UpdateTowerCommand,
+  addTowerOnLineCommand,
   attachLineToTowerCommand,
   buildDocument,
   detachLineFromTowerCommand,
@@ -27,7 +28,8 @@ import {
   segmentAt,
   type BaySpec,
   type CompositeLayout,
-  type Point
+  type Point,
+  type Rect
 } from '../src';
 import { offsetOrthogonal } from '../src/composite/polyline';
 
@@ -199,6 +201,40 @@ describe('tower commands', () => {
     expect(attachLineToTowerCommand(doc, engine.layout(doc), 'ac', 't3')).toBeNull(); // already passes it
     cmd!.undo(doc);
     expect(doc.getLine('ac')!.towerIds()).toEqual(['t1']);
+  });
+
+  it('adds a tower on a line in one step: pinned on its route, attached in sequence', () => {
+    const doc = grid();
+    const engine = new CompositeLayoutEngine();
+    const layout = engine.layout(doc);
+    const drawn = layout.lines.find((l) => l.line.id === 'ac')!;
+    // A click just off the line's last stretch.
+    const [p, q] = drawn.points.slice(-2);
+    const click = { x: (p.x + q.x) / 2 + 3, y: (p.y + q.y) / 2 + 3 };
+    const stack = new CommandStack<CompositeDocument>();
+    stack.execute(addTowerOnLineCommand(doc, layout, 'ac', new CompositeTower('t9', 'T-9'), click)!, doc);
+    const t9 = doc.getTower('t9')!;
+    expect(t9.name).toBe('T-9');
+    expect(t9.pinned).toBe(true);
+    // Snapped onto the route, not where the pointer was.
+    const onRoute = (pt: Point) =>
+      drawn.points.some((a, i) => {
+        const b = drawn.points[i + 1];
+        if (!b) return false;
+        const within = (v: number, u: number, w: number) => v >= Math.min(u, w) - 1e-6 && v <= Math.max(u, w) + 1e-6;
+        const cross = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x);
+        return Math.abs(cross) < 1e-6 && within(pt.x, a.x, b.x) && within(pt.y, a.y, b.y);
+      });
+    expect(onRoute(t9.position!)).toBe(true);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 't9']);
+    stack.undo(doc); // one step
+    expect(doc.getTower('t9')).toBeUndefined();
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1']);
+
+    // Riding, and refused for a taken id.
+    addTowerOnLineCommand(doc, layout, 'ac', new CompositeTower('t9'), click, false)!.do(doc);
+    expect(doc.getTower('t9')!.pinned).toBe(false);
+    expect(addTowerOnLineCommand(doc, layout, 'ac', new CompositeTower('t1'), click)).toBeNull();
   });
 
   it('detaches a line from a tower, keeping the tower', () => {
@@ -380,6 +416,28 @@ describe('towers in the layout', () => {
       for (const slot of towerOf(layout, id).slots) {
         expect(onPolyline(lineOf(layout, slot.lineId).points, slot.at)).toBe(true);
       }
+    }
+  });
+
+  it('keeps line texts clear of tower glyphs and names', () => {
+    const doc = corridor({ riding: ['t2', 't4', 't5'] });
+    const ab = doc.getLine('ab')!;
+    doc.removeLine('ab');
+    // Above its line, mid-route: where riding T-5's name sits.
+    doc.addLine(
+      new CompositeLine('ab', ab.vertices, ab.kind, undefined, undefined, 'Circuit AB-1', {
+        along: 'middle',
+        side: 'above',
+        orientation: 'parallel'
+      })
+    );
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const meets = (a: Rect, b: Rect) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const name = lineOf(layout, 'ab').nameLabel!;
+    expect(name).toBeDefined();
+    for (const t of layout.towers!) {
+      if (t.nameLabel) expect(meets(name.box, t.nameLabel.box)).toBe(false);
     }
   });
 

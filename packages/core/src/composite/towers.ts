@@ -3,8 +3,9 @@ import { BatchCommand, type Command } from '../commands/Command';
 import type { Point } from '../layout/geometry';
 import type { CompositeDocument } from './CompositeDocument';
 import type { CompositeLayout } from './CompositeLayoutEngine';
-import { RemoveTowerCommand, UpdateLineCommand } from './commands';
-import { segmentAt } from './polyline';
+import { CompositeTower } from './CompositeTower';
+import { AddTowerCommand, RemoveTowerCommand, UpdateLineCommand } from './commands';
+import { nearestPointOn, segmentAt } from './polyline';
 
 /**
  * Delete a tower together with every line's `tower` vertex naming it, as one
@@ -43,10 +44,22 @@ export function attachLineToTowerCommand(
   towerId: string,
   at?: Point
 ): Command<CompositeDocument> | null {
-  const line = doc.getLine(lineId);
   const tower = doc.getTower(towerId);
   const where = at ?? tower?.position;
-  if (!line || !tower || !where || line.towerIds().includes(towerId)) return null;
+  if (!tower || !where) return null;
+  return insertTowerVertex(doc, layout, lineId, towerId, where);
+}
+
+/** The `tower` vertex insert for `attachLineToTowerCommand` (the tower need not exist yet). */
+function insertTowerVertex(
+  doc: CompositeDocument,
+  layout: CompositeLayout,
+  lineId: string,
+  towerId: string,
+  where: Point
+): Command<CompositeDocument> | null {
+  const line = doc.getLine(lineId);
+  if (!line || line.towerIds().includes(towerId)) return null;
   const drawn = layout.lines.find((l) => l.line.id === lineId);
   const segment = drawn?.handles ? segmentAt(drawn.points, drawn.handles.vertices, where) : -1;
   const index = segment >= 0 ? segment + 1 : line.vertices.length - 1;
@@ -54,6 +67,30 @@ export function attachLineToTowerCommand(
   const vertex: LineVertexJson = { kind: 'tower', towerId };
   const after = [...before.slice(0, index), vertex, ...before.slice(index)];
   return new UpdateLineCommand('Attach line to tower', lineId, before, after);
+}
+
+/**
+ * Add a tower on a line, as one undoable step: the new tower (its fields from
+ * `tower`; only `position` is ignored) is pinned where `at` falls on the line's
+ * drawn route — or rides it, with `pinned: false` — and the line is attached
+ * to it in sequence. `null` when the line isn't laid out or the tower id is taken.
+ */
+export function addTowerOnLineCommand(
+  doc: CompositeDocument,
+  layout: CompositeLayout,
+  lineId: string,
+  tower: CompositeTower,
+  at: Point,
+  pinned = true
+): Command<CompositeDocument> | null {
+  const drawn = layout.lines.find((l) => l.line.id === lineId);
+  const on = drawn ? nearestPointOn(drawn.points, at) : null;
+  if (!on || doc.getTower(tower.id)) return null;
+  const attach = insertTowerVertex(doc, layout, lineId, tower.id, on);
+  if (!attach) return null;
+  const placed = CompositeTower.fromJSON({ ...tower.toJSON(), x: undefined, y: undefined });
+  if (pinned) placed.position = { x: on.x, y: on.y };
+  return new BatchCommand('Add tower', [new AddTowerCommand(placed), attach]);
 }
 
 /**

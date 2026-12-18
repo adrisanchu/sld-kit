@@ -488,6 +488,16 @@ export function towerLayout(
 }
 
 /** The name beyond the bar's first end: above a vertical bar, left of a horizontal one. */
+/** A tower glyph's bounds (bar + circle), e.g. as an obstacle for line texts. */
+export function towerGlyphBox(t: TowerLayout): Rect {
+  const { at, r } = t.circle;
+  const xs = [t.bar[0].x, t.bar[1].x, at.x - r, at.x + r];
+  const ys = [t.bar[0].y, t.bar[1].y, at.y - r, at.y + r];
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
 function towerName(text: string, axis: TowerAxis, bar: [Point, Point]): TowerNameLayout {
   const fontSize = TOWER_NAME_FONT_SIZE;
   const width = text.length * fontSize * NAME_CHAR_WIDTH;
