@@ -9,7 +9,9 @@
  * two section boxes joined by a muted tie; closing the coupler merges them into
  * one box labelled with both bus ids. A named line (`CompositeLine.name`) draws
  * its always-on name on screen and in the export. The fixture's double circuit
- * draws its transmission towers (T-1…T-5) on screen and in the export. Run with: node ssr-smoke.mjs
+ * draws its transmission towers (T-1…T-5) on screen and in the export. The
+ * layer filter finds facets per kind of entity on the fixture (positions,
+ * lines, towers) and hides each in place, cascading down. Run with: node ssr-smoke.mjs
  */
 import { performance } from 'node:perf_hooks';
 import { createElement as h } from 'react';
@@ -35,10 +37,13 @@ import {
   newId,
   unzipFiles,
   zipFiles,
-  sectionWorldCorners
+  sectionWorldCorners,
+  applyFilter,
+  filterVisibility
 } from '@sld-kit/core';
 import { CompositeCanvas } from '@sld-kit/react';
 import { buildBoxComposite, bayId, COUPLER_ID } from './src/fixture.ts';
+import { scopesFor, scopesMemo } from './src/tags.ts';
 import { barBusIdLabel, boxSplit, busTopology, openFeeders, sectionLabel } from './src/topology.ts';
 import { sampleBatch } from './src/samples/sampleBatch.ts';
 import { readBatch, boxSizes, placeDiagrams, appendCommand, appendOrigin } from './src/importBatch.ts';
@@ -412,7 +417,63 @@ const expandedHtml = renderToStaticMarkup(
 );
 const expChild = expandedLayout.children.find((c) => c.instance.id === 'lib-charlie');
 
+// Scoped layer filter on a fresh copy of the real fixture.
+const scoped = buildBoxComposite();
+const scopedEngine = new CompositeLayoutEngine();
+const scopedBox = scopedEngine.layout(scoped, { boxMode: true });
+const scopes = scopesFor(scopedBox);
+const scopeKeys = Object.values(scopes).flatMap((fs) => fs.map((f) => f.key));
+const hide = (selection, layout = scopedBox) => applyFilter(layout, filterVisibility(scopedBox, scopes, selection));
+// Only line bays: CHARLIE's demand bays (and their feeders, and the loads hanging off them) and its coupler go.
+const lineBays = hide({ 'position:type': ['line'] }, scopedEngine.layout(scoped, { boxMode: false }));
+const lineBoxes = hide({ 'position:type': ['line'] });
+const charlieLines = lineBays.children.find((c) => c.instance.id === 'lib-charlie');
+const cablesOnly = hide({ 'line:kind': ['cable'] });
+const tension = hide({ 'tower:data.cim.constructionKind': ['tension'] });
+const tensionSvg = new CompositeSvgExporter(scopedEngine).export(scoped, {
+  boxMode: true,
+  filter: filterVisibility(scopedBox, scopes, { 'tower:data.cim.constructionKind': ['tension'] })
+});
+const memo = scopesMemo();
+const memoSame = memo(scopedBox) === memo(scopedEngine.layout(scoped, { boxMode: true }));
+
 const checks = [
+  [
+    'filter: finds facets per kind of entity (voltage, position type/state, line kind, tower data)',
+    ['voltage', 'position:type', 'position:state', 'line:kind', 'tower:data.cim.constructionKind'].every((k) =>
+      scopeKeys.includes(k)
+    ) && !scopeKeys.includes('substation')
+  ],
+  ['filter: the scopes are remembered while the data is the same', memoSame],
+  [
+    'filter: a position type hides the other bays in place, with their feeders, never the substation',
+    lineBays.children.length === scopedBox.children.length &&
+      !charlieLines.layout.geometry.has(bayId('charlie-dem')) &&
+      !charlieLines.layout.geometry.has('charlie-dem') &&
+      !charlieLines.layout.geometry.has(COUPLER_ID) &&
+      charlieLines.layout.geometry.has('bb-1')
+  ],
+  [
+    'filter: a hidden feeder takes its hanging load in box view (and its snap tip)',
+    scopedBox.hangers.some((t) => t.connectionId === 'charlie-dem') &&
+      !lineBoxes.hangers.some((t) => t.connectionId === 'charlie-dem') &&
+      !lineBoxes.snapTips.some((t) => t.connectionId === 'charlie-dem')
+  ],
+  [
+    'filter: a line kind hides the other lines, and their towers go with them',
+    cablesOnly.lines.length > 0 &&
+      cablesOnly.lines.every((l) => l.line.kind === 'cable') &&
+      (cablesOnly.towers ?? []).length === 0 &&
+      cablesOnly.children.length === scopedBox.children.length
+  ],
+  [
+    'filter: tower data hides towers, keeping their lines',
+    tension.towers.map((t) => t.tower.id).join() === 't-1,t-4' && tension.lines.length === scopedBox.lines.length
+  ],
+  [
+    'filter: the export follows it',
+    tensionSvg.includes('>T-1</text>') && tensionSvg.includes('>T-4</text>') && !tensionSvg.includes('>T-2</text>')
+  ],
   ['renders an <svg>', /<svg/.test(html)],
   ['renders box names', html.includes('ALPHA') && html.includes('BETA') && html.includes('GAMMA')],
   ['renders box sub-labels (bus id)', html.includes('>100<') && html.includes('>200<')],

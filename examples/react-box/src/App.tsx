@@ -36,8 +36,11 @@ import {
   findOverlaps,
   removeChildrenCommand,
   resolveDrop,
-  filterLayout,
-  visibleChildIds,
+  applyFilter,
+  filterVisibility,
+  isFilterActive,
+  isFilterHiding,
+  scopeFacetList,
   facetsHiding,
   clearFacets,
   keepKnownFacets,
@@ -128,7 +131,7 @@ import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
 import { FilterPopover } from './editor/FilterPopover';
-import { facetsMemo } from './tags';
+import { scopesMemo } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { useThemeMode } from './theme';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
@@ -321,16 +324,22 @@ export default function App() {
   // re-layout). Search, drops and imports keep the full layout: search still
   // finds hidden substations, a drop never lands on one, an import goes right
   // of everything.
-  // The facets come from the data: voltage plus every property found in the
-  // substations' `meta.data`, looked at again only when a document changes. A
-  // pick in a facet that's gone (no substation has that property any more)
-  // is dropped, so it never filters or counts.
-  const [discoverFacets] = useState(facetsMemo);
-  const facets = useMemo(() => discoverFacets(fullLayout.children), [discoverFacets, fullLayout]);
+  // The facets come from the data, per kind of entity (`scopesFor` in
+  // `tags.ts`): substations by voltage and their `meta.data`, positions by
+  // type, state and data, lines by kind and data, bus bars, feeders and towers
+  // by data; looked at again only when some data changes. A pick in a facet
+  // that's gone (nothing has that property any more) is dropped, so it never
+  // filters or counts.
+  // A substation facet hides substations; any other hides its entities in
+  // place (a position, with its feeder and the lines on it), never the
+  // substation they're in (core `filterVisibility` + `applyFilter`).
+  const [discoverScopes] = useState(scopesMemo);
+  const scopes = useMemo(() => discoverScopes(fullLayout), [discoverScopes, fullLayout]);
   const [picks, setFilter] = useState<FilterSelection>({});
-  const filter = useMemo(() => keepKnownFacets(picks, facets), [picks, facets]);
+  const filter = useMemo(() => keepKnownFacets(picks, scopeFacetList(scopes)), [picks, scopes]);
   const [filterOpen, setFilterOpen] = useState(false);
-  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, facets, filter), [fullLayout, facets, filter]);
+  const hiding = useMemo(() => filterVisibility(fullLayout, scopes, filter), [fullLayout, scopes, filter]);
+  const visibleIds = hiding.children;
   // Detail view only for a small set (core's `maxDetailChildren`): with more
   // substations shown, the canvas stays in box view and the toggle says why.
   // It lays out only the shown substations, so a filtered subset is quick.
@@ -340,12 +349,12 @@ export default function App() {
   const detailLayout = useMemo(
     () =>
       wantsDetail && detailAllowed
-        ? engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed })
+        ? applyFilter(engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed }), hiding)
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, wantsDetail, detailAllowed, visibleIds, dragFixed, tidyTick]
+    [engine, composite, version, wantsDetail, detailAllowed, hiding, dragFixed, tidyTick]
   );
-  const shownBoxes = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  const shownBoxes = useMemo(() => applyFilter(fullLayout, hiding), [fullLayout, hiding]);
 
   // ── Opening the substations in view (box view of more than 100) ───────────
   // Detail view is for a small set, so a big grid stays in box view. Zoomed in
@@ -374,7 +383,7 @@ export default function App() {
   const openLayout = useMemo(
     () =>
       !detailLayout && openIds.length
-        ? filterLayout(
+        ? applyFilter(
             engine.layout(composite, {
               boxMode: true,
               expanded: openIds,
@@ -382,14 +391,16 @@ export default function App() {
               spreadExpanded: { within: opened.within ?? (settledView ? aroundView(settledView) : undefined) },
               fixed: dragFixed
             }),
-            visibleIds
+            hiding
           )
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, visibleIds]
+    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, hiding]
   );
   const layout = detailLayout ?? openLayout ?? shownBoxes;
-  const filtering = visibleIds !== null;
+  // Anything picked (the pill); substations hidden (Tidy would move unseen ones).
+  const filtering = isFilterActive(filter);
+  const hidingChildren = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
       visibleIds ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds.has(id))) : null,
@@ -540,14 +551,15 @@ export default function App() {
   // The filter hid what you were working on: let go of it (a line's editor, an
   // opened substation, a bay picker).
   useEffect(() => {
-    if (!visibleIds) return;
+    if (!isFilterHiding(hiding)) return;
     if (selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) {
       setSelectedLineId(null);
       setLineEditAt(null);
     }
-    if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
-    if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
-  }, [visibleIds, layout, selectedLineId, focusedId, picker]);
+    if (selectedTowerId && hiding.towers?.has(selectedTowerId)) setSelectedTowerId(null);
+    if (focusedId && visibleIds && !visibleIds.has(focusedId)) setFocusedId(null);
+    if (picker && visibleIds && !visibleIds.has(picker.instanceId)) setPicker(null);
+  }, [hiding, visibleIds, layout, selectedLineId, selectedTowerId, focusedId, picker]);
   // The selected auto-link went away (promoted, filtered out, a feeder renamed, undo…).
   useEffect(() => {
     if (selectedLink && !layout.links.some((l) => l.connectionId === selectedLink.id)) setSelectedLink(null);
@@ -1415,9 +1427,9 @@ export default function App() {
     // Hidden by the filter: clear the facets that hide it first, and say so.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId)) {
-      const keys = facetsHiding(child, facets, filter);
+      const keys = facetsHiding(child, scopes.diagram, filter);
       setFilter((f) => clearFacets(f, keys));
-      const names = facets.filter((f) => keys.includes(f.key)).map((f) => f.label);
+      const names = scopes.diagram.filter((f) => keys.includes(f.key)).map((f) => f.label);
       setNotice(`Showing ${hit.label}: ${names.join(' and ')} filter cleared`);
     }
     if (tool === 'move') {
@@ -1799,11 +1811,11 @@ export default function App() {
           </ToolButton>
           <ToolButton
             title={
-              filtering
+              hidingChildren
                 ? 'Clear the filter to tidy (it would move substations you can’t see)'
                 : 'Tidy the layout (re-route all lines, separate boxes)'
             }
-            disabled={filtering}
+            disabled={hidingChildren}
             onClick={tidy}
           >
             <WandSparkles className="h-4 w-4" />
@@ -1858,7 +1870,7 @@ export default function App() {
           />
           <FilterPopover
             layout={fullLayout}
-            facets={facets}
+            scopes={scopes}
             value={filter}
             onChange={setFilter}
             shown={layout.children.length}
@@ -1897,9 +1909,11 @@ export default function App() {
             className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
           >
             <span className="font-medium">Filtered</span>
-            <span className="tabular-nums">
-              {layout.children.length} of {fullLayout.children.length}
-            </span>
+            {hidingChildren && (
+              <span className="tabular-nums">
+                {layout.children.length} of {fullLayout.children.length}
+              </span>
+            )}
             <X className="h-3 w-3" />
           </button>
         )}

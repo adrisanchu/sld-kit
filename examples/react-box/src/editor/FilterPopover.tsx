@@ -3,12 +3,13 @@ import {
   FACET_NONE,
   activeFilterCount,
   clearFacets,
-  facetOptions,
   normalizeSearchText,
+  scopedFacetOptions,
   toggleFacetValue,
-  type CompositeFacet,
   type CompositeLayout,
   type FacetOptions,
+  type FilterScopeId,
+  type FilterScopes,
   type FilterSelection
 } from '@sld-kit/core';
 import { ChevronRight, ListFilter } from 'lucide-react';
@@ -23,13 +24,25 @@ const MAX_ROWS = 200;
 
 const optionText = (value: string) => (value === FACET_NONE ? '(none)' : value);
 
+/** What this app calls each kind of entity. */
+const SCOPE_LABELS: Record<FilterScopeId, string> = {
+  diagram: 'Substations',
+  busbar: 'Bus bars',
+  position: 'Positions',
+  connection: 'Feeders',
+  line: 'Lines',
+  tower: 'Towers'
+};
+
 /**
  * react-box's own layer filter, the "replace it all" path: instead of the
  * adapter's `CompositeFilter` pop-up, a shadcn Popover right above a toolbar
  * button, with shadcn Checkboxes and Badges. The logic is still core's
- * (`facetOptions`, `toggleFacetValue`, `clearFacets`); this only draws it.
+ * (`scopedFacetOptions`, `toggleFacetValue`, `clearFacets`); this only draws it.
  *
- * The facets come from the data (`facetsFor` in `tags.ts`), so there can be
+ * The facets come from the data, per kind of entity (`scopesFor` in
+ * `tags.ts`): one group per kind with something to pick (substations,
+ * positions, lines, towers…), each saying how many of its kind show. There can be
  * many, some with hundreds of values: each section folds, a big one starts
  * folded with a search box, and a section never draws more than `MAX_ROWS`
  * checkboxes. A facet with a single value filters nothing and is left out
@@ -39,7 +52,7 @@ const optionText = (value: string) => (value === FACET_NONE ? '(none)' : value);
  */
 export function FilterPopover({
   layout,
-  facets,
+  scopes,
   value,
   onChange,
   shown,
@@ -48,8 +61,8 @@ export function FilterPopover({
 }: {
   /** The UNFILTERED layout: options and counts cover every substation. */
   layout: CompositeLayout;
-  /** What to filter by. */
-  facets: readonly CompositeFacet[];
+  /** What to filter by, per kind of entity. */
+  scopes: FilterScopes;
   value: FilterSelection;
   onChange: (selection: FilterSelection) => void;
   /** How many substations the selection shows. */
@@ -60,11 +73,14 @@ export function FilterPopover({
   const groups = useMemo(
     () =>
       open
-        ? facetOptions(layout.children, facets, value).filter(
-            (g) => g.options.length > 1 || g.options.some((o) => o.selected)
-          )
+        ? scopedFacetOptions(layout, scopes, value)
+            .map((s) => ({
+              ...s,
+              facets: s.facets.filter((g) => g.options.length > 1 || g.options.some((o) => o.selected))
+            }))
+            .filter((s) => s.facets.length)
         : [],
-    [open, layout, facets, value]
+    [open, layout, scopes, value]
   );
   const count = activeFilterCount(value);
   const total = layout.children.length;
@@ -74,7 +90,7 @@ export function FilterPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title="Filter substations"
+          title="Filter substations, positions, lines…"
           className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
             open || count
               ? 'bg-primary text-primary-foreground'
@@ -100,13 +116,23 @@ export function FilterPopover({
           {groups.length === 0 && (
             <p className="px-2 py-3 text-xs text-muted-foreground">Nothing to filter by: no property differs.</p>
           )}
-          {groups.map((g) => (
-            <FacetSection
-              key={g.key}
-              group={g}
-              onToggle={(v) => onChange(toggleFacetValue(value, g.key, v))}
-              onClear={() => onChange(clearFacets(value, [g.key]))}
-            />
+          {groups.map((s) => (
+            <div key={s.scope} role="group" aria-label={SCOPE_LABELS[s.scope]} className="pb-1">
+              <div className="sticky top-0 z-10 flex items-baseline justify-between bg-popover px-2 pb-0.5 pt-1.5">
+                <h2 className="text-xs font-semibold">{SCOPE_LABELS[s.scope]}</h2>
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {s.shown === s.total ? `all ${s.total}` : `${s.shown} of ${s.total}`}
+                </span>
+              </div>
+              {s.facets.map((g) => (
+                <FacetSection
+                  key={g.key}
+                  group={g}
+                  onToggle={(v) => onChange(toggleFacetValue(value, g.key, v))}
+                  onClear={() => onChange(clearFacets(value, [g.key]))}
+                />
+              ))}
+            </div>
           ))}
         </div>
         <div className="flex justify-end border-t px-2 py-1.5">

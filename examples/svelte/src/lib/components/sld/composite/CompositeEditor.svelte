@@ -35,15 +35,15 @@
     type LabelAnchor,
     type Rect,
     type SearchHit,
-    type CompositeFacet,
+    type FilterScopes,
     type FilterSelection,
-    DEFAULT_COMPOSITE_FACETS,
+    applyFilter,
     clearFacets,
-    dataFacets,
+    discoverFilterScopes,
     facetsHiding,
+    filterVisibility,
     keepKnownFacets,
-    filterLayout,
-    visibleChildIds
+    scopeFacetList
   } from '@sld-kit/core';
   import { sldLibrary } from '$lib/stores/sldLibrary';
   import { sldEditorSettings } from '$lib/stores/sldEditorSettings';
@@ -102,30 +102,36 @@
   $: fullLayout = engine.layout($docStore);
 
   // ── Layer filter: view state, never saved ─────────────────────────────────
-  // The canvas gets `layout`: only the diagrams the filter shows, hidden ones
-  // keeping their spots. Search and the filter itself see `fullLayout`, so
-  // they still cover every diagram. The filter opens in a side sheet (the
-  // toolbar button only reports the press: its `external` mode).
-  // The facets come from the data: voltage and substation (core's defaults),
-  // then one per property found in the diagrams' `meta.data` (core
-  // `dataFacets`), so a library with its own tags filters by those. A pick in
-  // a facet that's gone (a property no diagram has any more) is dropped.
-  let FILTER_FACETS: CompositeFacet[];
-  $: FILTER_FACETS = [...DEFAULT_COMPOSITE_FACETS, ...dataFacets(fullLayout.children)];
+  // The canvas gets `layout`: what the filter shows, hidden things keeping
+  // their spots. Search and the filter itself see `fullLayout`, so they still
+  // cover everything. The filter opens in a side sheet (the toolbar button
+  // only reports the press: its `external` mode).
+  // The facets come from the data, per kind of entity (core
+  // `discoverFilterScopes`): diagrams by voltage, substation and their
+  // `meta.data`; positions by type, state and data; lines by kind and data;
+  // bus bars, connections and towers by data. A diagram facet hides diagrams,
+  // any other hides its entities in place (a position takes its connections
+  // and the lines on them), never the diagram. A pick in a facet that's gone
+  // (a property nothing has any more) is dropped.
+  let scopes: FilterScopes;
+  $: scopes = discoverFilterScopes(fullLayout);
   let picks: FilterSelection = {};
-  $: filter = keepKnownFacets(picks, FILTER_FACETS);
+  $: filter = keepKnownFacets(picks, scopeFacetList(scopes));
   let filterOpen = false;
   // Another composite in place of this one, other data: start unfiltered.
   const resetFilter = (_doc: CompositeDocument) => (picks = {});
   $: resetFilter(doc);
-  $: visibleIds = visibleChildIds(fullLayout.children, FILTER_FACETS, filter);
-  $: layout = filterLayout(fullLayout, visibleIds);
+  $: hiding = filterVisibility(fullLayout, scopes, filter);
+  $: visibleIds = hiding.children;
+  $: layout = applyFilter(fullLayout, hiding);
   $: hiddenIds = visibleIds
     ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds?.has(id)))
     : null;
   // The filter hid the selection: let go of it.
   $: if (visibleIds && selectedId && !visibleIds.has(selectedId)) selectedId = null;
-  $: if (visibleIds && selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) selectedLineId = null;
+  $: if (hiding.lines && selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId))
+    selectedLineId = null;
+  $: if (hiding.towers && selectedTowerId && hiding.towers.has(selectedTowerId)) selectedTowerId = null;
   // Asset legend: position counts over every resolved child, re-derived on each
   // mutation (import, delete, undo/redo) because it reads the store.
   $: tally = tallyComposite($docStore, { category: commissioningCategory });
@@ -162,7 +168,7 @@
     // Hidden by the filter: clear the facets that hide it first.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId))
-      picks = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
+      picks = clearFacets(filter, facetsHiding(child, scopes.diagram, filter));
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
@@ -864,7 +870,7 @@
     labels={SLD_COMPOSITE_TOOLBAR_LABELS}
     exportLabels={SLD_EXPORT_LABELS}
     search={{ layout: fullLayout, hiddenIds }}
-    filter={{ layout: fullLayout, facets: FILTER_FACETS, value: filter, external: true, active: filterOpen }}
+    filter={{ layout: fullLayout, scopes, value: filter, external: true, active: filterOpen }}
     on:filteropen={() => (filterOpen = !filterOpen)}
     on:searchpick={(e) => pickSearchHit(e.detail)}
     on:import={() => (importOpen = true)}
@@ -889,16 +895,12 @@
   <Sheet.Content side="right" class="flex w-80 flex-col gap-0 p-0 sm:max-w-sm">
     <Sheet.Header class="space-y-1 border-b border-border p-4 pr-10">
       <Sheet.Title>Layers</Sheet.Title>
-      <Sheet.Description>Show only the diagrams that match. Nothing moves, and nothing is saved.</Sheet.Description>
+      <Sheet.Description
+        >Show only the diagrams, positions, lines… that match. Nothing moves, and nothing is saved.</Sheet.Description
+      >
     </Sheet.Header>
     <div class="min-h-0 flex-1">
-      <FilterPanel
-        layout={fullLayout}
-        facets={FILTER_FACETS}
-        value={filter}
-        framed={false}
-        on:change={(e) => (picks = e.detail)}
-      />
+      <FilterPanel layout={fullLayout} {scopes} value={filter} framed={false} on:change={(e) => (picks = e.detail)} />
     </div>
   </Sheet.Content>
 </Sheet.Root>
