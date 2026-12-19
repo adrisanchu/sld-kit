@@ -125,3 +125,53 @@ When the data changes, a pick can belong to a facet that no longer exists. [`kee
 
 > [!TIP]
 > Treat `meta.data` as read-only and replace the object to change it. Facets remember each object they read, so a change made in place isn't seen.
+
+### Filtering positions, lines and towers
+
+Every entity carries `data`, not only the children: the bus bars, positions and connections in each drawing, the composite's lines and its towers. [`discoverFilterScopes`](@core#discoverFilterScopes) finds facets for each kind of entity (a **scope**), so a position's properties filter positions and a line's filter lines:
+
+```ts
+import {
+  CompositeLayoutEngine,
+  applyFilter,
+  discoverFilterScopes,
+  filterVisibility,
+  scopedFacetOptions
+} from '@sld-kit/core';
+
+const layout = new CompositeLayoutEngine().layout(composite);
+const scopes = discoverFilterScopes(layout);
+
+// Hide every bay that isn't a line bay, and every line that isn't a cable.
+const selection = { 'position:type': ['line'], 'line:kind': ['cable'] };
+
+// What a filter UI lists: one group per scope, each facet with its counts.
+const groups = scopedFacetOptions(layout, scopes, selection);
+
+// What the canvas draws: the matching entities, nothing moved.
+const shown = applyFilter(layout, filterVisibility(layout, scopes, selection));
+```
+
+Each scope has the facets on the fields core defines, then one per property of its entities' `data`:
+
+| Scope        | Built-in facets                                      | Keys                                   |
+| ------------ | ---------------------------------------------------- | -------------------------------------- |
+| `diagram`    | `voltage`, `substation` (`DEFAULT_COMPOSITE_FACETS`) | `voltage`, `data.region`               |
+| `busbar`     | none                                                 | `busbar:data.busId`                    |
+| `position`   | `type`, `state` (`open` / `closed`)                  | `position:type`, `position:data.owner` |
+| `connection` | none                                                 | `connection:data.cable`                |
+| `line`       | `kind`                                               | `line:kind`, `line:data.owner`         |
+| `tower`      | none                                                 | `tower:data.material`                  |
+
+Pass `builtIns` to replace a scope's built-ins (`[]` drops them) and `exclude` to leave a whole scope out. A scope with nothing to filter by comes back empty, so a UI shows only what there is. Keys are namespaced by scope, so one flat selection holds every scope, and the diagram keys are the same as with `dataFacets`.
+
+What a pick hides:
+
+- **A diagram facet** hides children, as [`filterLayout`](@core#filterLayout) does.
+- **Any other facet** hides its entities **in place**: the child stays where it is, and so does everything else in its drawing.
+- **Hiding goes down.** A hidden bus bar or position takes the connections touching it. A hidden connection takes the lines and auto-links on it, its hanging load and its snap tip. A tower goes with its last line.
+- **Hiding never goes up.** A substation whose positions are all hidden still shows; only diagram facets hide substations.
+
+In box view the positions themselves aren't drawn, so a position facet shows there through what it takes with it (lines, hanging loads), and inside opened drawings. Counts in `scopedFacetOptions` cover the entities on the children the diagram facets show, so they match what can be on screen. [`scopeFacetList`](@core#scopeFacetList) lists every scope's facets, for `keepKnownFacets` and `activeFilterCount`. `CompositeSvgExporter` takes the same `filter` (a `filterVisibility` result).
+
+The adapters' `FilterPanel` and `CompositeFilter` take `scopes` and draw one group per scope; `labels.scopes` words the headings.

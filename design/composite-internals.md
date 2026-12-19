@@ -666,6 +666,39 @@ document, not a command, nothing to undo.
   as its `layout`, and the view, hit-testing and snapshot export all follow.
 - **Headless export.** `CompositeSvgExporter.export(doc, { visible })` applies
   the same filter; without it the output is unchanged.
+- **Scopes (every entity, not only children).** `Facet<T>` is the generic
+  facet (`CompositeFacet = Facet<ChildLayout>`); `facetOptions`,
+  `passingItems`, `facetsHiding` and `dataFacets` work on any item.
+  `scopedFilter.ts` builds on them: `discoverFilterScopes(layout)` lists each
+  scope's items from the layout alone (children; each resolved child's bus
+  bars, positions and connections as `{ child, element }`; `layout.lines`;
+  `layout.towers`), so adapters need nothing more than the layout they already
+  take. Built-ins are `DEFAULT_COMPOSITE_FACETS`, `DEFAULT_POSITION_FACETS`
+  (`type`, `state` via `effectiveState`) and `DEFAULT_LINE_FACETS` (`kind`);
+  data facets come from `dataFacets` with a `<scope>:data.` key prefix, so the
+  same `WeakMap` flattening cache serves every scope. Diagram keys stay
+  unprefixed, so selections made before scopes keep working.
+- **Visibility cascade.** `filterVisibility(layout, scopes, selection)` gives
+  `{ children, elements (instance → element ids), lines, towers }`, each `null`
+  when nothing of that kind hides. Hiding only goes down: bus bars and
+  positions that fail, then connections that fail or touch a hidden one
+  (`elementIds()`); lines that fail or have an anchor on a hidden connection;
+  towers that fail. Elements are only worked out for shown children. Nothing
+  goes up (a decision: a substation with every position hidden still shows),
+  which keeps counts and the "Showing N of M" per scope predictable.
+- **Hiding elements in place.** `filterDiagramLayout(layout, hidden)` copies a
+  child's `DiagramLayout` without the hidden ids in `geometry`; renderers and
+  exporters already join elements against `geometry` and skip a missing one, so
+  nothing else changed in the views. `applyFilter(layout, vis)` runs
+  `filterLayout` for children, then swaps those child layouts in and drops
+  hidden lines, the auto-links / hangers / snap tips on hidden connections, and
+  hidden towers (plus towers left with no line). Visibility is computed once on
+  the unfiltered box layout and applied to any view (box, detail, expanded):
+  ids are the same in all of them. Same identity rules as `filterLayout`.
+- **Scoped counts.** `scopedFacetOptions` counts each scope over the entities
+  on children the diagram facets show (lines: anchors all on shown children;
+  towers: with a line among those). Picks in one non-diagram scope don't narrow
+  another's counts, even when the cascade would hide some of them.
 
 Run search on the **unfiltered** layout, so it can still find hidden children
 and flag them.
