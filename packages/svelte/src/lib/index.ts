@@ -76,6 +76,7 @@ export {
   DEFAULT_COMPOSITE_TOOLBAR_LABELS,
   DEFAULT_COMPOSITE_SEARCH_LABELS,
   DEFAULT_COMPOSITE_FILTER_LABELS,
+  filterLabels,
   DEFAULT_CHILD_NOT_FOUND,
   DEFAULT_ASSET_LEGEND_LABELS,
   DEFAULT_ASSET_LEGEND_TYPE_LABELS,
@@ -90,5 +91,6 @@ export {
   type CompositeToolbarLabels,
   type CompositeSearchLabels,
   type CompositeFilterLabels,
+  type CompositeFilterLabelOverrides,
   type AssetLegendLabels
 } from './labels';
