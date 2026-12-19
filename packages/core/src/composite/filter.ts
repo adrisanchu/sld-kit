@@ -135,7 +135,7 @@ export function clearFacets(selection: FilterSelection, keys?: readonly string[]
  * `selection` itself when every pick is known, so it's safe to derive on each
  * render.
  */
-export function keepKnownFacets<T>(selection: FilterSelection, facets: readonly Facet<T>[]): FilterSelection {
+export function keepKnownFacets(selection: FilterSelection, facets: readonly { key: string }[]): FilterSelection {
   const known = new Set(facets.map((f) => f.key));
   const gone = Object.keys(selection).filter((k) => !known.has(k));
   return gone.length ? clearFacets(selection, gone) : selection;

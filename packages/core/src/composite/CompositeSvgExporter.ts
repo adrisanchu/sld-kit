@@ -7,6 +7,7 @@ import { SymbolRegistry } from '../symbols/SymbolRegistry';
 import { createDefaultSymbolRegistry } from '../symbols/defaults';
 import { DEFAULT_THEME, resolveTheme, type SldTheme } from '../theme';
 import { CompositeDocument } from './CompositeDocument';
+import { applyFilter, type FilterVisibility } from './scopedFilter';
 import {
   CompositeLayoutEngine,
   linkFormat,
@@ -54,6 +55,13 @@ export interface CompositeSvgExportOptions {
    * `null`: everything (the output is unchanged).
    */
   visible?: ReadonlySet<string> | null;
+  /**
+   * What a scoped layer filter hides (`filterVisibility`), hidden in place like
+   * `applyFilter` does on screen: children, elements inside their drawings,
+   * lines and towers. Its `children` win over `visible`. Absent or `null`:
+   * everything.
+   */
+  filter?: FilterVisibility | null;
 }
 
 /**
@@ -77,8 +85,10 @@ export class CompositeSvgExporter {
     const theme = options.theme ? resolveTheme(options.theme) : this.theme;
     // Laid out as the view asked for (detail view lays out only what's shown,
     // up to the engine's `maxDetailChildren`), and drawn as it came out.
-    const visible = options.visible ?? null;
-    const layout = filterLayout(this.engine.layout(doc, { boxMode: options.boxMode, visible }), visible);
+    const filter = options.filter ?? null;
+    const visible = filter ? filter.children : (options.visible ?? null);
+    const laidOut = this.engine.layout(doc, { boxMode: options.boxMode, visible });
+    const layout = filter ? applyFilter(laidOut, filter) : filterLayout(laidOut, visible);
     const boxMode = layout.boxMode ?? options.boxMode ?? doc.meta.boxMode ?? false;
     const pad = 40;
     const bounds = layout.bounds;

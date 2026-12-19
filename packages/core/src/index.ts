@@ -71,6 +71,7 @@ export { connectionPath } from './layout/paths';
 export { detectCrossings } from './layout/crossings';
 export {
   LayoutEngine,
+  filterDiagramLayout,
   type DiagramLayout,
   type ElementGeometry,
   type BusBarGeometry,
@@ -268,6 +269,23 @@ export {
   type FacetOptions,
   type DataFacetsOptions
 } from './composite/filter';
+export {
+  FILTER_SCOPES,
+  DEFAULT_POSITION_FACETS,
+  DEFAULT_LINE_FACETS,
+  discoverFilterScopes,
+  scopeFacetList,
+  scopedFacetOptions,
+  filterVisibility,
+  applyFilter,
+  isFilterHiding,
+  type FilterScopeId,
+  type FilterScopes,
+  type ElementItem,
+  type DiscoverFilterScopesOptions,
+  type ScopeFacetOptions,
+  type FilterVisibility
+} from './composite/scopedFilter';
 export {
   childrenInView,
   declutterTexts,
