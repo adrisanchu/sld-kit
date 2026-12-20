@@ -16,6 +16,7 @@ import {
   dataFacets,
   keepKnownFacets,
   toggleFacetValue,
+  pickFacetValues,
   facetOptions,
   facetsHiding,
   filterLayout,
@@ -239,6 +240,25 @@ describe('toggleFacetValue / clearFacets', () => {
     expect(one).toEqual({ community: ['North'] });
     expect(toggleFacetValue(one, 'community', 'South')).toEqual({ community: ['North', 'South'] });
     expect(toggleFacetValue(one, 'community', 'North')).toEqual({});
+  });
+
+  it('picks or unpicks many values at once, keeping the others', () => {
+    const sel = { community: ['North'], status: ['connected'] };
+    // "select matching": adds the missing ones once, in order
+    expect(pickFacetValues(sel, 'community', ['South', 'North', 'South', 'East'], true)).toEqual({
+      community: ['North', 'South', 'East'],
+      status: ['connected']
+    });
+    // "deselect matching" keeps picks the search didn't match
+    expect(pickFacetValues({ community: ['North', 'South'] }, 'community', ['South'], false)).toEqual({
+      community: ['North']
+    });
+    // "deselect all" empties the facet, which stops filtering
+    expect(pickFacetValues(sel, 'community', ['North', 'South'], false)).toEqual({ status: ['connected'] });
+    // nothing to change: the same object
+    expect(pickFacetValues(sel, 'community', ['North'], true)).toBe(sel);
+    expect(pickFacetValues(sel, 'community', ['South'], false)).toBe(sel);
+    expect(pickFacetValues({}, 'community', [], true)).toEqual({});
   });
 
   it('keeps only the picks of known facets, the same object when all are', () => {

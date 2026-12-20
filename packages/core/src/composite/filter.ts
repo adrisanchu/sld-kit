@@ -122,6 +122,26 @@ export function toggleFacetValue(selection: FilterSelection, key: string, value:
   return { ...clearFacets(selection, [key]), ...(next.length ? { [key]: next } : {}) };
 }
 
+/**
+ * The selection with every one of `values` picked (`pick`) or unpicked in facet
+ * `key`: a list's "select all" / "deselect all", or, given only the values a
+ * search matches, "select matching" / "deselect matching". Other picks in the
+ * facet stay; an emptied facet is dropped, so it stops filtering.
+ */
+export function pickFacetValues(
+  selection: FilterSelection,
+  key: string,
+  values: readonly string[],
+  pick: boolean
+): FilterSelection {
+  const picked = selection[key] ?? [];
+  const next = pick
+    ? [...picked, ...values.filter((v, i) => !picked.includes(v) && values.indexOf(v) === i)]
+    : picked.filter((v) => !values.includes(v));
+  if (next.length === picked.length && next.every((v, i) => v === picked[i])) return selection;
+  return { ...clearFacets(selection, [key]), ...(next.length ? { [key]: next } : {}) };
+}
+
 /** The selection without the picks of these facets (default: all of them). */
 export function clearFacets(selection: FilterSelection, keys?: readonly string[]): FilterSelection {
   if (!keys) return {};

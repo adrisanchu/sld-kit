@@ -258,6 +258,7 @@ export {
   isFilterActive,
   activeFilterCount,
   toggleFacetValue,
+  pickFacetValues,
   clearFacets,
   keepKnownFacets,
   DEFAULT_COMPOSITE_FACETS,
