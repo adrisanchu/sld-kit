@@ -15,6 +15,7 @@ import {
   addTowerOnLineCommand,
   attachLineToTowerCommand,
   detachLineFromTowerCommand,
+  pinTowerCommand,
   removeTowerCommand,
   Serializer,
   SnapshotCommand,
@@ -420,6 +421,9 @@ export default function App() {
   const [towerMode, setTowerMode] = useState(false);
   // The selected tower (Move, or Draw → Tower): its popover sits on it.
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
+  // Draw → Tower: closing the popover keeps the tower selected, to go on attaching lines.
+  const [towerPopoverClosed, setTowerPopoverClosed] = useState(false);
+  useEffect(() => setTowerPopoverClosed(false), [selectedTowerId]);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
   const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
@@ -675,10 +679,13 @@ export default function App() {
           doc,
           detailLayout ? { boxMode: false, visible: visibleIds, fixed: dragFixed } : { boxMode: true, fixed: dragFixed }
         );
-      run(draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd), resolve));
+      const add = draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd), resolve);
+      // A riding tower the line passes is pinned where it's drawn, so the line goes through it.
+      const pins = d.flatMap((v) => (v.kind === 'tower' ? (pinTowerCommand(composite, layout, v.towerId) ?? []) : []));
+      run(pins.length ? new BatchCommand('Add line', [...pins, add]) : add);
       setDraft([]);
     },
-    [composite, lineKind, run, engine, detailLayout, visibleIds, dragFixed]
+    [composite, layout, lineKind, run, engine, detailLayout, visibleIds, dragFixed]
   );
 
   const addVertex = useCallback(
@@ -1033,9 +1040,13 @@ export default function App() {
 
   // ── Transmission towers ────────────────────────────────────────────────────
   // Draw → Tower: click a line to add a pinned tower on it (one undoable step,
-  // named T-1, T-2…); with a tower selected, click lines to attach them to it
-  // (a double circuit). While drawing a line, clicking a tower passes it. Move
-  // drags a pinned tower; its popover renames, detaches, pins, swaps, deletes.
+  // named T-1, T-2…, carrying every circuit of a shared stretch); with a tower
+  // selected, click lines to attach them to it (a double circuit). While
+  // drawing a line, clicking a tower passes it. Attached or passed, a line goes
+  // through the tower: a riding one is pinned where it's drawn. Between two
+  // towers the route follows them: drag a tower (in Move or Tower) to re-route,
+  // a riding one is pinned where it's dropped. Its popover renames, detaches,
+  // pins, swaps, deletes.
   const towerLayoutOf = (id: string) => layout.towers?.find((t) => t.tower.id === id);
   const selectTower = (id: string) => {
     setSelectedLineId(null);
@@ -1043,6 +1054,7 @@ export default function App() {
     setSelectedLink(null);
     setSelection(NO_SELECTION);
     setSelectedTowerId(id);
+    setTowerPopoverClosed(false);
   };
   const nextTowerName = () => {
     let n = 0;
@@ -1073,12 +1085,13 @@ export default function App() {
       return addVertex({ kind: 'tower', point: drawn.at, towerId: id });
     }
     selectTower(id);
-    if (tool === 'move') towerDrag.onTowerDragStart(id, event);
+    towerDrag.onTowerDragStart(id, event, drawn.at);
   };
   /** Draw → Tower, a line clicked at `at`: attach it to the selected tower, or add a new tower on it. */
   const towerOnLine = (lineId: string, at: Point) => {
     if (selectedTowerId) {
       const tower = composite.getTower(selectedTowerId);
+      // A riding tower is pinned where it's drawn, so the line goes through it (core).
       const cmd = attachLineToTowerCommand(composite, layout, lineId, selectedTowerId, tower?.pinned ? undefined : at);
       if (!cmd) return setHint('That line already passes this tower');
       return run(cmd);
@@ -1936,7 +1949,7 @@ export default function App() {
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
             {editedTower
               ? `Click a line to attach it to ${editedTower.name ?? 'the tower'} · click the canvas to let go`
-              : 'Click a line to add a tower on it · click a tower to edit it · Esc to stop'}
+              : 'Click a line to add a tower on it · click a tower to edit it, drag it to re-route · Esc to stop'}
           </p>
         )}
         {tool === 'draw' && !towerMode && !placing && (
@@ -1977,18 +1990,23 @@ export default function App() {
             onClose={() => setLineEditAt(null)}
           />
         )}
-        {(tool === 'move' || (tool === 'draw' && towerMode)) && editedTower && editedTowerLayout && towerActions && (
-          <TowerPopover
-            key={`${editedTower.id}:${editedTower.name ?? ''}`}
-            anchor={worldAnchor(editedTowerLayout.at)}
-            onDetach={() => setSelectedTowerId(null)}
-            tower={editedTower}
-            circuits={towerCircuits}
-            axis={editedTowerLayout.axis}
-            {...towerActions}
-            onClose={() => setSelectedTowerId(null)}
-          />
-        )}
+        {(tool === 'move' || (tool === 'draw' && towerMode)) &&
+          editedTower &&
+          editedTowerLayout &&
+          towerActions &&
+          !towerDrag.dragging &&
+          !towerPopoverClosed && (
+            <TowerPopover
+              key={`${editedTower.id}:${editedTower.name ?? ''}`}
+              anchor={worldAnchor(editedTowerLayout.at)}
+              onDetach={() => setSelectedTowerId(null)}
+              tower={editedTower}
+              circuits={towerCircuits}
+              axis={editedTowerLayout.axis}
+              {...towerActions}
+              onClose={() => (towerMode ? setTowerPopoverClosed(true) : setSelectedTowerId(null))}
+            />
+          )}
         {tool === 'move' && selectedLink && (
           <LinkPopover
             key={selectedLink.id}

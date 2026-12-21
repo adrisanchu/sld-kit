@@ -72,6 +72,23 @@ function grid() {
   return doc;
 }
 
+/** The point of a polyline nearest `p`. */
+const nearestPointOf = (pts: Point[], p: Point): Point => {
+  let best = pts[0];
+  let bestD = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < bestD) [best, bestD] = [q, d];
+  }
+  return best;
+};
+
 const onPolyline = (pts: Point[], p: Point) =>
   pts.some((q, i) => {
     if (i === 0) return false;
@@ -500,6 +517,21 @@ describe('editing towers: the route between two towers belongs to them', () => {
     expect(doc.getTower('t2')?.pinned).toBe(false);
   });
 
+  it('derives the axis the circuits go through a tower along, even at a corner', () => {
+    // T-3 dragged below and just right of T-1: from the box, both circuits
+    // reach T-1 horizontally, then turn down. Across a vertical axis the lower
+    // circuit, arriving below the bar, would have to double back to cross it.
+    const doc = corridor();
+    doc.setTowerPosition('t3', { x: 460, y: 600 });
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const t1 = towerOf(layout, 't1');
+    expect(t1.axis).toBe('h');
+    for (const id of ['ab', 'ac']) {
+      const slot = t1.slots.find((sl) => sl.lineId === id)!;
+      expect(onPolyline(lineOf(layout, id).points, slot.at)).toBe(true);
+    }
+  });
+
   it('marks the segments between two towers in the handles', () => {
     const layout = new CompositeLayoutEngine().layout(corridor());
     // a → T-1 → T-2 → T-3 → b
@@ -516,6 +548,11 @@ describe('editing towers: the route between two towers belongs to them', () => {
     stack.execute(addTowerOnLineCommand(doc, layout, 'ac', new CompositeTower('t9', 'T-9'), click)!, doc);
     expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 't9', 't2', 't3']);
     expect(doc.getLine('ab')!.towerIds()).toEqual(['t1', 't9', 't2', 't3']);
+    // Centred across both circuits, not on the clicked one's lane.
+    const lanes = [lineOf(layout, 'ab'), drawn].map((l) => nearestPointOf(l.points, click));
+    const t9 = doc.getTower('t9')!.position!;
+    expect(t9.x).toBeCloseTo((lanes[0].x + lanes[1].x) / 2);
+    expect(t9.y).toBeCloseTo((lanes[0].y + lanes[1].y) / 2);
     stack.undo(doc);
     expect(doc.getLine('ab')!.towerIds()).toEqual(['t1', 't2', 't3']);
     expect(doc.getTower('t9')).toBeUndefined();

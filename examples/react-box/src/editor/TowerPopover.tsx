@@ -41,8 +41,8 @@ const AXES: { value: TowerAxis | undefined; label: string }[] = [
 /**
  * A selected transmission tower: its code (name), the circuits it carries
  * (detach one), and how it shapes their routes. Pinned, the routes pass
- * through it and Move drags it; unpinned, it rides its lines, spaced evenly
- * between pinned neighbours. "Swap circuits" stores a `circuitOrder`.
+ * through it; unpinned, it rides its lines, spaced evenly between pinned
+ * neighbours, until dragged (which pins it where it's dropped). "Swap circuits" stores a `circuitOrder`.
  */
 export function TowerPopover({
   anchor,

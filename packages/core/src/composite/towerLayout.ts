@@ -145,14 +145,7 @@ export function planTowers(
     const tower = towers.get(id);
     if (!tower?.position) continue;
     const at = tower.position;
-    let sx = 0;
-    let sy = 0;
-    for (const t of list) {
-      const d = sub(t.next.point, t.prev.point);
-      sx += Math.abs(d.x);
-      sy += Math.abs(d.y);
-    }
-    const axis: TowerAxis = tower.axis ?? (sy > sx ? 'v' : 'h');
+    const axis: TowerAxis = tower.axis ?? autoAxis(at, list);
     plans.set(id, { id, at, axis, order: [], slots: new Map(), headings: new Map(), spacing: spacingOf(id) });
   }
 
@@ -246,6 +239,36 @@ export function towerGroups(lines: readonly TowerLineInput[]): { towers: Set<str
     for (const node of line.nodes) if (node.towerId) groups.get(root(node.towerId))?.lines.add(line.id);
   }
   return [...groups.values()];
+}
+
+/**
+ * A pinned tower's derived axis: the one its lines go *through* it along, with
+ * their neighbours on either side of it. Along an axis, a line whose previous
+ * and next nodes lie on opposite sides scores the nearer one's distance; one
+ * whose neighbours lie on the same side (it would have to double back to
+ * cross the bar) loses it. Ties go to the dominant direction from each line's
+ * previous node to its next.
+ */
+function autoAxis(at: Point, list: readonly Through[]): TowerAxis {
+  const score = (axis: TowerAxis) =>
+    list.reduce((sum, t) => {
+      const dir = axisDir(axis);
+      const dp = dot(sub(t.prev.point, at), dir);
+      const dn = dot(sub(t.next.point, at), dir);
+      const reach = Math.min(Math.abs(dp), Math.abs(dn));
+      return sum + (dp * dn < 0 ? reach : -reach);
+    }, 0);
+  const h = score('h');
+  const v = score('v');
+  if (Math.abs(h - v) > 1e-6) return v > h ? 'v' : 'h';
+  let sx = 0;
+  let sy = 0;
+  for (const t of list) {
+    const d = sub(t.next.point, t.prev.point);
+    sx += Math.abs(d.x);
+    sy += Math.abs(d.y);
+  }
+  return sy > sx ? 'v' : 'h';
 }
 
 /** Set each tower's `order` and `slots`: stored orders as given, the rest by crossing count. */

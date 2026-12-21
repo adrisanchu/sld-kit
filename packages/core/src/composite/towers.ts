@@ -129,7 +129,7 @@ function sharedStretch(doc: CompositeDocument, lineId: string, segment: number):
  * drawn route — or rides it, with `pinned: false` — and the line is attached
  * to it in sequence. On a stretch between two towers that other lines share
  * (a double circuit), every one of them is attached too, so the tower carries
- * every circuit there. `null` when the line isn't laid out or the tower id is
+ * every circuit there, pinned centred across them. `null` when the line isn't laid out or the tower id is
  * taken.
  */
 export function addTowerOnLineCommand(
@@ -148,7 +148,20 @@ export function addTowerOnLineCommand(
   const segment = drawn.handles ? segmentAt(drawn.points, drawn.handles.vertices, on) : -1;
   const others = segment >= 0 ? sharedStretch(doc, lineId, segment) : [];
   const placed = CompositeTower.fromJSON({ ...tower.toJSON(), x: undefined, y: undefined });
-  if (pinned) placed.position = { x: on.x, y: on.y };
+  // On a shared stretch the tower sits across every circuit, centred on them
+  // (each circuit runs a lane off the centre), not on the clicked one's lane.
+  const across = [
+    on,
+    ...others.flatMap((o) => {
+      const points = layout.lines.find((l) => l.line.id === o.lineId)?.points;
+      return (points && nearestPointOn(points, on)) ?? [];
+    })
+  ];
+  const centre = {
+    x: across.reduce((sum, p) => sum + p.x, 0) / across.length,
+    y: across.reduce((sum, p) => sum + p.y, 0) / across.length
+  };
+  if (pinned) placed.position = centre;
   return new BatchCommand('Add tower', [
     new AddTowerCommand(placed),
     attach,

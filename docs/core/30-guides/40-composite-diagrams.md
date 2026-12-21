@@ -52,7 +52,7 @@ stack.execute(new AddLineCommand(CompositeLine.fromLink(link, { name: 'L-400 kV 
 
 Two circuits often share one row of transmission towers (a double circuit) for part of their route, then split towards different substations. A [`CompositeTower`](@core#CompositeTower) is that tower: an asset with an id, a `name` (its code, such as `T-32`) and a `data` channel. A line lists the towers it passes, in order, as `tower` vertices; which lines a tower carries is derived ([`linesThrough`](@core#CompositeDocument)).
 
-- A **pinned** tower has a position, and the lines through it pass there. Lines that share two consecutive pinned towers run side by side between them, one lane apart, in the order with the fewest crossings (or the tower's stored `circuitOrder`).
+- A **pinned** tower has a position, and the lines through it pass there, crossing its bar along the tower's `axis` (stored, or derived from where its lines come from and go). Lines that share two consecutive pinned towers run side by side between them, one lane apart, in the order with the fewest crossings (or the tower's stored `circuitOrder`).
 - A **riding** tower has no position: it is spaced evenly along its lines between the pinned towers around it, and never bends a route. So every tower of a line can be drawn without fixing each one.
 
 ```ts
@@ -66,7 +66,7 @@ stack.execute(attachLineToTowerCommand(composite, layout, 'l2', 't1'), composite
 
 Between two towers, the route belongs to the towers: to re-route that stretch, move the towers and the lines follow. So the helpers keep every line through a tower passing it:
 
-- adding a tower on a stretch that several circuits share between two towers attaches all of them;
+- adding a tower on a stretch that several circuits share between two towers attaches all of them, and pins it in the middle of their lanes;
 - attaching a line to a riding tower pins the tower where it is drawn, and so does [`pinTowerCommand`](@core#pinTowerCommand), for a line drawn through one;
 - a move with `before: null` pins a riding tower where it's dropped;
 - a line's [`handles`](@core#LineHandles) mark the segments between two towers (`betweenTowers`), where an editor offers no bend. Both canvases leave the add-bend handle off there. The layout draws each tower in [`layout.towers`](@core#TowerLayout): a bar across its circuits with an open circle in the middle, and its name.

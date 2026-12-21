@@ -237,8 +237,14 @@ routes the legs and spans with its router.
 given as its resolved route nodes: ends, free bends and pinned towers at their
 positions. From these:
 
-- **Axis.** A pinned tower's axis is its stored `axis`, else the dominant
-  direction its lines run from their previous node to their next.
+- **Axis** (`autoAxis`). A pinned tower's axis is its stored `axis`, else the
+  axis its circuits actually cross it along. For each axis, a line whose
+  previous and next nodes lie on opposite sides of the tower scores the
+  smaller of the two offsets, and a line that comes and goes on the same side
+  scores it negatively; the higher total wins, ties fall back to the chord
+  between the nodes. The chord alone picked the wrong axis at a corner: a
+  tower just past a box port, with its next tower far below, got a vertical
+  bar that the circuits could not cross.
 - **Spans.** Two pinned towers consecutive on a line form a span, keyed by the
   unordered pair and directed as the first line met runs it. Its centre route
   leaves and arrives along each tower's axis.
@@ -319,6 +325,23 @@ positions. From these:
     labels and names treat each glyph (`towerGlyphBox`) and tower name as an
     obstacle. Tower names themselves are not moved: two towers close together
     can still overlap their names.
+- **Editing: between two towers, the route belongs to the towers.** The
+  editing helpers in `towers.ts` keep a line passing every tower it is
+  attached to:
+  - `LineHandles.betweenTowers` marks the segments between two tower
+    vertices; the canvases draw no add-bend handle there, so a bend can't
+    pull a line off a shared stretch. Re-routing between towers means moving
+    a tower.
+  - Dropping a riding tower pins it where it is dropped
+    (`MoveTowersCommand` with `before: null`; undo lets it ride again).
+  - Attaching a line to a riding tower, or drawing a line through one
+    (`pinTowerCommand`), pins it at its drawn point first, in the same undo
+    step, so the line goes through the tower instead of the tower re-spacing
+    onto its new line.
+  - Adding a tower on a stretch shared by several circuits
+    (`addTowerOnLineCommand`, `sharedStretch`) attaches every one of them and
+    pins it at the centre of their lanes, not on the clicked lane, so the
+    corridor stays straight.
 - **Export.** The exporter draws each glyph after the lines, as a `<path>` and
   a `<circle>` filled with the background, in the first circuit's colour, and
   draws the names with the other text.

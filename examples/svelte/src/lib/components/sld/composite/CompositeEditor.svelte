@@ -15,6 +15,13 @@
     RemoveLineCommand,
     UpdateLineCommand,
     MoveTowersCommand,
+    UpdateTowerCommand,
+    BatchCommand,
+    CompositeTower,
+    addTowerOnLineCommand,
+    attachLineToTowerCommand,
+    detachLineFromTowerCommand,
+    pinTowerCommand,
     removeTowerCommand,
     DiagramInstance,
     CompositeLine,
@@ -180,8 +187,8 @@
   }
   let selectedLineId: string | null = null;
   let selectedLinkId: string | null = null;
-  // A selected transmission tower: Delete removes it (its lines stay); a pinned
-  // one drags. The full tower editing (add, attach, swap…) lives in the box demo.
+  // A selected transmission tower: its panel renames, detaches, pins and
+  // deletes it (Delete too; its lines stay), and it drags (see Towers below).
   let selectedTowerId: string | null = null;
   let importOpen = false;
 
@@ -218,6 +225,7 @@
   }
 
   function handleLineDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
+    if (towerMode) return towerOnLine(e.detail.id, e.detail.event);
     selectedLineId = e.detail.id;
     selectedId = null;
     selectedLinkId = null;
@@ -232,17 +240,65 @@
   }
 
   // ── Towers ─────────────────────────────────────────────────────────────────
-  // Drawing: a click on a tower passes the line through it. Otherwise it selects
-  // the tower, and a pinned, unlocked one drags (one undo step on release).
-  let towerDrag: { id: string; startClient: Point; before: Point; moved: boolean } | null = null;
+  // Between two towers a route belongs to the towers: drag a tower to re-route
+  // it (a riding one is pinned where it's dropped). Tower mode: click a line to
+  // add a tower on it (carrying every circuit of a shared stretch), or, with a
+  // tower selected, to attach the line to it. Drawing a line, click a tower to
+  // pass it. An attached or passed line goes through the tower (core pins a
+  // riding one where it's drawn).
+  let towerMode = false;
+  let towerDrag: { id: string; startClient: Point; from: Point; before: Point | null; moved: boolean } | null = null;
+  let hint: string | null = null;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  function flash(text: string) {
+    hint = text;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => (hint = null), 2500);
+  }
+  onDestroy(() => clearTimeout(hintTimer));
+
+  $: selectedTower = selectedTowerId ? $docStore.getTower(selectedTowerId) : undefined;
+  $: towerLines = selectedTower ? $docStore.linesThrough(selectedTower.id) : [];
+
+  function toggleTowerMode() {
+    towerMode = !towerMode;
+    if (towerMode && drawActive) toggleDraw();
+    if (!towerMode) selectedTowerId = null;
+  }
+
+  function nextTowerName(): string {
+    let n = 0;
+    for (const t of doc.allTowers()) {
+      const m = /^T-(\d+)$/.exec(t.name ?? '');
+      if (m) n = Math.max(n, Number(m[1]));
+    }
+    return `T-${n + 1}`;
+  }
+
+  /** Tower mode, a line clicked: attach it to the selected tower, or add a new tower on it. */
+  function towerOnLine(lineId: string, event: PointerEvent) {
+    if (!canEdit) return;
+    const at = canvas.clientToSvg(event.clientX, event.clientY);
+    if (selectedTowerId) {
+      const cmd = attachLineToTowerCommand(doc, fullLayout, lineId, selectedTowerId, at);
+      if (!cmd) return flash('That line already passes this tower');
+      return run(cmd);
+    }
+    const tower = new CompositeTower(newId(), nextTowerName());
+    const cmd = addTowerOnLineCommand(doc, fullLayout, lineId, tower, at);
+    if (!cmd) return;
+    run(cmd);
+    selectedTowerId = tower.id;
+  }
 
   function handleTowerDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
     const { id, event } = e.detail;
     const drawn = layout.towers?.find((t) => t.tower.id === id);
     if (!drawn) return;
     if (drawActive) {
-      const passes = draftVertices.some((v) => v.kind === 'tower' && v.towerId === id);
-      if (draftVertices.length === 0 || passes) return; // a line starts on a feeder, and passes a tower once
+      if (draftVertices.length === 0) return flash('Start the line on a feeder, then click towers to pass them');
+      if (draftVertices.some((v) => v.kind === 'tower' && v.towerId === id))
+        return flash('The line already passes this tower');
       draftPoints = [...draftPoints, drawn.at];
       draftVertices = [...draftVertices, { kind: 'tower', towerId: id }];
       return;
@@ -252,11 +308,13 @@
     selectedLineId = null;
     selectedLinkId = null;
     const tower = doc.getTower(id);
-    if (!canEdit || !tower?.position || tower.locked) return;
+    if (!canEdit || !tower) return;
+    if (tower.locked) return flash(`${tower.name ?? 'This tower'} is locked`);
     towerDrag = {
       id,
       startClient: { x: event.clientX, y: event.clientY },
-      before: { ...tower.position },
+      from: { ...(tower.position ?? drawn.at) },
+      before: tower.position ? { ...tower.position } : null,
       moved: false
     };
     window.addEventListener('pointermove', onTowerDragMove);
@@ -269,16 +327,44 @@
     const p1 = canvas.clientToSvg(e.clientX, e.clientY);
     if (!towerDrag.moved && Math.hypot(p1.x - p0.x, p1.y - p0.y) < 2) return;
     towerDrag.moved = true;
-    doc.setTowerPosition(towerDrag.id, { x: towerDrag.before.x + p1.x - p0.x, y: towerDrag.before.y + p1.y - p0.y });
+    doc.setTowerPosition(towerDrag.id, { x: towerDrag.from.x + p1.x - p0.x, y: towerDrag.from.y + p1.y - p0.y });
   }
 
   function onTowerDragUp() {
     window.removeEventListener('pointermove', onTowerDragMove);
     window.removeEventListener('pointerup', onTowerDragUp);
-    const after = towerDrag?.moved ? doc.getTower(towerDrag.id)?.position : undefined;
-    if (towerDrag && after)
-      run(new MoveTowersCommand([{ id: towerDrag.id, before: towerDrag.before, after: { ...after } }]));
+    const drag = towerDrag;
     towerDrag = null;
+    const after = drag?.moved ? doc.getTower(drag.id)?.position : undefined;
+    if (!drag || !after) return;
+    // Back to where it was, so the command is the one change (undo lets a riding tower ride again).
+    doc.setTowerPosition(drag.id, drag.before ?? undefined);
+    run(new MoveTowersCommand([{ id: drag.id, before: drag.before, after: { ...after } }]));
+  }
+
+  /** One undoable edit of the selected tower's own fields. */
+  function updateTower(label: string, patch: Record<string, unknown>) {
+    if (!selectedTower) return;
+    const before = selectedTower.toJSON();
+    run(new UpdateTowerCommand(label, before, { ...before, ...patch }));
+  }
+
+  function renameTower(e: Event) {
+    const name = (e.currentTarget as HTMLInputElement).value.trim();
+    if (name !== (selectedTower?.name ?? '')) updateTower('Rename tower', { name: name || undefined });
+  }
+
+  function togglePin() {
+    if (!selectedTower) return;
+    if (selectedTower.pinned) return updateTower('Unpin tower', { x: undefined, y: undefined, locked: undefined });
+    const cmd = pinTowerCommand(doc, fullLayout, selectedTower.id);
+    if (cmd) run(cmd);
+  }
+
+  function detachLine(lineId: string) {
+    if (!selectedTowerId) return;
+    const cmd = detachLineFromTowerCommand(doc, lineId, selectedTowerId);
+    if (cmd) run(cmd);
   }
 
   // ── Diagram-name label ───────────────────────────────────────────────────────
@@ -502,6 +588,7 @@
   // ── Draw line ────────────────────────────────────────────────────────────
   function toggleDraw() {
     drawActive = !drawActive;
+    if (drawActive) towerMode = false;
     draftVertices = [];
     draftPoints = [];
     clearSelection();
@@ -546,7 +633,12 @@
     if (vertices[vertices.length - 1]?.kind === 'tower') return;
     if (vertices.length >= 2) {
       const line = new CompositeLine(newId(), relativeBends(vertices, points));
-      run(new AddLineCommand(line));
+      // A riding tower the line passes is pinned where it's drawn, so the line goes through it.
+      const pins = vertices.flatMap((v) =>
+        v.kind === 'tower' ? (pinTowerCommand(doc, fullLayout, v.towerId) ?? []) : []
+      );
+      const add = new AddLineCommand(line);
+      run(pins.length ? new BatchCommand('Add line', [...pins, add]) : add);
       selectedLineId = line.id;
       selectedId = null;
     }
@@ -765,6 +857,8 @@
         drawActive = false;
         draftVertices = [];
         draftPoints = [];
+      } else if (towerMode && !selectedTowerId) {
+        towerMode = false;
       } else {
         clearSelection();
       }
@@ -838,6 +932,75 @@
           Draw this link manually
         </button>
       </div>
+    </div>
+  {/if}
+
+  {#if canEdit}
+    <!-- Towers: a mode for adding and attaching them, a hint, and the selected tower's panel. -->
+    <div class="absolute right-4 top-4 z-10 flex w-64 flex-col items-end gap-2 text-sm">
+      <button
+        class="select-none rounded-full border border-border px-4 py-1.5 font-medium shadow-lg backdrop-blur-sm {towerMode
+          ? 'bg-primary text-primary-foreground'
+          : 'bg-background/90 hover:bg-accent'}"
+        aria-pressed={towerMode}
+        title="Towers: click a line to add a tower on it; select a tower, then click lines to attach them"
+        on:click={toggleTowerMode}
+      >
+        Tower mode
+      </button>
+      {#if hint || towerMode}
+        <p class="rounded-md bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow backdrop-blur-sm">
+          {hint ??
+            (selectedTower
+              ? `Click a line to attach it to ${selectedTower.name ?? 'the tower'} · drag the tower to re-route`
+              : 'Click a line to add a tower on it · click a tower to select it · Esc to stop')}
+        </p>
+      {/if}
+      {#if selectedTower}
+        <div class="w-full space-y-3 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur-sm">
+          <div class="text-xs text-muted-foreground">
+            Tower · {selectedTower.pinned ? 'pinned' : 'rides its lines'}
+          </div>
+          <label class="block space-y-1">
+            <span class="text-xs text-muted-foreground">Code</span>
+            {#key selectedTower.id + (selectedTower.name ?? '')}
+              <input
+                class="w-full rounded-md border border-border bg-background px-2 py-1"
+                value={selectedTower.name ?? ''}
+                placeholder="e.g. T-32"
+                on:change={renameTower}
+              />
+            {/key}
+          </label>
+          <div class="space-y-1">
+            <div class="text-xs text-muted-foreground">
+              Carries {towerLines.length}
+              {towerLines.length === 1 ? 'circuit' : 'circuits'}
+            </div>
+            {#each towerLines as line (line.id)}
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate">{line.name ?? 'Unnamed line'}</span>
+                <button
+                  class="text-xs text-muted-foreground hover:text-foreground"
+                  title="Detach this line from the tower"
+                  on:click={() => detachLine(line.id)}>Detach</button
+                >
+              </div>
+            {/each}
+          </div>
+          <div class="flex gap-2">
+            <button
+              class="flex-1 rounded-md border border-border px-2 py-1 hover:bg-accent disabled:opacity-50"
+              disabled={selectedTower.locked}
+              on:click={togglePin}>{selectedTower.pinned ? 'Unpin' : 'Pin here'}</button
+            >
+            <button
+              class="flex-1 rounded-md border border-border px-2 py-1 text-destructive hover:bg-accent"
+              on:click={deleteSelection}>Delete</button
+            >
+          </div>
+        </div>
+      {/if}
     </div>
   {/if}
 
