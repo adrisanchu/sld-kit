@@ -634,6 +634,9 @@ export interface CompositeLineLayout {
    * `points`: an `orthogonal` or `curved` route has corners of its own, so its
    * `points` don't map 1:1 to the vertices. Convert a dragged bend back with
    * `lineChordFrame(line.vertices, handles.vertices)` to store it as `rel`.
+   * `betweenTowers[i]` is true when vertices `i` and `i + 1` are both towers:
+   * that stretch's route belongs to the towers (move them to re-route it), so
+   * an editor offers no bend there.
    */
   handles?: LineHandles;
 }
@@ -642,6 +645,7 @@ export interface CompositeLineLayout {
 export interface LineHandles {
   vertices: Point[];
   segments: Point[];
+  betweenTowers: boolean[];
 }
 
 /**
@@ -1463,7 +1467,8 @@ function withHandles(layout: CompositeLineLayout, vertices: readonly (Point | nu
     if (!v) return layout;
     all.push(v);
   }
-  return { ...layout, handles: { vertices: all, segments: segmentMidpoints(layout.points, all) } };
+  const betweenTowers = kinds.slice(1).map((v, i) => v.kind === 'tower' && kinds[i].kind === 'tower');
+  return { ...layout, handles: { vertices: all, segments: segmentMidpoints(layout.points, all), betweenTowers } };
 }
 
 /** What a stop of a line through towers is, for routing it (see `routeThroughTowers`). */

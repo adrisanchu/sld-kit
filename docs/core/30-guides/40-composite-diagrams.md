@@ -62,7 +62,14 @@ stack.execute(addTowerOnLineCommand(composite, layout, 'l1', new CompositeTower(
 stack.execute(attachLineToTowerCommand(composite, layout, 'l2', 't1'), composite);
 ```
 
-[`detachLineFromTowerCommand`](@core#detachLineFromTowerCommand) and [`removeTowerCommand`](@core#removeTowerCommand) (which also drops the tower from its lines) complete the set; [`UpdateTowerCommand`](@core#UpdateTowerCommand) renames, pins, unpins, turns, locks or reorders a tower, and [`MoveTowersCommand`](@core#MoveTowersCommand) moves pinned ones. The layout draws each tower in [`layout.towers`](@core#TowerLayout): a bar across its circuits with an open circle in the middle, and its name.
+[`detachLineFromTowerCommand`](@core#detachLineFromTowerCommand) and [`removeTowerCommand`](@core#removeTowerCommand) (which also drops the tower from its lines) complete the set; [`UpdateTowerCommand`](@core#UpdateTowerCommand) renames, pins, unpins, turns, locks or reorders a tower, and [`MoveTowersCommand`](@core#MoveTowersCommand) moves towers.
+
+Between two towers, the route belongs to the towers: to re-route that stretch, move the towers and the lines follow. So the helpers keep every line through a tower passing it:
+
+- adding a tower on a stretch that several circuits share between two towers attaches all of them;
+- attaching a line to a riding tower pins the tower where it is drawn, and so does [`pinTowerCommand`](@core#pinTowerCommand), for a line drawn through one;
+- a move with `before: null` pins a riding tower where it's dropped;
+- a line's [`handles`](@core#LineHandles) mark the segments between two towers (`betweenTowers`), where an editor offers no bend. Both canvases leave the add-bend handle off there. The layout draws each tower in [`layout.towers`](@core#TowerLayout): a bar across its circuits with an open circle in the middle, and its name.
 
 The lanes keep the spacing of the box ports the circuits leave from together, so they run straight out of the box. Tower positions are box-view coordinates: in a detail view spread apart with `detailSpread`, every tower rides its lines instead.
 

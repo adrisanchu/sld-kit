@@ -427,22 +427,31 @@ export class RemoveTowerCommand implements Command<CompositeDocument> {
 }
 
 /**
- * Move one or more pinned towers, via before/after positions (a drag commits
- * once, at pointer-up). Riding towers have no position to move and are skipped.
+ * Move one or more towers, via before/after positions (a drag commits once, at
+ * pointer-up). A pinned tower moves; a riding one is pinned where it's dropped
+ * when its move says so (`before: null`, see the constructor), and is skipped
+ * otherwise.
  */
 export class MoveTowersCommand implements Command<CompositeDocument> {
   readonly label: string;
 
-  constructor(private moves: { id: string; before: Point; after: Point }[]) {
+  /** `before: null` moves a riding tower: it is pinned at `after`, and riding again on undo. */
+  constructor(private moves: { id: string; before: Point | null; after: Point }[]) {
     this.label = moves.length > 1 ? `Move ${moves.length} towers` : 'Move tower';
   }
 
   do(doc: CompositeDocument): void {
-    for (const m of this.moves) if (doc.getTower(m.id)?.pinned) doc.setTowerPosition(m.id, m.after);
+    for (const m of this.moves) {
+      const tower = doc.getTower(m.id);
+      if (tower && (tower.pinned || m.before === null)) doc.setTowerPosition(m.id, m.after);
+    }
   }
 
   undo(doc: CompositeDocument): void {
-    for (const m of this.moves) if (doc.getTower(m.id)?.pinned) doc.setTowerPosition(m.id, m.before);
+    for (const m of this.moves) {
+      if (!doc.getTower(m.id)?.pinned) continue;
+      doc.setTowerPosition(m.id, m.before ?? undefined);
+    }
   }
 }
 

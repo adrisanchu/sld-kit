@@ -23,6 +23,7 @@ import {
   attachLineToTowerCommand,
   buildDocument,
   detachLineFromTowerCommand,
+  pinTowerCommand,
   removeTowerCommand,
   segmentAt,
   type BaySpec,
@@ -478,6 +479,73 @@ describe('towers in the layout', () => {
     const plain = corridor({ riding: [] });
     for (const id of ['t1', 't3']) stack.execute(removeTowerCommand(plain, id)!, plain);
     expect(new CompositeSvgExporter().export(plain)).toBe(bare);
+  });
+});
+
+describe('editing towers: the route between two towers belongs to them', () => {
+  it('pins a riding tower where it is dropped, in one undoable step', () => {
+    const doc = corridor();
+    const stack = new CommandStack<CompositeDocument>();
+    stack.execute(new MoveTowersCommand([{ id: 't2', before: null, after: { x: 600, y: 200 } }]), doc);
+    expect(doc.getTower('t2')?.position).toEqual({ x: 600, y: 200 });
+    const layout = new CompositeLayoutEngine().layout(doc);
+    for (const id of ['ab', 'ac']) {
+      const slot = towerOf(layout, 't2').slots.find((sl) => sl.lineId === id)!;
+      expect(onPolyline(lineOf(layout, id).points, slot.at)).toBe(true);
+    }
+    stack.undo(doc);
+    expect(doc.getTower('t2')?.pinned).toBe(false);
+    // A riding tower without `before: null` stays put.
+    new MoveTowersCommand([{ id: 't2', before: { x: 0, y: 0 }, after: { x: 1, y: 1 } }]).do(doc);
+    expect(doc.getTower('t2')?.pinned).toBe(false);
+  });
+
+  it('marks the segments between two towers in the handles', () => {
+    const layout = new CompositeLayoutEngine().layout(corridor());
+    // a → T-1 → T-2 → T-3 → b
+    expect(lineOf(layout, 'ab').handles?.betweenTowers).toEqual([false, true, true, false]);
+    expect(lineOf(layout, 'ab').handles?.segments).toHaveLength(4);
+  });
+
+  it('adds a tower on a shared stretch to every circuit there', () => {
+    const doc = corridor();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const drawn = lineOf(layout, 'ac');
+    const click = drawn.handles!.segments[1]; // between T-1 and T-2
+    const stack = new CommandStack<CompositeDocument>();
+    stack.execute(addTowerOnLineCommand(doc, layout, 'ac', new CompositeTower('t9', 'T-9'), click)!, doc);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 't9', 't2', 't3']);
+    expect(doc.getLine('ab')!.towerIds()).toEqual(['t1', 't9', 't2', 't3']);
+    stack.undo(doc);
+    expect(doc.getLine('ab')!.towerIds()).toEqual(['t1', 't2', 't3']);
+    expect(doc.getTower('t9')).toBeUndefined();
+  });
+
+  it('forces a line attached to a riding tower through it, pinning it where drawn', () => {
+    const doc = grid();
+    const engine = new CompositeLayoutEngine();
+    const layout = engine.layout(doc);
+    const drawnAt = towerOf(layout, 't2').at;
+    const stack = new CommandStack<CompositeDocument>();
+    stack.execute(attachLineToTowerCommand(doc, layout, 'ac', 't2')!, doc);
+    expect(doc.getTower('t2')?.position).toEqual(drawnAt);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 't2']);
+    const after = engine.layout(doc);
+    const slot = towerOf(after, 't2').slots.find((sl) => sl.lineId === 'ac')!;
+    expect(onPolyline(lineOf(after, 'ac').points, slot.at)).toBe(true);
+    stack.undo(doc); // one step
+    expect(doc.getTower('t2')?.pinned).toBe(false);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1']);
+  });
+
+  it('pins a riding tower where it is drawn, and nothing else', () => {
+    const doc = grid();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const pin = pinTowerCommand(doc, layout, 't2')!;
+    pin.do(doc);
+    expect(doc.getTower('t2')?.position).toEqual(towerOf(layout, 't2').at);
+    expect(pinTowerCommand(doc, layout, 't1')).toBeNull();
+    expect(pinTowerCommand(doc, layout, 'nope')).toBeNull();
   });
 });
 

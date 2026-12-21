@@ -763,6 +763,8 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const handleTowerDown = (id: string, e: React.PointerEvent) => {
     if (!interactive) return;
     e.stopPropagation();
+    // A press on a tower starts a drag, never a text selection.
+    e.preventDefault();
     // In draw mode the tower stands in for the canvas point: no extra bend.
     suppressNextClick.current = true;
     onTowerDown?.({ id, event: e });
@@ -1266,21 +1268,24 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         {selectedLine?.handles && interactive && !drawMode && (
           <g data-sld-chrome>
             {/* Hollow "add" handles on each segment: click-drag to insert a new
-              bend; the segment index maps to a vertex insert position. */}
-            {selectedLine.handles.segments.map((mid, i) => (
-              <circle
-                key={`add:${i}`}
-                cx={mid.x}
-                cy={mid.y}
-                r={cs.addHandleRadius}
-                className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-                strokeWidth={cs.handleStrokeWidth}
-                strokeDasharray={cs.addHandleDashArray}
-                onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
-              >
-                <title>Click to add a bend</title>
-              </circle>
-            ))}
+              bend; the segment index maps to a vertex insert position. None
+              between two towers: that stretch follows the towers. */}
+            {selectedLine.handles.segments.map((mid, i) =>
+              selectedLine.handles?.betweenTowers[i] ? null : (
+                <circle
+                  key={`add:${i}`}
+                  cx={mid.x}
+                  cy={mid.y}
+                  r={cs.addHandleRadius}
+                  className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+                  strokeWidth={cs.handleStrokeWidth}
+                  strokeDasharray={cs.addHandleDashArray}
+                  onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+                >
+                  <title>Click to add a bend</title>
+                </circle>
+              )
+            )}
 
             {/* Only free bend vertices are draggable; anchored ends follow their
               child. Drawn at the resolved point. Double-click removes. */}

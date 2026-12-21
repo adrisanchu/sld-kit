@@ -216,6 +216,8 @@
   function handleTowerDown(id: string, e: PointerEvent) {
     if (!interactive) return;
     e.stopPropagation();
+    // A press on a tower starts a drag, never a text selection.
+    e.preventDefault();
     // In draw mode the tower stands in for the canvas point: no extra bend.
     suppressNextClick = true;
     dispatch('towerdown', { id, event: e });
@@ -727,20 +729,23 @@
     {@const handles = selectedLine.handles}
     <g data-sld-chrome>
       <!-- Hollow "add" handles on each segment: click-drag to insert a new bend;
-         the segment index maps straight to a vertex insert position. -->
+         the segment index maps straight to a vertex insert position. None
+         between two towers: that stretch follows the towers. -->
       {#each handles.segments as mid, i}
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <circle
-          cx={mid.x}
-          cy={mid.y}
-          r={cs.addHandleRadius}
-          class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-          stroke-width={cs.handleStrokeWidth}
-          stroke-dasharray={cs.addHandleDashArray}
-          on:pointerdown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
-        >
-          <title>Click to add a bend</title>
-        </circle>
+        {#if !handles.betweenTowers[i]}
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <circle
+            cx={mid.x}
+            cy={mid.y}
+            r={cs.addHandleRadius}
+            class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+            stroke-width={cs.handleStrokeWidth}
+            stroke-dasharray={cs.addHandleDashArray}
+            on:pointerdown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+          >
+            <title>Click to add a bend</title>
+          </circle>
+        {/if}
       {/each}
 
       <!-- Only free bend vertices are draggable; anchored ends follow their child.
