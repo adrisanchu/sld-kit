@@ -8,6 +8,8 @@
     facetOptions,
     isFilterActive,
     keepKnownFacets,
+    normalizeSearchText,
+    pickFacetValues,
     scopeFacetList,
     scopedFacetOptions,
     toggleFacetValue,
@@ -24,7 +26,10 @@
   /**
    * The default filter panel: one section per facet, a checkbox per value with
    * how many children it would show (given the other facets), a per-facet
-   * "Clear", and a "Showing N of M · Clear all" summary. Values of one facet
+   * "Clear", "Select all / Deselect all" (and a search box when a facet has
+   * more than a handful of values: while searching they become "Select
+   * matching / Deselect matching" and act only on what it matches), and a
+   * "Showing N of M · Clear all" summary. Values of one facet
    * combine with OR, facets with AND (core `facetOptions` / `visibleChildIds`).
    * A facet with fewer than two values is left out unless something is picked
    * in it. Headless: every change only dispatches `change`.
@@ -76,6 +81,22 @@
   $: shown = visibleChildIds(layout.children, scopes ? scopes.diagram : facets, picks)?.size ?? total;
   $: active = isFilterActive(picks);
 
+  /** More values than this: the facet gets a search box. */
+  const SEARCHABLE = 5;
+  /** Each facet's search text, by facet key. */
+  let queries: Record<string, string> = {};
+  // Reactive, so a change of labels or `valueLabel` redraws the values (and what a search matches).
+  let optionText: (key: string, value: string) => string;
+  $: optionText = (key, value) => (value === FACET_NONE ? L.none : (valueLabel?.(key, value) ?? value));
+  /** The options of `g` its search matches (all of them with no search). */
+  let matching: (g: FacetOptions, query: string) => FacetOptions['options'];
+  $: matching = (g, query) => {
+    const q = normalizeSearchText(query);
+    return q ? g.options.filter((o) => normalizeSearchText(optionText(g.key, o.value)).includes(q)) : g.options;
+  };
+  const pick = (g: FacetOptions, values: string[], on: boolean) =>
+    dispatch('change', pickFacetValues(picks, g.key, values, on));
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -97,7 +118,7 @@
     <span class="text-sm font-medium">{L.heading}</span>
     <span class="text-xs tabular-nums text-muted-foreground" aria-live="polite">{L.showing(shown, total)}</span>
   </div>
-  <div class="min-h-0 flex-1 overflow-y-auto p-1">
+  <div class="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
     {#if sections.every((sec) => !sec.facets.length)}
       <p class="px-2 py-2 text-xs text-muted-foreground">{L.empty}</p>
     {/if}
@@ -108,12 +129,15 @@
         aria-label={headed && sec.scope ? L.scopes[sec.scope] : undefined}
       >
         {#if headed && sec.scope}
-          <div class="flex items-baseline justify-between gap-2 px-2 pb-0.5 pt-1">
+          <!-- sticky flush to the scroller's top (it has no top padding) so nothing shows above it -->
+          <div class="sticky top-0 z-10 -mx-1 flex items-baseline justify-between gap-2 bg-background px-3 pb-0.5 pt-2">
             <h2 class="text-xs font-semibold">{L.scopes[sec.scope]}</h2>
             <span class="text-[11px] tabular-nums text-muted-foreground">{L.showing(sec.shown, sec.total)}</span>
           </div>
         {/if}
         {#each sec.facets as g (g.key)}
+          {@const query = queries[g.key] ?? ''}
+          {@const rows = matching(g, query)}
           <section class="py-1" aria-label={g.label}>
             <div class="flex h-6 items-center justify-between px-2">
               <h3 class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.label}</h3>
@@ -127,8 +151,49 @@
                 </button>
               {/if}
             </div>
+            {#if g.options.length > SEARCHABLE}
+              <input
+                type="search"
+                value={query}
+                on:input={(e) => (queries = { ...queries, [g.key]: e.currentTarget.value })}
+                placeholder={L.search(g.options.length)}
+                aria-label={L.searchFacet(g.label)}
+                class="mx-2 my-1 h-7 w-[calc(100%-1rem)] rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            {/if}
+            <div class="flex gap-3 px-2 pb-0.5">
+              <button
+                type="button"
+                class="text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                disabled={rows.every((o) => o.selected)}
+                on:click={() =>
+                  pick(
+                    g,
+                    rows.map((o) => o.value),
+                    true
+                  )}
+              >
+                {query ? L.selectMatching : L.selectAll}
+              </button>
+              <button
+                type="button"
+                class="text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                disabled={!rows.some((o) => o.selected)}
+                on:click={() =>
+                  pick(
+                    g,
+                    rows.map((o) => o.value),
+                    false
+                  )}
+              >
+                {query ? L.deselectMatching : L.deselectAll}
+              </button>
+            </div>
+            {#if query && rows.length === 0}
+              <p class="px-2 py-1 text-[11px] text-muted-foreground">{L.noMatch}</p>
+            {/if}
             <ul>
-              {#each g.options as o (o.value)}
+              {#each rows as o (o.value)}
                 <li>
                   <label
                     class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent {o.count ===
@@ -148,9 +213,7 @@
                     >
                       {#if o.selected}<Check class="h-3 w-3" stroke-width={3} />{/if}
                     </span>
-                    <span class="min-w-0 flex-1 truncate">
-                      {o.value === FACET_NONE ? L.none : (valueLabel?.(g.key, o.value) ?? o.value)}
-                    </span>
+                    <span class="min-w-0 flex-1 truncate">{optionText(g.key, o.value)}</span>
                     <span class="text-xs tabular-nums text-muted-foreground">{o.count}</span>
                   </label>
                 </li>

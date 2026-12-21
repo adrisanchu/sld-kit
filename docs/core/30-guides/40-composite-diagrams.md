@@ -174,4 +174,4 @@ What a pick hides:
 
 In box view the positions themselves aren't drawn, so a position facet shows there through what it takes with it (lines, hanging loads), and inside opened drawings. Counts in `scopedFacetOptions` cover the entities on the children the diagram facets show, so they match what can be on screen. [`scopeFacetList`](@core#scopeFacetList) lists every scope's facets, for `keepKnownFacets` and `activeFilterCount`. `CompositeSvgExporter` takes the same `filter` (a `filterVisibility` result).
 
-The adapters' `FilterPanel` and `CompositeFilter` take `scopes` and draw one group per scope; `labels.scopes` words the headings.
+The adapters' `FilterPanel` and `CompositeFilter` take `scopes` and draw one group per scope; `labels.scopes` words the headings. Each facet in them can select or deselect all its values at once ([`pickFacetValues`](@core#pickFacetValues)). A facet with more than five values gets a search box, and while you search, those buttons act only on the values it matches.
