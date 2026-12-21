@@ -105,6 +105,76 @@ describe('FilterPanel', () => {
   });
 });
 
+describe('FilterPanel bulk picks and search', () => {
+  /** Seven children: `name` has seven values (a search box), `len` (name length) two (none). */
+  const many = new CompositeDocument({ id: 'm', name: 'm', boxMode: true });
+  ['alder', 'birch', 'beech', 'cedar', 'elm', 'fir', 'oak'].forEach((lib, i) =>
+    many.addChild(DiagramInstance.of({ id: lib, libraryId: lib, x: i * 300, y: 0 }))
+  );
+  const manyLayout = new CompositeLayoutEngine().layout(many);
+  const BIG: CompositeFacet[] = [
+    { key: 'name', label: 'Name', value: (c) => c.instance.libraryId },
+    { key: 'len', label: 'Length', value: (c) => String(c.instance.libraryId.length) }
+  ];
+  const button = (el: Element, facet: string, text: string) =>
+    [...el.querySelectorAll(`section[aria-label="${facet}"] button`)].find((b) => b.textContent === text) as
+      HTMLButtonElement | undefined;
+  const type = (input: HTMLInputElement, text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it('selects and deselects every value of a facet', () => {
+    const onChange = vi.fn();
+    const el = render(
+      createElement(FilterPanel, { layout: manyLayout, facets: BIG, value: { name: ['oak'] }, onChange })
+    );
+    click(button(el, 'Length', 'Select all')!);
+    expect(onChange).toHaveBeenLastCalledWith({ name: ['oak'], len: ['3', '5'] });
+    // nothing picked in First: nothing to deselect
+    expect(button(el, 'Length', 'Deselect all')!.disabled).toBe(true);
+    click(button(el, 'Name', 'Deselect all')!);
+    expect(onChange).toHaveBeenLastCalledWith({});
+  });
+
+  it('searches a big facet, and the bulk buttons act on what it matches', () => {
+    const onChange = vi.fn();
+    const el = render(createElement(Controlled2, { onChange }));
+    // only the facet with more than five values gets a search box
+    expect(el.querySelector('section[aria-label="Length"] input[type="search"]')).toBeNull();
+    const search = el.querySelector<HTMLInputElement>('section[aria-label="Name"] input[type="search"]')!;
+    expect(search.placeholder).toBe('Search 7 values…');
+
+    type(search, 'B');
+    const rows = [...el.querySelectorAll('section[aria-label="Name"] label')].map((l) => l.textContent);
+    expect(rows).toEqual(['beech1', 'birch1']);
+    click(button(el, 'Name', 'Select matching')!);
+    expect(onChange).toHaveBeenLastCalledWith({ name: ['beech', 'birch'] });
+    expect(button(el, 'Name', 'Select matching')!.disabled).toBe(true);
+
+    type(search, 'beech');
+    click(button(el, 'Name', 'Deselect matching')!);
+    expect(onChange).toHaveBeenLastCalledWith({ name: ['birch'] });
+
+    type(search, 'zzz');
+    expect(el.querySelector('section[aria-label="Name"]')!.textContent).toContain('No value matches');
+  });
+
+  function Controlled2({ onChange }: { onChange: (s: FilterSelection) => void }) {
+    const [value, setValue] = useState<FilterSelection>({});
+    return createElement(FilterPanel, {
+      layout: manyLayout,
+      facets: BIG,
+      value,
+      onChange: (s) => {
+        setValue(s);
+        onChange(s);
+      }
+    });
+  }
+});
+
 describe('CompositeFilter', () => {
   it('counts the picks on its badge and opens the default panel', () => {
     const el = render(createElement(CompositeFilter, { layout, facets: FACETS, value: { area: ['north', 'west'] } }));

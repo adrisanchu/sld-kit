@@ -288,6 +288,20 @@ export interface CompositeFilterLabels {
   active: (count: number) => string;
   /** Each scope's heading, when the panel filters several kinds of entity (`scopes`). */
   scopes: Record<FilterScopeId, string>;
+  /** Picks every value of a facet. */
+  selectAll: string;
+  /** Unpicks every value of a facet. */
+  deselectAll: string;
+  /** Picks the values a facet's search matches. */
+  selectMatching: string;
+  /** Unpicks the values a facet's search matches. */
+  deselectMatching: string;
+  /** A facet's search box placeholder, e.g. "Search 12 values…" (`count` values). */
+  search: (count: number) => string;
+  /** A facet's search box accessible name, e.g. "Search voltage". */
+  searchFacet: (facet: string) => string;
+  /** Shown when a facet's search matches nothing. */
+  noMatch: string;
 }
 
 export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
@@ -306,7 +320,14 @@ export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
     connection: 'Connections',
     line: 'Lines',
     tower: 'Towers'
-  }
+  },
+  selectAll: 'Select all',
+  deselectAll: 'Deselect all',
+  selectMatching: 'Select matching',
+  deselectMatching: 'Deselect matching',
+  search: (n) => `Search ${n} values…`,
+  searchFacet: (facet) => `Search ${facet}`,
+  noMatch: 'No value matches'
 };
 
 /** Overrides for {@link CompositeFilterLabels}: any of them, and any scope heading. */
