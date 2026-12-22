@@ -9,11 +9,8 @@ import {
   BatchCommand,
   AddLineCommand,
   CompositeLine,
-  CompositeTower,
   RemoveLineCommand,
   UpdateTowerCommand,
-  addTowerOnLineCommand,
-  attachLineToTowerCommand,
   detachLineFromTowerCommand,
   pinTowerCommand,
   removeTowerCommand,
@@ -71,12 +68,14 @@ import {
   openableInView,
   childrenInView,
   DEFAULT_OPEN_IN_VIEW,
-  type FilterSelection
+  type FilterSelection,
+  towerClickOnLine
 } from '@sld-kit/core';
 import {
   AssetLegend,
   ChildDiagramView,
   CompositeCanvas,
+  DEFAULT_COMPOSITE_TOOLBAR_LABELS,
   LocateBeacon,
   downloadBlob,
   downloadText,
@@ -111,6 +110,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  UtilityPole,
   WandSparkles,
   Waypoints,
   Zap
@@ -190,7 +190,7 @@ const LOCKED_OVERLAP_HINT = 'Locked drawings overlap — unlock one, or Tidy wit
  * - `move`: arrange — drag substations, select/delete lines, pin feeder sides.
  * - `draw`: add lines.
  */
-type Tool = 'operate' | 'move' | 'draw';
+type Tool = 'operate' | 'move' | 'draw' | 'tower';
 /** The bay picker opened by a drawn end landing on a box body. */
 type Picker = { point: Point; instanceId: string; sectionKey: string | null };
 
@@ -416,13 +416,10 @@ export default function App() {
   // clicked (world), which tethers its popover. Auto-links aren't stored, so
   // the only thing to do with one is promote it to a line.
   const [selectedLink, setSelectedLink] = useState<{ id: string; at: Point } | null>(null);
-  // Draw → Tower: clicks add transmission towers to lines and attach lines to
-  // them, instead of drawing lines.
-  const [towerMode, setTowerMode] = useState(false);
-  // The selected tower (Move, or Draw → Tower): its popover sits on it.
+  // The selected tower (Move or Towers): its popover sits on it.
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
-  // Its popover opens on a click, never after a drag. In Draw → Tower, closing
-  // it keeps the tower selected, to go on attaching lines.
+  // Its popover opens on a click, never after a drag. In Towers, closing it
+  // keeps the tower selected, to go on attaching lines.
   const [towerPopoverOpen, setTowerPopoverOpen] = useState(false);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
@@ -1056,14 +1053,6 @@ export default function App() {
     setSelectedTowerId(id);
     setTowerPopoverOpen(openPopover);
   };
-  const nextTowerName = () => {
-    let n = 0;
-    for (const t of composite.allTowers()) {
-      const m = /^T-(\d+)$/.exec(t.name ?? '');
-      if (m) n = Math.max(n, Number(m[1]));
-    }
-    return `T-${n + 1}`;
-  };
   const towerDrag = useTowerDrag({
     composite,
     canvasRef,
@@ -1077,7 +1066,7 @@ export default function App() {
   const onTowerDown = ({ id, event }: { id: string; event: React.PointerEvent }) => {
     const drawn = towerLayoutOf(id);
     if (!drawn || tool === 'operate') return;
-    if (tool === 'draw' && !towerMode) {
+    if (tool === 'draw') {
       if (picker) return setPicker(null);
       if (draft.length === 0)
         return setHint('Start the line on a feeder dot or a substation, then click towers to pass them');
@@ -1089,20 +1078,15 @@ export default function App() {
     selectTower(id, false);
     towerDrag.onTowerDragStart(id, event, drawn.at);
   };
-  /** Draw → Tower, a line clicked at `at`: attach it to the selected tower, or add a new tower on it. */
+  /** Towers, a line clicked at `at`: core attaches it to the selected tower, or adds a new tower on it. */
   const towerOnLine = (lineId: string, at: Point) => {
-    if (selectedTowerId) {
-      const tower = composite.getTower(selectedTowerId);
-      // A riding tower is pinned where it's drawn, so the line goes through it (core).
-      const cmd = attachLineToTowerCommand(composite, layout, lineId, selectedTowerId, tower?.pinned ? undefined : at);
-      if (!cmd) return setHint('That line already passes this tower');
-      return run(cmd);
+    const result = towerClickOnLine(composite, layout, lineId, at, { selectedTowerId });
+    if (result.action === 'none') {
+      if (result.reason === 'already-passes') setHint('That line already passes this tower');
+      return;
     }
-    const tower = new CompositeTower(newId(), nextTowerName());
-    const cmd = addTowerOnLineCommand(composite, layout, lineId, tower, at);
-    if (!cmd) return;
-    run(cmd);
-    selectTower(tower.id);
+    run(result.command);
+    if (result.action === 'add') selectTower(result.towerId);
   };
 
   const editedTower = selectedTowerId ? composite.getTower(selectedTowerId) : undefined;
@@ -1356,7 +1340,7 @@ export default function App() {
       if (editor || importing || tidyAsk) return; // a dialog owns the keyboard while open
       // Escape steps back: first it cancels whatever is in progress (a line
       // being drawn, the bay picker, a substation being placed, a line's editor);
-      // with nothing in progress, it leaves Draw for the default Move tool.
+      // with nothing in progress, it leaves Draw or Towers for the default Move tool.
       if (e.key === 'Escape') {
         const inProgress =
           draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink || !!selectedTowerId;
@@ -1368,7 +1352,7 @@ export default function App() {
         setPlacing(null);
         setGhostAt(null);
         blur();
-        if (!inProgress && tool === 'draw') chooseTool('move');
+        if (!inProgress && (tool === 'draw' || tool === 'tower')) chooseTool('move');
         // Move: with nothing in progress, Esc drops the selection.
         if (!inProgress && tool === 'move') {
           setSelection(NO_SELECTION);
@@ -1377,6 +1361,22 @@ export default function App() {
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedTowerId || selectedLineId || selectedCount))
         deleteSelected();
+      // ⌘Z / Ctrl+Z undo, ⇧⌘Z / Ctrl+Shift+Z or Ctrl+Y redo (as CompositeToolbar).
+      // While a line is being drawn, ⌘Z drops its last point instead: the
+      // draft isn't on the stack yet, and undoing under it could pull its ends away.
+      const undoKey = e.key.toLowerCase() === 'z' && !e.shiftKey;
+      const redoKey = (e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y';
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (undoKey || redoKey)) {
+        e.preventDefault();
+        if (draft.length > 0) {
+          if (undoKey) setDraft((d) => d.slice(0, -1));
+          return;
+        }
+        setPicker(null);
+        if (undoKey) stack.undo(composite);
+        else stack.redo(composite);
+        return;
+      }
       // ⌘K / Ctrl+K: search substations.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -1402,9 +1402,11 @@ export default function App() {
         toggleLock();
         return;
       }
-      // Tool shortcuts (no modifiers): O operate, V move, L draw; N new substation.
+      // Tool shortcuts (no modifiers): O operate, V move, L draw, T towers; N new substation.
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        const next = ({ o: 'operate', v: 'move', l: 'draw' } as const)[e.key.toLowerCase() as 'o' | 'v' | 'l'];
+        const next = ({ o: 'operate', v: 'move', l: 'draw', t: 'tower' } as const)[
+          e.key.toLowerCase() as 'o' | 'v' | 'l' | 't'
+        ];
         if (next) chooseTool(next);
         if (e.key.toLowerCase() === 'n') {
           e.preventDefault(); // don't type the "n" into the dialog's autofocused name field
@@ -1431,7 +1433,9 @@ export default function App() {
     placing,
     lineEditAt,
     selectedLink,
-    tool
+    tool,
+    stack,
+    composite
   ]);
 
   /**
@@ -1585,7 +1589,7 @@ export default function App() {
             boxMode={boxMode}
             boxSubLabel={busLabel}
             textScreenSize={TEXT_SCREEN_SIZE}
-            drawMode={tool === 'draw' && !towerMode}
+            drawMode={tool === 'draw'}
             orthogonal
             snapTargets={snapTargets}
             draftPoints={draft.map((d) => d.point)}
@@ -1629,7 +1633,7 @@ export default function App() {
               setSelectedLink({ id: connectionId, at });
             }}
             onLineDown={({ id }) => {
-              if (tool === 'draw' && towerMode) {
+              if (tool === 'tower') {
                 const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
                 if (at) towerOnLine(id, at);
                 return;
@@ -1705,6 +1709,13 @@ export default function App() {
           <ToolButton title="Draw line (L)" active={tool === 'draw'} onClick={() => chooseTool('draw')}>
             <Waypoints className="h-4 w-4" />
           </ToolButton>
+          <ToolButton
+            title="Towers (T) — click a line to place a tower; select a tower, then click lines to attach them"
+            active={tool === 'tower'}
+            onClick={() => chooseTool('tower')}
+          >
+            <UtilityPole className="h-4 w-4" />
+          </ToolButton>
           <ToolButton title="New substation (N)" active={!!placing} onClick={openCreate}>
             <Plus className="h-4 w-4" />
           </ToolButton>
@@ -1741,13 +1752,9 @@ export default function App() {
                 <button
                   key={k.kind}
                   type="button"
-                  onClick={() => {
-                    setLineKind(k.kind);
-                    setTowerMode(false);
-                    setSelectedTowerId(null);
-                  }}
+                  onClick={() => setLineKind(k.kind)}
                   className={`rounded px-2 py-0.5 transition-colors ${
-                    lineKind === k.kind && !towerMode
+                    lineKind === k.kind
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -1755,21 +1762,6 @@ export default function App() {
                   {k.label}
                 </button>
               ))}
-              <span className="mx-1 h-4 w-px bg-border" />
-              <button
-                type="button"
-                title="Towers — click a line to add a tower on it; select a tower, then click lines to attach them"
-                onClick={() => {
-                  setTowerMode(true);
-                  setDraft([]);
-                  setPicker(null);
-                }}
-                className={`rounded px-2 py-0.5 transition-colors ${
-                  towerMode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Tower
-              </button>
             </div>
           )}
 
@@ -1860,10 +1852,10 @@ export default function App() {
           </ToolButton>
 
           <Divider />
-          <ToolButton title="Undo" disabled={!canUndo} onClick={() => stack.undo(composite)}>
+          <ToolButton title="Undo (⌘Z / Ctrl+Z)" disabled={!canUndo} onClick={() => stack.undo(composite)}>
             <Undo2 className="h-4 w-4" />
           </ToolButton>
-          <ToolButton title="Redo" disabled={!canRedo} onClick={() => stack.redo(composite)}>
+          <ToolButton title="Redo (⇧⌘Z / Ctrl+Y)" disabled={!canRedo} onClick={() => stack.redo(composite)}>
             <Redo2 className="h-4 w-4" />
           </ToolButton>
           <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
@@ -1942,19 +1934,19 @@ export default function App() {
             {notice}
           </p>
         )}
-        {(tool === 'move' || (tool === 'draw' && towerMode)) && hint && (
+        {(tool === 'move' || tool === 'tower') && hint && (
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-1 text-xs text-white shadow">
             {hint}
           </p>
         )}
-        {tool === 'draw' && towerMode && !placing && !hint && (
+        {tool === 'tower' && !placing && !hint && (
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
             {editedTower
-              ? `Click a line to attach it to ${editedTower.name ?? 'the tower'} · click the canvas to let go`
-              : 'Click a line to add a tower on it · click a tower to edit it, drag it to re-route · Esc to stop'}
+              ? DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTowerAttach(editedTower.name ?? 'the tower')
+              : `${DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTower} · Esc to stop`}
           </p>
         )}
-        {tool === 'draw' && !towerMode && !placing && (
+        {tool === 'draw' && !placing && (
           <p
             className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-xs shadow ${
               hint ? 'bg-amber-500 text-white' : 'bg-primary text-primary-foreground'
@@ -1992,7 +1984,7 @@ export default function App() {
             onClose={() => setLineEditAt(null)}
           />
         )}
-        {(tool === 'move' || (tool === 'draw' && towerMode)) &&
+        {(tool === 'move' || tool === 'tower') &&
           editedTower &&
           editedTowerLayout &&
           towerActions &&
@@ -2006,7 +1998,7 @@ export default function App() {
               circuits={towerCircuits}
               axis={editedTowerLayout.axis}
               {...towerActions}
-              onClose={() => (towerMode ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
+              onClose={() => (tool === 'tower' ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
             />
           )}
         {tool === 'move' && selectedLink && (
