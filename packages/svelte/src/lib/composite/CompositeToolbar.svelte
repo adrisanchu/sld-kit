@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  import { slide } from 'svelte/transition';
+  import { slide, fade } from 'svelte/transition';
   import Maximize from 'lucide-svelte/icons/maximize';
   import MousePointer2 from 'lucide-svelte/icons/mouse-pointer-2';
   import ImagePlus from 'lucide-svelte/icons/image-plus';
@@ -13,6 +13,8 @@
   import Zap from 'lucide-svelte/icons/zap';
   import Tag from 'lucide-svelte/icons/tag';
   import Sigma from 'lucide-svelte/icons/sigma';
+  import UtilityPole from 'lucide-svelte/icons/utility-pole';
+  import X from 'lucide-svelte/icons/x';
   import ExportFlyout from '../ExportFlyout.svelte';
   import CompositeSearch from './CompositeSearch.svelte';
   import CompositeFilter from './CompositeFilter.svelte';
@@ -23,7 +25,8 @@
   /**
    * Deliberately poorer than `SldToolbar`: the composite editor has no
    * position/bus-bar/connection drawing tools. Only Import, Select, Draw line,
-   * Remove selected, Undo/Redo, Zoom-to-fit, Export and (opt-in) the asset legend.
+   * Remove selected, Undo/Redo, Zoom-to-fit, Export and (opt-in) the asset legend
+   * and the tower mode (with its hint bar).
    */
   export let userRole: string = 'viewer';
   export let canUndo: boolean = false;
@@ -35,6 +38,19 @@
   export let lineSelected: boolean = false;
   /** Whether the draw-line tool is active (owned by the editor). */
   export let drawActive: boolean = false;
+  /**
+   * Whether the tower mode is on, owned by the editor (which keeps it exclusive
+   * with draw-line). `null` (the default) hides the Tower button, so it only
+   * appears for editors that handle towers: in the mode, a click on a line
+   * places a tower or attaches the line to the selected one (core
+   * `towerClickOnLine`). Toggled through `towermode`; shows a hint bar.
+   */
+  export let towerActive: boolean | null = null;
+  /**
+   * The selected tower's name while the tower mode is on: the hint then says a
+   * line click attaches the line to it. `null`: the placing hint.
+   */
+  export let selectedTowerName: string | null = null;
   /** Color mode, owned by the editor. */
   export let colorMode: 'by-type' | 'by-voltage' = 'by-type';
   /** Label-visibility mode, owned by the editor. */
@@ -82,6 +98,8 @@
     setlabelmode: 'all' | 'topology' | 'none';
     /** Show / hide the asset legend (only dispatched when `legendOpen` is set). */
     togglelegend: void;
+    /** Turn the tower mode on or off (only dispatched when `towerActive` is set). */
+    towermode: void;
     /** A search hit was picked (only with `search` set). */
     searchpick: SearchHit;
     /** The search button was pressed with `search.external` (the app opens its own UI). */
@@ -96,6 +114,8 @@
   const NEXT_LABEL_MODE = { all: 'topology', topology: 'none', none: 'all' } as const;
 
   $: canEdit = userRole !== 'viewer';
+  // The mode only counts when the editor wires it and may edit.
+  $: towerOn = canEdit && towerActive === true;
 
   let showExport = false;
 
@@ -133,6 +153,26 @@
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
+
+<!-- Floating hint bar while the tower mode is on (as SldToolbar's placement hint). -->
+{#if towerOn}
+  <div class="absolute inset-x-2 top-4 z-10 flex justify-center" transition:fade={{ duration: 150 }}>
+    <div
+      class="flex min-h-9 max-w-full items-center gap-2 rounded-2xl border border-border bg-background/80 px-4 py-1.5 shadow-lg backdrop-blur-sm"
+    >
+      <span class="text-sm text-muted-foreground"
+        >{selectedTowerName ? L.hintTowerAttach(selectedTowerName) : L.hintTower}</span
+      >
+      <button
+        class="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        on:click={() => dispatch('towermode')}
+      >
+        <X class="h-3.5 w-3.5" />
+        <span><kbd class="rounded border border-border px-1 font-mono text-xs">{L.escKey}</kbd></span>
+      </button>
+    </div>
+  </div>
+{/if}
 
 <div
   class="absolute inset-x-2 bottom-4 z-10 min-[420px]:inset-x-auto min-[420px]:left-1/2 min-[420px]:-translate-x-1/2"
@@ -261,11 +301,11 @@
       <div class={groupPill + ' justify-between'}>
         <div class="{divider} hidden min-[420px]:block" />
 
-        <!-- Select — the default tool; active unless the draw tool is engaged -->
+        <!-- Select — the default tool; active unless the draw tool or the tower mode is engaged -->
         <button
           title={L.select}
-          class="{btnBase} {drawActive ? btnIdle : btnActive}"
-          on:click={() => drawActive && dispatch('drawline')}
+          class="{btnBase} {drawActive || towerOn ? btnIdle : btnActive}"
+          on:click={() => (drawActive ? dispatch('drawline') : towerOn && dispatch('towermode'))}
         >
           <span class="sr-only">{L.select}</span>
           <MousePointer2 class="h-4 w-4" />
@@ -280,6 +320,19 @@
           <span class="sr-only">{L.drawLine}</span>
           <Spline class="h-4 w-4" />
         </button>
+
+        <!-- Towers — opt-in: place towers on lines, attach lines to them -->
+        {#if towerActive !== null}
+          <button
+            title={L.tower}
+            aria-pressed={towerOn}
+            class="{btnBase} {towerOn ? btnActive : btnIdle}"
+            on:click={() => dispatch('towermode')}
+          >
+            <span class="sr-only">{L.tower}</span>
+            <UtilityPole class="h-4 w-4" />
+          </button>
+        {/if}
 
         <!-- Import a diagram -->
         <button title={L.import} class="{btnBase} {btnIdle}" on:click={() => dispatch('import')}>

@@ -213,6 +213,17 @@ export interface CompositeToolbarLabels {
    * `legendOpen`, so apps without a legend can leave it out (English default).
    */
   legend?: string;
+  /**
+   * Tower-mode toggle. Optional, like the keys below: the button only shows
+   * when the editor passes `towerActive` (English default).
+   */
+  tower?: string;
+  /** Hint bar while placing towers, with no tower selected. */
+  hintTower?: string;
+  /** Hint bar while placing towers, with a tower selected; receives its name. */
+  hintTowerAttach?: (towerName: string) => string;
+  /** Key shown on the hint bar's close button. */
+  escKey?: string;
 }
 
 export const DEFAULT_COMPOSITE_TOOLBAR_LABELS: Required<CompositeToolbarLabels> = {
@@ -233,7 +244,11 @@ export const DEFAULT_COMPOSITE_TOOLBAR_LABELS: Required<CompositeToolbarLabels> 
       : mode === 'topology'
         ? 'Labels: bus bars & lines (click to hide all)'
         : 'Labels: hidden (click to show all)',
-  legend: 'Asset legend'
+  legend: 'Asset legend',
+  tower: 'Towers',
+  hintTower: 'Click a line to place a tower · click a tower to select it',
+  hintTowerAttach: (name) => `Click a line to attach it to ${name} · drag the tower to re-route`,
+  escKey: 'Esc'
 };
 
 /**
