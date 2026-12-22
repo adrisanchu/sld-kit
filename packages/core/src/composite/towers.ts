@@ -6,6 +6,7 @@ import type { CompositeLayout } from './CompositeLayoutEngine';
 import { CompositeTower } from './CompositeTower';
 import { AddTowerCommand, RemoveTowerCommand, UpdateLineCommand, UpdateTowerCommand } from './commands';
 import { nearestPointOn, segmentAt } from './polyline';
+import { newId } from '../ids';
 
 /**
  * Delete a tower together with every line's `tower` vertex naming it, as one
@@ -186,4 +187,85 @@ export function detachLineFromTowerCommand(
     line.vertices.map((v) => ({ ...v })),
     line.vertices.filter((v) => !(v.kind === 'tower' && v.towerId === towerId))
   );
+}
+
+/**
+ * The next free tower code: `prefix` plus one more than the highest number
+ * among the towers already named that way (`T-1`, `T-2`, `T-7` → `T-8`). Names
+ * in any other shape are ignored.
+ */
+export function nextTowerName(doc: CompositeDocument, prefix = 'T-'): string {
+  let n = 0;
+  for (const tower of doc.allTowers()) {
+    const name = tower.name ?? '';
+    if (!name.startsWith(prefix)) continue;
+    const rest = name.slice(prefix.length);
+    if (/^\d+$/.test(rest)) n = Math.max(n, Number(rest));
+  }
+  return `${prefix}${n + 1}`;
+}
+
+/** Why a click on a line in a tower mode does nothing (see {@link towerClickOnLine}). */
+export type TowerClickBlock =
+  /** The line is missing, or not laid out, so there's no point on it to place a tower. */
+  | 'line-not-drawn'
+  /** The selected tower doesn't exist (any more). */
+  | 'tower-missing'
+  /** The line already passes the selected tower. */
+  | 'already-passes';
+
+/** What a click on a line does in a tower mode: a command to run, or why there's none. */
+export type TowerClickResult =
+  | {
+      /** `add`: a new tower on the line; `attach`: the line joins the selected tower. */
+      action: 'add' | 'attach';
+      command: Command<CompositeDocument>;
+      /** The tower to select next: the new one, or the selected one. */
+      towerId: string;
+    }
+  | { action: 'none'; reason: TowerClickBlock };
+
+/** Options for {@link towerClickOnLine}. */
+export interface TowerClickOptions {
+  /** The tower selected in the editor, if any: the click attaches the line to it. */
+  selectedTowerId?: string | null;
+  /** Id for a new tower (default: `newId()`). */
+  newTowerId?: string;
+  /** Prefix for a new tower's code (default `T-`, see {@link nextTowerName}). */
+  namePrefix?: string;
+}
+
+/**
+ * The rule every editor's tower mode follows when the user clicks a line at
+ * `at`, as one undoable command:
+ *
+ * - **no tower selected:** add a pinned tower there, named with
+ *   {@link nextTowerName} ({@link addTowerOnLineCommand}: on a stretch that
+ *   several circuits share between two towers, it carries all of them);
+ * - **a tower selected:** attach the line to it ({@link attachLineToTowerCommand}).
+ *   A pinned tower takes its place in the line's sequence by its own position;
+ *   a riding one by the click, and is pinned where it's drawn.
+ *
+ * Returns a code instead of a command when there's nothing to do, so each UI
+ * words it in its own language.
+ */
+export function towerClickOnLine(
+  doc: CompositeDocument,
+  layout: CompositeLayout,
+  lineId: string,
+  at: Point,
+  options: TowerClickOptions = {}
+): TowerClickResult {
+  const { selectedTowerId, newTowerId, namePrefix } = options;
+  if (!doc.getLine(lineId)) return { action: 'none', reason: 'line-not-drawn' };
+  if (selectedTowerId) {
+    const tower = doc.getTower(selectedTowerId);
+    if (!tower) return { action: 'none', reason: 'tower-missing' };
+    if (doc.getLine(lineId)?.towerIds().includes(tower.id)) return { action: 'none', reason: 'already-passes' };
+    const command = attachLineToTowerCommand(doc, layout, lineId, tower.id, tower.pinned ? undefined : at);
+    return command ? { action: 'attach', command, towerId: tower.id } : { action: 'none', reason: 'line-not-drawn' };
+  }
+  const tower = new CompositeTower(newTowerId ?? newId(), nextTowerName(doc, namePrefix));
+  const command = addTowerOnLineCommand(doc, layout, lineId, tower, at);
+  return command ? { action: 'add', command, towerId: tower.id } : { action: 'none', reason: 'line-not-drawn' };
 }

@@ -117,7 +117,12 @@ export {
   addTowerOnLineCommand,
   attachLineToTowerCommand,
   detachLineFromTowerCommand,
-  pinTowerCommand
+  pinTowerCommand,
+  nextTowerName,
+  towerClickOnLine,
+  type TowerClickBlock,
+  type TowerClickResult,
+  type TowerClickOptions
 } from './composite/towers';
 export { orthogonalizePolyline, routePolyline, isOrthogonalRouting } from './composite/routing';
 export { chordFrame, lineChordFrame, relativeBends, type ChordFrame, type RelCoord } from './composite/lineFrame';

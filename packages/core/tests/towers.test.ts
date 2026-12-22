@@ -24,8 +24,10 @@ import {
   attachLineToTowerCommand,
   buildDocument,
   detachLineFromTowerCommand,
+  nextTowerName,
   pinTowerCommand,
   removeTowerCommand,
+  towerClickOnLine,
   segmentAt,
   type BaySpec,
   type CompositeLayout,
@@ -587,6 +589,97 @@ describe('editing towers: the route between two towers belongs to them', () => {
     expect(doc.getTower('t2')?.position).toEqual(towerOf(layout, 't2').at);
     expect(pinTowerCommand(doc, layout, 't1')).toBeNull();
     expect(pinTowerCommand(doc, layout, 'nope')).toBeNull();
+  });
+});
+
+describe('tower mode: a click on a line', () => {
+  it('names the next tower after the highest T-n, ignoring other names', () => {
+    const doc = grid(); // T-1, T-2
+    expect(nextTowerName(doc)).toBe('T-3');
+    doc.addTower(new CompositeTower('t7', 'T-7'));
+    doc.addTower(new CompositeTower('x2', 'X-2'));
+    doc.addTower(new CompositeTower('ta', 'T-a'));
+    doc.addTower(new CompositeTower('tn'));
+    expect(nextTowerName(doc)).toBe('T-8');
+    expect(nextTowerName(doc, 'X-')).toBe('X-3');
+    expect(nextTowerName(doc, 'P.')).toBe('P.1');
+  });
+
+  it('adds a pinned, named tower where a line is clicked, in one undoable step', () => {
+    const doc = grid();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const click = lineOf(layout, 'ac').handles!.segments[0];
+    const result = towerClickOnLine(doc, layout, 'ac', click, { newTowerId: 'new' });
+    expect(result).toMatchObject({ action: 'add', towerId: 'new' });
+    const stack = new CommandStack<CompositeDocument>();
+    if (result.action !== 'add') throw new Error('expected add');
+    stack.execute(result.command, doc);
+    expect(doc.getTower('new')).toMatchObject({ name: 'T-3', pinned: true });
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['new', 't1']);
+    stack.undo(doc);
+    expect(doc.getTower('new')).toBeUndefined();
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1']);
+  });
+
+  it('adds on a shared stretch to every circuit there', () => {
+    const doc = corridor();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const click = lineOf(layout, 'ac').handles!.segments[1]; // between T-1 and T-2
+    const result = towerClickOnLine(doc, layout, 'ac', click, { newTowerId: 'mid' });
+    if (result.action !== 'add') throw new Error('expected add');
+    result.command.do(doc);
+    expect(doc.getLine('ab')!.towerIds()).toEqual(['t1', 'mid', 't2', 't3']);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 'mid', 't2', 't3']);
+  });
+
+  it('attaches the line to a selected riding tower, pinning it where drawn', () => {
+    const doc = grid();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const drawnAt = towerOf(layout, 't2').at;
+    const result = towerClickOnLine(doc, layout, 'ac', lineOf(layout, 'ac').handles!.segments[1], {
+      selectedTowerId: 't2'
+    });
+    expect(result).toMatchObject({ action: 'attach', towerId: 't2' });
+    const stack = new CommandStack<CompositeDocument>();
+    if (result.action !== 'attach') throw new Error('expected attach');
+    stack.execute(result.command, doc);
+    expect(doc.getTower('t2')?.position).toEqual(drawnAt);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1', 't2']);
+    stack.undo(doc);
+    expect(doc.getTower('t2')?.pinned).toBe(false);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t1']);
+  });
+
+  it("places a line in a pinned tower's sequence by the tower, not the click", () => {
+    const doc = grid();
+    // A pinned tower near the start of `ac`, before T-1.
+    const layout0 = new CompositeLayoutEngine().layout(doc);
+    const near = lineOf(layout0, 'ac').handles!.segments[0];
+    doc.addTower(new CompositeTower('t5', 'T-5', { ...near }));
+    const layout = new CompositeLayoutEngine().layout(doc);
+    // Clicked past T-1, on the far segment.
+    const result = towerClickOnLine(doc, layout, 'ac', lineOf(layout, 'ac').handles!.segments[1], {
+      selectedTowerId: 't5'
+    });
+    if (result.action !== 'attach') throw new Error('expected attach');
+    result.command.do(doc);
+    expect(doc.getLine('ac')!.towerIds()).toEqual(['t5', 't1']);
+    expect(doc.getTower('t5')?.position).toEqual(near);
+  });
+
+  it('returns a code when there is nothing to do', () => {
+    const doc = grid();
+    const layout = new CompositeLayoutEngine().layout(doc);
+    const at = { x: 0, y: 0 };
+    expect(towerClickOnLine(doc, layout, 'nope', at)).toEqual({ action: 'none', reason: 'line-not-drawn' });
+    expect(towerClickOnLine(doc, layout, 'ac', at, { selectedTowerId: 'gone' })).toEqual({
+      action: 'none',
+      reason: 'tower-missing'
+    });
+    expect(towerClickOnLine(doc, layout, 'ac', at, { selectedTowerId: 't1' })).toEqual({
+      action: 'none',
+      reason: 'already-passes'
+    });
   });
 });
 
