@@ -152,8 +152,18 @@ export const LEADER_DOT_RADIUS = 1.75;
 /** Radius of a transmission tower's open circle (world units). */
 export const TOWER_CIRCLE_RADIUS = 4.5;
 
-/** How far a tower's bar reaches past its outermost circuits (world units). */
-export const TOWER_BAR_OVERHANG = 7;
+/**
+ * How far a tower's bar reaches past its outermost circuits (world units): just
+ * past a line's stroke, so the bar reads as crossing the circuits without
+ * overflowing them.
+ */
+export const TOWER_BAR_OVERHANG = 4;
+
+/**
+ * How far a tower's bar always shows past its circle (world units), so a tower
+ * carrying one circuit still reads as a bar across it, not a bare circle.
+ */
+export const TOWER_BAR_MIN_TICK = 3;
 
 /** Stroke width of a tower's bar and circle. */
 export const TOWER_STROKE_WIDTH = 1.5;

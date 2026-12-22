@@ -4,6 +4,7 @@ import type { Heading } from './avoid';
 import type { CompositeTower } from './CompositeTower';
 import {
   PARALLEL_LANE_SPACING,
+  TOWER_BAR_MIN_TICK,
   TOWER_BAR_OVERHANG,
   TOWER_CIRCLE_RADIUS,
   TOWER_NAME_FONT_SIZE,
@@ -525,8 +526,9 @@ const NAME_CHAR_WIDTH = 0.6;
 
 /**
  * A tower's glyph from its point, axis and circuits: a bar across the axis
- * spanning every slot plus {@link TOWER_BAR_OVERHANG}, and the open circle in
- * the bar's middle. Slots are ordered along the bar.
+ * spanning every slot plus {@link TOWER_BAR_OVERHANG} (and at least
+ * {@link TOWER_BAR_MIN_TICK} past the circle), and the open circle in the bar's
+ * middle. Slots are ordered along the bar.
  *
  * The glyph keeps its proportions: a slot further from the tower than its
  * circuits' lanes reach (the line runs elsewhere) doesn't widen the bar, which
@@ -556,7 +558,9 @@ export function towerLayout(
   }
   const point = (t: number): Point => ({ x: at.x + b.x * t, y: at.y + b.y * t });
   const ordered = slots.map((sl, i) => ({ sl, t: across[i] })).sort((p, q) => p.t - q.t);
-  const bar: [Point, Point] = [point(lo - TOWER_BAR_OVERHANG), point(hi + TOWER_BAR_OVERHANG)];
+  // Past the outermost circuits, and always a tick past the circle (a single circuit).
+  const overhang = Math.max(TOWER_BAR_OVERHANG, TOWER_CIRCLE_RADIUS + TOWER_BAR_MIN_TICK - (hi - lo) / 2);
+  const bar: [Point, Point] = [point(lo - overhang), point(hi + overhang)];
   const layout: TowerLayout = {
     tower,
     at,

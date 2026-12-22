@@ -190,8 +190,8 @@ const SUBS: Sub[] = [
     name: 'DELTA',
     buses: [39910],
     kv: 220,
-    x: 800,
-    y: 430,
+    x: 850,
+    y: 418,
     tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'delta-charlie', label: 'L2', direction: 'left' },
@@ -204,7 +204,7 @@ const SUBS: Sub[] = [
     buses: [39775],
     kv: 220,
     x: 1360,
-    y: 430,
+    y: 418,
     tags: { community: 'Southreach', commissioning: 'Under construction' },
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
@@ -230,14 +230,18 @@ const SUBS: Sub[] = [
 /**
  * The fictional towers of the CHARLIE double circuit (codes `T-1`…`T-5`). T-1
  * and T-4 are pinned (`x`/`y`); the rest ride their lines. `data.cim` carries
- * the CIM attributes the CIM export reads.
+ * the CIM attributes the CIM export reads: `constructionKind` is the IEC 61968
+ * `TowerConstructionKind`. Tension (strain) towers anchor the conductors where
+ * the route turns or ends; suspension towers carry them along straight runs.
  */
+const tension = () => ({ cim: { constructionKind: 'tension' } });
+const suspension = () => ({ cim: { constructionKind: 'suspension' } });
 const TOWERS: CompositeTowerJson[] = [
-  { id: 't-1', name: 'T-1', x: 540, y: 466, data: { cim: { constructionKind: 'tension' } } },
-  { id: 't-2', name: 'T-2' },
-  { id: 't-3', name: 'T-3' },
-  { id: 't-4', name: 'T-4', x: 700, y: 466, data: { cim: { constructionKind: 'tension' } } },
-  { id: 't-5', name: 'T-5' }
+  { id: 't-1', name: 'T-1', x: 540, y: 466, data: tension() },
+  { id: 't-2', name: 'T-2', data: suspension() },
+  { id: 't-3', name: 'T-3', data: suspension() },
+  { id: 't-4', name: 'T-4', x: 700, y: 466, data: tension() },
+  { id: 't-5', name: 'T-5', data: suspension() }
 ];
 
 const anchor = (instanceId: string, connectionId: string): LineVertexJson => ({

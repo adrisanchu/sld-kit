@@ -6,16 +6,25 @@ import { MoveTowersCommand, type Command, type CompositeDocument, type Point } f
  * Drag a tower: its lines re-route through it live, and the move commits as
  * one undoable step on release. A riding tower starts from where it's drawn
  * (`drawnAt`) and is pinned where it's dropped (undo lets it ride again); a
- * locked one refuses (`onLocked`). `dragging` is true while a drag moves.
+ * locked one refuses (`onLocked`). A press released without moving is a click
+ * (`onClick`), which a drag never is. `dragging` is true while a drag moves.
  */
 export function useTowerDrag(opts: {
   composite: CompositeDocument;
   canvasRef: RefObject<CompositeCanvasHandle | null>;
   run: (cmd: Command<CompositeDocument>) => void;
   onLocked: (towerId: string) => void;
+  onClick: (towerId: string) => void;
 }) {
-  const { composite, canvasRef, run, onLocked } = opts;
-  const drag = useRef<{ id: string; before: Point | null; from: Point; startPtr: Point; moved: boolean } | null>(null);
+  const { composite, canvasRef, run, onLocked, onClick } = opts;
+  const drag = useRef<{
+    id: string;
+    before: Point | null;
+    from: Point;
+    startPtr: Point;
+    moved: boolean;
+    locked: boolean;
+  } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const onTowerDragStart = useCallback(
@@ -24,11 +33,10 @@ export function useTowerDrag(opts: {
       const at = canvasRef.current?.clientToSvg(event.clientX, event.clientY);
       const from = tower?.position ?? drawnAt;
       if (!tower || !from || !at) return;
-      if (tower.locked) return onLocked(id);
       const before = tower.position ? { ...tower.position } : null;
-      drag.current = { id, before, from: { ...from }, startPtr: at, moved: false };
+      drag.current = { id, before, from: { ...from }, startPtr: at, moved: false, locked: !!tower.locked };
     },
-    [composite, canvasRef, onLocked]
+    [composite, canvasRef]
   );
 
   useEffect(() => {
@@ -39,8 +47,12 @@ export function useTowerDrag(opts: {
       const dx = p.x - d.startPtr.x;
       const dy = p.y - d.startPtr.y;
       if (!d.moved && Math.hypot(dx, dy) < 2) return;
-      if (!d.moved) setDragging(true);
-      d.moved = true;
+      if (!d.moved) {
+        d.moved = true;
+        if (d.locked) return onLocked(d.id);
+        setDragging(true);
+      }
+      if (d.locked) return;
       composite.setTowerPosition(d.id, { x: d.from.x + dx, y: d.from.y + dy }); // transient
     };
     const up = () => {
@@ -48,8 +60,9 @@ export function useTowerDrag(opts: {
       if (!d) return;
       drag.current = null;
       setDragging(false);
+      if (!d.moved) return onClick(d.id);
       const after = composite.getTower(d.id)?.position;
-      if (!d.moved || !after) return;
+      if (d.locked || !after) return;
       // Back to where it was, so the command's do() is the one change (and undo restores a riding tower).
       composite.setTowerPosition(d.id, d.before ?? undefined);
       run(new MoveTowersCommand([{ id: d.id, before: d.before, after: { ...after } }]));
@@ -60,7 +73,7 @@ export function useTowerDrag(opts: {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
     };
-  }, [composite, canvasRef, run]);
+  }, [composite, canvasRef, run, onLocked, onClick]);
 
   return { onTowerDragStart, dragging };
 }

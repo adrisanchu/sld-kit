@@ -8,6 +8,7 @@ import {
   CompositeLine,
   CompositeSerializer,
   CompositeSvgExporter,
+  TOWER_BAR_MIN_TICK,
   TOWER_BAR_OVERHANG,
   TOWER_CIRCLE_RADIUS,
   filterLayout,
@@ -412,6 +413,9 @@ describe('towers in the layout', () => {
     expect(onPolyline(lineOf(layout, 'ab').points, r.at)).toBe(true);
     expect(r.slots).toHaveLength(1);
     expect(lone.lines.length).toBe(layout.lines.length);
+    // One circuit: the bar still shows a tick past the circle.
+    const [p, q] = r.bar;
+    expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeCloseTo(2 * (TOWER_CIRCLE_RADIUS + TOWER_BAR_MIN_TICK), 6);
   });
 
   it('draws the glyph: a bar past the outer circuits, the circle in its middle, the name beyond', () => {

@@ -312,7 +312,9 @@ positions. From these:
   whose lines are all hidden or unresolved is left out) and one per placed
   riding tower.
   - Each entry carries its slots, the bar past the outer circuits
-    (`TOWER_BAR_OVERHANG`), the open circle in the bar's middle and its name.
+    (`TOWER_BAR_OVERHANG`, just past a line's stroke, and at least
+    `TOWER_BAR_MIN_TICK` past the circle so a single-circuit tower still shows
+    its bar), the open circle in the bar's middle and its name.
     The glyph keeps its proportions: a slot further from the tower than its
     circuits' lanes reach (a line re-routed off the shared stretch) doesn't
     widen the bar, which then takes its natural length, centred on the slots

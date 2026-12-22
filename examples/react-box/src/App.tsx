@@ -421,9 +421,9 @@ export default function App() {
   const [towerMode, setTowerMode] = useState(false);
   // The selected tower (Move, or Draw → Tower): its popover sits on it.
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
-  // Draw → Tower: closing the popover keeps the tower selected, to go on attaching lines.
-  const [towerPopoverClosed, setTowerPopoverClosed] = useState(false);
-  useEffect(() => setTowerPopoverClosed(false), [selectedTowerId]);
+  // Its popover opens on a click, never after a drag. In Draw → Tower, closing
+  // it keeps the tower selected, to go on attaching lines.
+  const [towerPopoverOpen, setTowerPopoverOpen] = useState(false);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
   const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
@@ -1048,13 +1048,13 @@ export default function App() {
   // a riding one is pinned where it's dropped. Its popover renames, detaches,
   // pins, swaps, deletes.
   const towerLayoutOf = (id: string) => layout.towers?.find((t) => t.tower.id === id);
-  const selectTower = (id: string) => {
+  const selectTower = (id: string, openPopover = true) => {
     setSelectedLineId(null);
     setLineEditAt(null);
     setSelectedLink(null);
     setSelection(NO_SELECTION);
     setSelectedTowerId(id);
-    setTowerPopoverClosed(false);
+    setTowerPopoverOpen(openPopover);
   };
   const nextTowerName = () => {
     let n = 0;
@@ -1071,7 +1071,8 @@ export default function App() {
     onLocked: useCallback(
       (id: string) => setHint(`${composite.getTower(id)?.name ?? 'This tower'} is locked — unlock it to move it`),
       [composite]
-    )
+    ),
+    onClick: useCallback(() => setTowerPopoverOpen(true), [])
   });
   const onTowerDown = ({ id, event }: { id: string; event: React.PointerEvent }) => {
     const drawn = towerLayoutOf(id);
@@ -1084,7 +1085,8 @@ export default function App() {
         return setHint('The line already passes this tower');
       return addVertex({ kind: 'tower', point: drawn.at, towerId: id });
     }
-    selectTower(id);
+    // Selected on press, its popover waits for the release: a click opens it, a drag doesn't.
+    selectTower(id, false);
     towerDrag.onTowerDragStart(id, event, drawn.at);
   };
   /** Draw → Tower, a line clicked at `at`: attach it to the selected tower, or add a new tower on it. */
@@ -1986,7 +1988,7 @@ export default function App() {
             kinds={LINE_KINDS}
             onApply={applyLineEdit}
             towers={composite.towersOf(editedLine.id).map((t) => ({ id: t.id, name: t.name ?? t.id }))}
-            onPickTower={selectTower}
+            onPickTower={(id) => selectTower(id)}
             onClose={() => setLineEditAt(null)}
           />
         )}
@@ -1995,7 +1997,7 @@ export default function App() {
           editedTowerLayout &&
           towerActions &&
           !towerDrag.dragging &&
-          !towerPopoverClosed && (
+          towerPopoverOpen && (
             <TowerPopover
               key={`${editedTower.id}:${editedTower.name ?? ''}`}
               anchor={worldAnchor(editedTowerLayout.at)}
@@ -2004,7 +2006,7 @@ export default function App() {
               circuits={towerCircuits}
               axis={editedTowerLayout.axis}
               {...towerActions}
-              onClose={() => (towerMode ? setTowerPopoverClosed(true) : setSelectedTowerId(null))}
+              onClose={() => (towerMode ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
             />
           )}
         {tool === 'move' && selectedLink && (
