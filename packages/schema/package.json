@@ -1,6 +1,6 @@
 {
   "name": "@sld-kit/schema",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The SLD JSON format: types, validation with error codes and JSON Schema files for single-line (electrical) diagrams. Language-neutral contract behind @sld-kit/core.",
   "type": "module",
   "sideEffects": false,
