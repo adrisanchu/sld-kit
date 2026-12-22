@@ -15,7 +15,16 @@ import {
   type SldDocumentJson,
   type SldLayoutConfig
 } from '@sld-kit/core';
-import { cimData, type CimAssetData, type CimData, type CimName, type CimObjectData, type CimScalar } from '../data';
+import {
+  cimData,
+  type CimAssetData,
+  type CimData,
+  type CimName,
+  type CimObjectData,
+  type CimScalar,
+  type CimTowerData
+} from '../data';
+import { isUuid } from '../identity';
 import { CimGraph, type CimObject, type CimSource } from '../model/graph';
 import { WGS84_CRS_URN } from '../rdf/cgmes';
 import { isFeeder, MridResolver, type IdentityFn } from '../mrid';
@@ -196,6 +205,7 @@ export function compositeToCim(
   }
   translator.prepare(docs);
   for (const doc of docs) translator.addDiagram(doc);
+  translator.towers(composite, (v) => (v?.kind === 'anchor' && resolved.has(v.instanceId) ? v : undefined));
   translator.drawComposite(composite, resolver);
   return translator.finish();
 }
@@ -242,6 +252,10 @@ class Translator {
   private readonly substationLocations = new Map<string, { lat: number; lng: number }>();
   /** Each translated diagram's parts, by document id (composites draw their children from them). */
   private readonly drawnParts = new Map<string, DiagramParts>();
+  /** Each feeder's equipment mRID, by connection id (a composite line finds its segment through its anchors). */
+  private readonly feederByConnection = new Map<string, string>();
+  /** The composite's `Tower` assets, by tower id, for its Diagram Layout. */
+  private readonly towerObjects = new Map<string, CimObject>();
   private subRegion?: CimObject;
 
   constructor(private readonly options: ToCimOptions) {
@@ -792,6 +806,61 @@ class Translator {
     for (const { drawn, rotation } of placed) {
       this.diagramObject(diagram, drawn, (p) => p, rotation, { documentId });
     }
+    // A tower is one point where it is drawn (pinned, or spaced along its lines when riding).
+    for (const t of layout.towers ?? []) {
+      const target = this.towerObjects.get(t.tower.id);
+      if (target)
+        this.diagramObject(diagram, { target, points: [t.at] }, (p) => p, 0, { documentId, elementId: t.tower.id });
+    }
+  }
+
+  // ── Towers ──────────────────────────────────────────────────────────────────
+
+  /**
+   * A composite's transmission towers (ADR 0007), as IEC 61968 `Tower` assets:
+   * `Asset.PowerSystemResources` lists the `ACLineSegment` of every line through
+   * the tower, in line id order (two or more for a double circuit). A line that
+   * doesn't join two exported feeders has no segment to list (`CIM062`).
+   */
+  towers(
+    composite: CompositeDocumentJson,
+    anchor: (v: LineVertexJson | undefined) => Extract<LineVertexJson, { kind: 'anchor' }> | undefined
+  ): void {
+    const documentId = composite.meta.id;
+    const lines = [...composite.lines].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const tower of composite.towers ?? []) {
+      const source = { documentId, elementId: tower.id };
+      const segments: string[] = [];
+      for (const line of lines) {
+        if (!line.vertices.some((v) => v.kind === 'tower' && v.towerId === tower.id)) continue;
+        const a = anchor(line.vertices[0]);
+        const b = anchor(line.vertices[line.vertices.length - 1]);
+        const segment = a && this.feederByConnection.get(a.connectionId);
+        if (!segment || !b || this.feederByConnection.get(b.connectionId) !== segment) {
+          this.issue('CIM062', documentId, tower.id, { lineId: line.id });
+          continue;
+        }
+        if (!segments.includes(segment)) segments.push(segment);
+      }
+      const data = cimData(tower) as CimTowerData | undefined;
+      const mRID = data?.mRID || (isUuid(tower.id) ? tower.id : this.ids.derive(`tower/${documentId}/${tower.id}`));
+      const object = this.add(
+        {
+          cls: 'Tower',
+          mRID,
+          name: data?.name ?? tower.name,
+          attrs: data?.height !== undefined ? { 'Structure.height': data.height } : {},
+          enums: data?.constructionKind
+            ? { 'Tower.constructionKind': `TowerConstructionKind.${data.constructionKind}` }
+            : {},
+          refs: segments.length === 1 ? { 'Asset.PowerSystemResources': segments[0] } : {}
+        },
+        source,
+        data
+      );
+      if (segments.length > 1) object.refLists = { 'Asset.PowerSystemResources': segments };
+      this.towerObjects.set(tower.id, object);
+    }
   }
 
   /** A `DiagramObject` and its points. */
@@ -871,6 +940,7 @@ class Translator {
     const source = { documentId: scope.documentId, elementId: conn.id };
     const isTransformer = end.asset === 'transformer' || end.asset === 'transformer3w';
 
+    this.feederByConnection.set(conn.id, mRID);
     let record = this.feeders.get(mRID);
     if (!record) {
       const name = conn.label || end.label;

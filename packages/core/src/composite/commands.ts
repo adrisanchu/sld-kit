@@ -1,6 +1,7 @@
 import type {
   CompositeLineJson,
   CompositeLineKind,
+  CompositeTowerJson,
   DiagramInstanceJson,
   ExternalDirection,
   LineRouting,
@@ -10,6 +11,8 @@ import type { Command } from '../commands/Command';
 import type { SldDocument } from '../SldDocument';
 import { CompositeDocument } from './CompositeDocument';
 import { CompositeLine, type LineName } from './CompositeLine';
+import { CompositeTower } from './CompositeTower';
+import type { Point } from '../layout/geometry';
 import { DiagramInstance, type LabelPlacement } from './DiagramInstance';
 
 export type { LabelPlacement };
@@ -377,5 +380,99 @@ export class ChildDocumentCommand implements Command<CompositeDocument> {
     if (!child) return;
     this.inner.undo(child);
     doc.touchChild(this.instanceId);
+  }
+}
+
+/**
+ * Add a transmission tower. Attaching lines to it is a separate step
+ * (`attachLineToTowerCommand`); batch them for one undo step.
+ */
+export class AddTowerCommand implements Command<CompositeDocument> {
+  readonly label = 'Add tower';
+  private readonly json: CompositeTowerJson;
+
+  constructor(tower: CompositeTower) {
+    this.json = tower.toJSON();
+  }
+
+  do(doc: CompositeDocument): void {
+    doc.addTower(CompositeTower.fromJSON(this.json));
+  }
+
+  undo(doc: CompositeDocument): void {
+    doc.removeTower(this.json.id);
+  }
+}
+
+/**
+ * Remove a tower on its own. Lines still attached to it would then name a
+ * missing tower: use `removeTowerCommand`, which detaches them in the same step.
+ */
+export class RemoveTowerCommand implements Command<CompositeDocument> {
+  readonly label = 'Delete tower';
+  private snapshot: CompositeTowerJson | null = null;
+
+  constructor(private id: string) {}
+
+  do(doc: CompositeDocument): void {
+    const tower = doc.getTower(this.id);
+    if (!tower) return;
+    this.snapshot = tower.toJSON();
+    doc.removeTower(this.id);
+  }
+
+  undo(doc: CompositeDocument): void {
+    if (this.snapshot) doc.addTower(CompositeTower.fromJSON(this.snapshot));
+  }
+}
+
+/**
+ * Move one or more towers, via before/after positions (a drag commits once, at
+ * pointer-up). A pinned tower moves; a riding one is pinned where it's dropped
+ * when its move says so (`before: null`, see the constructor), and is skipped
+ * otherwise.
+ */
+export class MoveTowersCommand implements Command<CompositeDocument> {
+  readonly label: string;
+
+  /** `before: null` moves a riding tower: it is pinned at `after`, and riding again on undo. */
+  constructor(private moves: { id: string; before: Point | null; after: Point }[]) {
+    this.label = moves.length > 1 ? `Move ${moves.length} towers` : 'Move tower';
+  }
+
+  do(doc: CompositeDocument): void {
+    for (const m of this.moves) {
+      const tower = doc.getTower(m.id);
+      if (tower && (tower.pinned || m.before === null)) doc.setTowerPosition(m.id, m.after);
+    }
+  }
+
+  undo(doc: CompositeDocument): void {
+    for (const m of this.moves) {
+      if (!doc.getTower(m.id)?.pinned) continue;
+      doc.setTowerPosition(m.id, m.before ?? undefined);
+    }
+  }
+}
+
+/**
+ * Change a tower's own fields (name, pin, axis, circuit order, lock, `data`)
+ * via before/after snapshots of the same tower: pinning gives it a position,
+ * unpinning drops it, "swap circuits" sets `circuitOrder`. Its lines are
+ * untouched. The label says which edit it was.
+ */
+export class UpdateTowerCommand implements Command<CompositeDocument> {
+  constructor(
+    readonly label: string,
+    private before: CompositeTowerJson,
+    private after: CompositeTowerJson
+  ) {}
+
+  do(doc: CompositeDocument): void {
+    doc.setTower(this.after);
+  }
+
+  undo(doc: CompositeDocument): void {
+    doc.setTower(this.before);
   }
 }

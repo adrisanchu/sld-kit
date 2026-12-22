@@ -19,10 +19,27 @@ import { Transform2D } from '../layout/Transform2D';
 import type { Point, Rect } from '../layout/geometry';
 import { CompositeDocument } from './CompositeDocument';
 import { CompositeLine } from './CompositeLine';
+import { CompositeTower } from './CompositeTower';
 import { isOrthogonalRouting, routePolyline } from './routing';
 import { chordFrame } from './lineFrame';
 import { DiagramInstance } from './DiagramInstance';
-import { OrthogonalRouter } from './OrthogonalRouter';
+import { joinLegs, OrthogonalRouter, type RouteNode } from './OrthogonalRouter';
+import type { Heading } from './avoid';
+import {
+  axisAt,
+  barDir,
+  planTowers,
+  spaceAlong,
+  spanKey,
+  spanOffsets,
+  towerGlyphBox,
+  towerGroups,
+  towerLayout,
+  type TowerLayout,
+  type TowerLineInput,
+  type TowerPlan,
+  type TowerRouteNode
+} from './towerLayout';
 import { laneOffsets, sideKey, type BundleMember } from './bundles';
 import { PortResolver, feederKey } from './PortResolver';
 import { facingSide, rotateSide, type BoxSide, type Port } from './ports';
@@ -48,15 +65,22 @@ import {
   LINE_NAME_MAX_LINE_FRACTION,
   LINE_NAME_MIN_SCALE,
   LINE_NAME_OFFSET,
+  PARALLEL_LANE_SPACING,
+  TOWER_LANE_MAX_SPACING,
   TRANSFORMER_SYMBOL,
   TRANSFORMER3W_SYMBOL
 } from './layout-constants';
 import {
   arcMidpoint,
+  nearestPointOn,
+  offsetOrthogonal,
+  pointAtArc,
   pointAtFraction,
+  polylineLength,
   readableAngle,
   roomyPointAtFraction,
   segmentAngleDeg,
+  segmentMidpoints,
   simplify
 } from './polyline';
 import {
@@ -249,6 +273,13 @@ function lineKey(ln: CompositeLineLayout): string {
   return JSON.stringify([drawn, line.kind, line.routing, line.name, line.namePlacement, line.data]);
 }
 
+/** Everything a `TowerLayout` shows, besides its `CompositeTower` (compared by identity). */
+function towerKey(t: TowerLayout): string {
+  const { tower, ...drawn } = t;
+  // The tower mutates in place (commands): its own fields go in by value.
+  return JSON.stringify([drawn, tower.toJSON()]);
+}
+
 type Shared<T> = Map<string, { key: string; item: T }>;
 
 /** Last pass's layouts of one composite, by id (see `CompositeLayoutEngine.share`). */
@@ -257,6 +288,7 @@ interface SharedLayouts {
   lines: Shared<CompositeLineLayout>;
   links: Shared<CompositeLink>;
   hangers: Shared<HangingTieLayout>;
+  towers: Shared<TowerLayout>;
 }
 
 /** Last pass's object for `id` when it came out the same (`key`, plus `same`), else `item`; recorded in `next`. */
@@ -594,6 +626,26 @@ export interface CompositeLineLayout {
    * glyphs, labels and handles sit exactly where they do for `orthogonal`.
    */
   cornerRadius?: number;
+  /**
+   * Where an editor draws the line's handles, present when every vertex
+   * resolves. `vertices[i]` is vertex `i`'s world point (an anchor's attach
+   * point, a bend's position), and `segments[i]` a point on the drawn line
+   * between vertex `i` and `i + 1` (where "add a bend" goes). Use these, not
+   * `points`: an `orthogonal` or `curved` route has corners of its own, so its
+   * `points` don't map 1:1 to the vertices. Convert a dragged bend back with
+   * `lineChordFrame(line.vertices, handles.vertices)` to store it as `rel`.
+   * `betweenTowers[i]` is true when vertices `i` and `i + 1` are both towers:
+   * that stretch's route belongs to the towers (move them to re-route it), so
+   * an editor offers no bend there.
+   */
+  handles?: LineHandles;
+}
+
+/** See {@link CompositeLineLayout.handles}. */
+export interface LineHandles {
+  vertices: Point[];
+  segments: Point[];
+  betweenTowers: boolean[];
 }
 
 /**
@@ -1246,6 +1298,12 @@ export interface CompositeLayout {
    * its feeders.
    */
   hangers: HangingTieLayout[];
+  /**
+   * The transmission towers to draw (ADR 0007): every pinned tower, and every
+   * riding tower placed along a drawn line, each with its glyph. Absent on
+   * layouts built by hand.
+   */
+  towers?: TowerLayout[];
   /** Union of every child's worldBounds, every link point and every line point. */
   bounds: Rect;
   /**
@@ -1283,6 +1341,141 @@ const portKey = (p: Port): string =>
 
 /** The world point a resolved floating endpoint attaches at (port attach point or free point). */
 const floatingEndPoint = (e: NonNullable<BoxEnd>): Point => (e.port ? e.port.point : e.point);
+
+/**
+ * The composite's towers by id. With `ride`, every tower rides its lines: a
+ * copy without its position, for a view whose coordinates aren't the ones the
+ * positions were stored in (the spread detail view).
+ */
+function towersById(doc: CompositeDocument, ride = false): Map<string, CompositeTower> {
+  return new Map(
+    doc
+      .allTowers()
+      .map((t) => [
+        t.id,
+        ride && t.position ? new CompositeTower(t.id, t.name, undefined, t.axis, t.circuitOrder, t.locked, t.data) : t
+      ])
+  );
+}
+
+/** A riding tower vertex: a tower without a position (or one the document lacks). */
+function isRidingVertex(v: LineVertexJson, towers: ReadonlyMap<string, CompositeTower>): boolean {
+  return v.kind === 'tower' && !towers.get(v.towerId)?.position;
+}
+
+/**
+ * The tower planner's view of a line (see `planTowers`): its resolved vertices
+ * as route nodes, pinned towers at their position, riding ones left out.
+ * `null` unless it passes a pinned tower between two resolved nodes.
+ */
+function towerInput(
+  line: CompositeLine,
+  points: readonly (Point | null)[],
+  towers: ReadonlyMap<string, CompositeTower>
+): TowerLineInput | null {
+  if (line.kind === 'demand') return null;
+  const nodes: TowerRouteNode[] = [];
+  let pinned = false;
+  line.vertices.forEach((v, i) => {
+    if (v.kind === 'tower') {
+      const at = towers.get(v.towerId)?.position;
+      if (at) nodes.push({ point: at, towerId: v.towerId });
+      pinned ||= !!at;
+      return;
+    }
+    const p = points[i];
+    if (p) nodes.push({ point: p });
+  });
+  return pinned && nodes.length >= 3 ? { id: line.id, nodes } : null;
+}
+
+/**
+ * Each pinned tower's lane spacing, by corridor (see `towerGroups`): the
+ * spacing of the ports two or more of its lines leave one box side from, so
+ * they run straight out of it (the tightest such side when there are several),
+ * kept within `PARALLEL_LANE_SPACING`…`TOWER_LANE_MAX_SPACING`.
+ * `PARALLEL_LANE_SPACING` when the lines leave from different sides.
+ */
+function towerSpacing(
+  inputs: readonly TowerLineInput[],
+  lines: readonly CompositeLine[],
+  endsOf: ReadonlyMap<string, readonly BoxEnd[]>
+): (towerId: string) => number {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const spacing = new Map<string, number>();
+  for (const group of towerGroups(inputs)) {
+    const sides = new Map<string, number[]>();
+    for (const id of group.lines) {
+      const line = byId.get(id);
+      const ends = endsOf.get(id);
+      if (!line || !ends) continue;
+      for (const i of new Set([0, line.vertices.length - 1])) {
+        const v = line.vertices[i];
+        const port = ends[i]?.port;
+        if (v?.kind !== 'anchor' || !port) continue;
+        const key = sideKey(v.instanceId, port);
+        sides.set(key, [...(sides.get(key) ?? []), port.axis === 'h' ? port.point.y : port.point.x]);
+      }
+    }
+    let pitch = Infinity;
+    for (const along of sides.values()) {
+      const sorted = [...along].sort((a, b) => a - b);
+      for (let k = 1; k < sorted.length; k++) {
+        const gap = sorted[k] - sorted[k - 1];
+        if (gap > 0.5) pitch = Math.min(pitch, gap);
+      }
+    }
+    const s = Number.isFinite(pitch)
+      ? Math.min(TOWER_LANE_MAX_SPACING, Math.max(PARALLEL_LANE_SPACING, pitch))
+      : PARALLEL_LANE_SPACING;
+    for (const t of group.towers) spacing.set(t, s);
+  }
+  return (towerId) => spacing.get(towerId) ?? PARALLEL_LANE_SPACING;
+}
+
+/** A line's vertex points with each planned tower at the line's own slot there. */
+function atSlots<T extends Point | BoxEnd>(
+  line: CompositeLine,
+  ends: readonly T[],
+  plan: TowerPlan,
+  slot: (p: Point) => T
+): T[] {
+  return ends.map((e, i) => {
+    const v = line.vertices[i];
+    const at = v?.kind === 'tower' ? plan.towers.get(v.towerId)?.slots.get(line.id) : undefined;
+    return at ? slot(at) : e;
+  });
+}
+
+/** The heading of the dominant axis from `p` towards `q`. */
+function headingToward(p: Point, q: Point): Heading {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy >= 0 ? 1 : 3;
+}
+
+/**
+ * Attach `handles` (see `CompositeLineLayout.handles`): every vertex's point,
+ * riding towers (`null`) spaced along the drawn route between their placed
+ * neighbours. Left off when any other vertex didn't resolve.
+ */
+function withHandles(layout: CompositeLineLayout, vertices: readonly (Point | null)[]): CompositeLineLayout {
+  const kinds = layout.line.vertices;
+  if (vertices.length !== kinds.length || vertices.some((v, i) => !v && kinds[i].kind !== 'tower')) return layout;
+  const all: Point[] = [];
+  for (const v of spaceAlong(layout.points, vertices)) {
+    if (!v) return layout;
+    all.push(v);
+  }
+  const betweenTowers = kinds.slice(1).map((v, i) => v.kind === 'tower' && kinds[i].kind === 'tower');
+  return { ...layout, handles: { vertices: all, segments: segmentMidpoints(layout.points, all), betweenTowers } };
+}
+
+/** What a stop of a line through towers is, for routing it (see `routeThroughTowers`). */
+type Stop =
+  { kind: 'port'; port: Port } | { kind: 'point'; point: Point } | { kind: 'tower'; id: string; node: RouteNode };
+
+const stopPoint = (s: Stop): Point => (s.kind === 'port' ? s.port.point : s.kind === 'point' ? s.point : s.node.at);
 
 /**
  * Lays out a composite by reusing the existing single-diagram `LayoutEngine`
@@ -1345,6 +1538,8 @@ export interface CompositeLayoutOptions {
    * lifts the limit.
    */
   maxDetailChildren?: number;
+  /** Show transmission towers' names (their codes) beside their glyphs (default `true`). */
+  towerNames?: boolean;
 }
 
 export class CompositeLayoutEngine {
@@ -1357,6 +1552,7 @@ export class CompositeLayoutEngine {
   private readonly spreadGap: number | null;
   private readonly freeze: boolean;
   private readonly maxDetailChildren: number;
+  private readonly towerNames: boolean;
   /**
    * The lines this pass draws (`visible` in detail view leaves some out);
    * `null` = every line of the document. Set for the length of one `layout`.
@@ -1396,6 +1592,7 @@ export class CompositeLayoutEngine {
     this.spreadGap = options.detailSpread ? (options.detailSpread.gap ?? DETAIL_SPREAD_GAP) : null;
     this.freeze = options.freeze ?? false;
     this.maxDetailChildren = options.maxDetailChildren ?? DEFAULT_MAX_DETAIL_CHILDREN;
+    this.towerNames = options.towerNames ?? true;
   }
 
   /** The lines this pass lays out (see `passLines`). */
@@ -1541,22 +1738,28 @@ export class CompositeLayoutEngine {
       if (boxMode && expanded.size && request.spreadExpanded) children = this.spreadOpened(children, request, placeOf);
       // Spread on the final frames (the arrow re-layout may have resized them).
       if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-      return this.share(doc, this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf));
+      return this.share(
+        doc,
+        this.layoutFloating(doc, children, boxMode, defaultRouting, autoFacing, peerCenterOf, spread)
+      );
     }
 
     if (spread) children = this.spreadDetail(doc, children, request, placeOf);
-    const lines = this.resolveLines(this.linesOf(doc), children, defaultRouting);
+    const towers = towersById(doc, spread);
+    const { lines, plan } = this.resolveLines(this.linesOf(doc), children, defaultRouting, towers);
     // A manual line for a shared id takes precedence: suppress its auto-link.
     const claimed = new Set<string>();
     for (const l of doc.allLines()) for (const id of l.anchoredConnectionIds()) claimed.add(id);
     const links = this.detectLinks(children, claimed, defaultRouting);
-    this.resolveTextCollisions(lines, links, [], children);
-    const bounds = unionLayoutBounds(children, links, lines, []);
+    const towerLayouts = this.towerLayouts(doc, towers, plan, lines, new Map());
+    this.resolveTextCollisions(lines, links, [], children, towerLayouts);
+    const bounds = unionLayoutBounds(children, links, lines, [], towerLayouts);
     return this.share(doc, {
       children,
       links,
       lines,
       hangers: [],
+      towers: towerLayouts,
       bounds,
       snapTips: this.externalConnectionTips(children)
     });
@@ -1849,7 +2052,13 @@ export class CompositeLayoutEngine {
    */
   private share(doc: CompositeDocument, layout: CompositeLayout): CompositeLayout {
     const previous = this.lastShared.get(doc);
-    const next: SharedLayouts = { children: new Map(), lines: new Map(), links: new Map(), hangers: new Map() };
+    const next: SharedLayouts = {
+      children: new Map(),
+      lines: new Map(),
+      links: new Map(),
+      hangers: new Map(),
+      towers: new Map()
+    };
     const children = layout.children.map((child) =>
       keep(
         previous?.children,
@@ -1869,8 +2078,11 @@ export class CompositeLayoutEngine {
     const hangers = layout.hangers.map((h) =>
       keep(previous?.hangers, next.hangers, `${h.instanceId}/${h.connectionId}`, JSON.stringify(h), h, () => true)
     );
+    const towers = layout.towers?.map((t) =>
+      keep(previous?.towers, next.towers, t.tower.id, towerKey(t), t, (old) => old.tower === t.tower)
+    );
     this.lastShared.set(doc, next);
-    return { ...layout, children, lines, links, hangers };
+    return { ...layout, children, lines, links, hangers, ...(towers ? { towers } : {}) };
   }
 
   /**
@@ -1886,7 +2098,9 @@ export class CompositeLayoutEngine {
     boxMode: boolean,
     defaultRouting: LineRouting | undefined,
     autoFacing: boolean,
-    peerCenterOf: Map<string, Point> | undefined
+    peerCenterOf: Map<string, Point> | undefined,
+    /** The spread detail view: tower positions are box-view coordinates, so every tower rides its lines. */
+    spread = false
   ): CompositeLayout {
     const resolver = new PortResolver(children, boxMode, { autoFacing, peerCenterOf });
     const routingDefault = defaultRouting ?? 'straight';
@@ -1905,15 +2119,36 @@ export class CompositeLayoutEngine {
     // for the mid-line jog, so they don't overlap (lines and auto-links alike).
     const offsets = this.bundleOffsets(doc, resolver, linkPairs, routingDefault, obstacles);
 
+    // Towers (ADR 0007): plan the pinned ones the lines pass (axis, circuit
+    // order, slots), then route each shared span's centre once.
+    const towers = towersById(doc, spread);
+    const centreOf = (id: string) => towers.get(id)?.position;
+    const passLines = this.linesOf(doc);
+    const endsOf = new Map(passLines.map((line) => [line.id, this.resolveFloatingEnds(line, resolver, centreOf)]));
+    const inputs = passLines.flatMap((line) => {
+      const input = towerInput(
+        line,
+        (endsOf.get(line.id) ?? []).map((e) => (e ? floatingEndPoint(e) : null)),
+        towers
+      );
+      return input ? [input] : [];
+    });
+    const plan = planTowers(towers, inputs, towerSpacing(inputs, passLines, endsOf));
+    const routingOf = new Map(passLines.map((l) => [l.id, l.routing ?? routingDefault]));
+    const spanRoutes = this.spanRoutes(plan, routingOf, obstacles, (key, k, compute) =>
+      this.frozenRoute(frozen, `${view}:span:${key}`, k, compute)
+    );
+
     const lines: CompositeLineLayout[] = [];
-    for (const line of this.linesOf(doc)) {
+    for (const line of passLines) {
       const routed = this.routeFloatingLine(
         line,
-        resolver,
+        atSlots(line, endsOf.get(line.id) ?? [], plan, (point): BoxEnd => ({ point })),
         line.routing ?? routingDefault,
         obstacles,
         offsets.get(`line:${line.id}`) ?? 0,
-        (key, compute) => this.frozenRoute(frozen, `${view}:line:${line.id}`, key, compute)
+        (key, compute) => this.frozenRoute(frozen, `${view}:line:${line.id}`, key, compute),
+        { plan, spans: spanRoutes }
       );
       if (routed) lines.push(routed);
     }
@@ -1923,7 +2158,8 @@ export class CompositeLayoutEngine {
       this.frozenRoute(frozen, `${view}:link:${id}`, key, compute)
     );
     const hangers = boxMode ? this.hangingTies(children, resolver, claimed, links) : [];
-    this.resolveTextCollisions(lines, links, hangers, children);
+    const towerLayouts = this.towerLayouts(doc, towers, plan, lines, spanRoutes);
+    this.resolveTextCollisions(lines, links, hangers, children, towerLayouts);
 
     // Snap targets come from the same resolver that attached the lines, so a
     // ring always sits on the line end it would create (view + effective side).
@@ -1932,7 +2168,8 @@ export class CompositeLayoutEngine {
       links,
       lines,
       hangers,
-      bounds: unionLayoutBounds(children, links, lines, hangers),
+      towers: towerLayouts,
+      bounds: unionLayoutBounds(children, links, lines, hangers, towerLayouts),
       snapTips: resolver.tips()
     };
   }
@@ -2054,19 +2291,25 @@ export class CompositeLayoutEngine {
     return out;
   }
 
-  /** Resolve one line's endpoints to floating ports and route its polyline. */
+  /**
+   * Route one line from its resolved vertices (`ends`, one per vertex: a
+   * floating port, a free point, a tower slot, or `null` when unresolved or a
+   * riding tower) into its drawn polyline.
+   */
   private routeFloatingLine(
     line: CompositeLine,
-    resolver: PortResolver,
+    ends: BoxEnd[],
     routing: LineRouting,
     obstacles: Rect[],
     laneOffset = 0,
     /** Reuse a remembered route while its key (ports + lane) holds (frozen layout). */
-    remember: (key: string, compute: () => Point[] | null) => Point[] | null = (_key, compute) => compute()
+    remember: (key: string, compute: () => Point[] | null) => Point[] | null = (_key, compute) => compute(),
+    /** The tower plan and its span centre routes (see `planTowers`). */
+    towers: { plan: TowerPlan; spans: ReadonlyMap<string, Point[]> } | null = null
   ): CompositeLineLayout | null {
-    const ends = line.vertices.map((v) => this.resolveFloatingEnd(v, resolver));
     const first = ends[0];
     const last = ends[ends.length - 1];
+    const vertexPoints = ends.map((e) => (e ? floatingEndPoint(e) : null));
 
     // A demand's free end is a node-relative lead: recomputed off its feeder's
     // port every layout, so it stays attached and vertical in both views — it is
@@ -2078,43 +2321,303 @@ export class CompositeLayoutEngine {
     }
 
     // Non-orthogonal styles draw every resolved vertex as-is (ports at their
-    // attach point), preserving intermediate free `point` bends. The auto router
-    // is used only for `orthogonal`/`curved`, where it ignores intermediate bends
-    // and routes between the two floating ends (perpendicular stubs + L/Z join,
-    // detouring around child boxes in the way).
+    // attach point), preserving intermediate free bends.
     if (!isOrthogonalRouting(routing)) {
-      const pts = ends.flatMap((e) => (e ? [floatingEndPoint(e)] : []));
-      return pts.length >= 2 ? this.decorateFloatingLine(line, simplify(pts)) : null;
+      const pts = vertexPoints.flatMap((p) => (p ? [p] : []));
+      return pts.length >= 2 ? withHandles(this.decorateFloatingLine(line, simplify(pts)), vertexPoints) : null;
     }
 
+    // Through pinned towers: legs between the slots, shared spans offset.
+    const throughTowers =
+      towers &&
+      line.vertices.some((v) => v.kind === 'tower' && towers.plan.towers.get(v.towerId)?.headings.has(line.id));
+    if (towers && throughTowers) {
+      const points = this.routeThroughTowers(line, ends, towers, obstacles, remember);
+      return points
+        ? withHandles({ ...this.decorateFloatingLine(line, points), ...this.corner(routing) }, vertexPoints)
+        : null;
+    }
+
+    // Orthogonal / curved: leave and enter each port along its side, passing
+    // exactly through every free bend in between (leg by leg, see
+    // `OrthogonalRouter.routeLegs`). Without bends, one L/Z between the ends.
+    const bends = ends.slice(1, -1).flatMap((e) => (e?.point ? [e.point] : []));
+    const key = (pts: Point[]) => pts.map((p) => `${p.x},${p.y}`).join(';');
     let points: Point[] | null = null;
     if (first?.port && last?.port) {
       const [a, b] = [first.port, last.port];
-      points = remember(`route|${portKey(a)}|${portKey(b)}|${laneOffset}`, () =>
-        this.router.route(a, b, obstacles, { laneOffset })
-      );
+      points = bends.length
+        ? remember(`via|${portKey(a)}|${key(bends)}|${portKey(b)}`, () =>
+            joinLegs(this.router.routeLegs(a, bends, b, obstacles))
+          )
+        : remember(`route|${portKey(a)}|${portKey(b)}|${laneOffset}`, () =>
+            this.router.route(a, b, obstacles, { laneOffset })
+          );
     } else if (first?.port && last?.point) {
-      const [a, p] = [first.port, last.point];
-      points = remember(`to|${portKey(a)}|${p.x},${p.y}`, () => this.router.toPoint(a, p, obstacles));
+      const [a, via] = [first.port, [...bends, last.point]];
+      points = remember(`to|${portKey(a)}|${key(via)}`, () => joinLegs(this.router.routeLegs(a, via, null, obstacles)));
     } else if (first?.point && last?.port) {
-      const [a, p] = [last.port, first.point];
-      points = remember(`to|${portKey(a)}|${p.x},${p.y}`, () => this.router.toPoint(a, p, obstacles));
+      // Route from the port end, then read it back in vertex order.
+      const [a, via] = [last.port, [...bends].reverse().concat(first.point)];
+      points =
+        remember(`to|${portKey(a)}|${key(via)}`, () => joinLegs(this.router.routeLegs(a, via, null, obstacles)))
+          ?.slice()
+          .reverse() ?? null;
     } else {
       // No floating end: draw the resolved free points straight (manual polyline).
       const raw = ends.flatMap((e) => (e?.point ? [e.point] : []));
       points = raw.length >= 2 ? simplify(raw) : null;
     }
 
-    return points ? { ...this.decorateFloatingLine(line, points), ...this.corner(routing) } : null;
+    return points
+      ? withHandles({ ...this.decorateFloatingLine(line, points), ...this.corner(routing) }, vertexPoints)
+      : null;
   }
 
-  private resolveFloatingEnd(v: CompositeLine['vertices'][number], resolver: PortResolver): BoxEnd {
-    if (v.kind === 'anchor') {
-      const port = resolver.resolve(v.instanceId, v.connectionId);
-      return port ? { port } : null;
+  /**
+   * An orthogonal route through pinned towers: each line crosses a tower at its
+   * slot along the tower's axis; between two consecutive towers (a span) it
+   * follows the span's shared centre route at its lane offset; the other legs
+   * (ends, bends) route as usual, through the slots.
+   */
+  private routeThroughTowers(
+    line: CompositeLine,
+    ends: BoxEnd[],
+    towers: { plan: TowerPlan; spans: ReadonlyMap<string, Point[]> },
+    obstacles: Rect[],
+    remember: (key: string, compute: () => Point[] | null) => Point[] | null
+  ): Point[] | null {
+    const { plan, spans } = towers;
+    const stops: Stop[] = [];
+    line.vertices.forEach((v, i) => {
+      const e = ends[i];
+      if (!e) return;
+      if (v.kind === 'tower') {
+        const t = plan.towers.get(v.towerId);
+        const slot = t?.slots.get(line.id);
+        const heading = t?.headings.get(line.id);
+        if (t && slot && heading !== undefined) {
+          // Its own jog on the legs in and out: its offset across the tower.
+          const lane = (slot.x - t.at.x) * barDir(t.axis).x + (slot.y - t.at.y) * barDir(t.axis).y;
+          stops.push({ kind: 'tower', id: v.towerId, node: { at: slot, heading, lane } });
+          return;
+        }
+      }
+      stops.push(e.port ? { kind: 'port', port: e.port } : { kind: 'point', point: e.point });
+    });
+    if (stops.length < 2) return null;
+
+    // Which consecutive stops are a span with a routed centre, and its lane path.
+    const spanPath = (a: Stop, b: Stop): Point[] | null => {
+      if (a.kind !== 'tower' || b.kind !== 'tower') return null;
+      const span = plan.spans.get(spanKey(a.id, b.id));
+      const centre = span && spans.get(span.key);
+      if (!span || !centre) return null;
+      const [d1, d2] = spanOffsets(plan, span, line.id);
+      const lane = offsetOrthogonal(centre, d1, d2);
+      const path = span.from === a.id ? lane : lane.reverse();
+      return simplify([a.node.at, ...path, b.node.at]);
+    };
+    const paths = stops.slice(1).map((b, i) => spanPath(stops[i], b));
+    const key = JSON.stringify([
+      stops.map((st) =>
+        st.kind === 'port' ? portKey(st.port) : st.kind === 'tower' ? [st.node.at, st.node.heading] : st.point
+      ),
+      paths
+    ]);
+    return remember(`towers|${key}`, () => {
+      const legs: Point[][] = [];
+      let from = 0;
+      paths.forEach((path, i) => {
+        if (!path) return;
+        if (i > from) legs.push(...this.routeRun(stops.slice(from, i + 1), obstacles));
+        legs.push(path);
+        from = i + 1;
+      });
+      if (stops.length - 1 > from) legs.push(...this.routeRun(stops.slice(from), obstacles));
+      return legs.length ? joinLegs(legs) : null;
+    });
+  }
+
+  /** Route a run of stops (no span inside) leg by leg: from a port or tower slot to a port, slot or free end. */
+  private routeRun(stops: Stop[], obstacles: Rect[]): Point[][] {
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const a: Port | RouteNode =
+      first.kind === 'port'
+        ? first.port
+        : first.kind === 'tower'
+          ? first.node
+          : { at: first.point, heading: headingToward(first.point, stopPoint(stops[1])) };
+    const b = last.kind === 'port' ? last.port : last.kind === 'tower' ? last.node : null;
+    const via = stops.slice(1, -1).map((st) => (st.kind === 'tower' ? st.node : stopPoint(st)));
+    if (!b) via.push(stopPoint(last));
+    return this.router.routeLegs(a, via, b, obstacles);
+  }
+
+  /**
+   * Each span's centre route: from tower to tower, leaving and arriving along
+   * their axes, around the boxes. Only for spans whose lines all route
+   * orthogonally (a straight line draws slot to slot).
+   */
+  private spanRoutes(
+    plan: TowerPlan,
+    routingOf: ReadonlyMap<string, LineRouting>,
+    obstacles: Rect[],
+    remember: (span: string, key: string, compute: () => Point[] | null) => Point[] | null
+  ): Map<string, Point[]> {
+    const out = new Map<string, Point[]>();
+    for (const span of plan.spans.values()) {
+      const from = plan.towers.get(span.from);
+      const to = plan.towers.get(span.to);
+      if (!from || !to || !span.lines.every((id) => isOrthogonalRouting(routingOf.get(id) ?? 'straight'))) continue;
+      const a: RouteNode = { at: from.at, heading: span.depart };
+      const b: RouteNode = { at: to.at, heading: span.arrive };
+      const route = remember(span.key, JSON.stringify([a, b]), () =>
+        joinLegs(this.router.routeLegs(a, [], b, obstacles))
+      );
+      if (route) out.set(span.key, route);
     }
-    if (v.kind === 'point') return { point: { x: v.x, y: v.y } };
-    return null; // `rel` bends aren't used by the auto router (phase 1)
+    return out;
+  }
+
+  /**
+   * Every tower to draw: pinned towers at their position with their planned
+   * slots (one with lines, none of them drawn, is left out), and riding towers
+   * placed along their drawn lines — on a shared span's centre route when all
+   * their lines ride the same span, else on their first line.
+   */
+  private towerLayouts(
+    doc: CompositeDocument,
+    towers: ReadonlyMap<string, CompositeTower>,
+    plan: TowerPlan,
+    lines: readonly CompositeLineLayout[],
+    spanRoutes: ReadonlyMap<string, Point[]>
+  ): TowerLayout[] {
+    if (!towers.size) return [];
+    // Every drawn line by the towers it passes, and every tower some line passes.
+    const drawn = new Map<string, CompositeLineLayout[]>();
+    for (const l of lines) {
+      for (const v of l.line.vertices)
+        if (v.kind === 'tower') drawn.set(v.towerId, [...(drawn.get(v.towerId) ?? []), l]);
+    }
+    const used = new Set<string>();
+    for (const line of doc.allLines()) for (const id of line.towerIds()) used.add(id);
+
+    const out: TowerLayout[] = [];
+    for (const tower of towers.values()) {
+      const on = drawn.get(tower.id) ?? [];
+      if (tower.position) {
+        const planned = plan.towers.get(tower.id);
+        const shown = new Set(on.map((l) => l.line.id));
+        const slots = (planned?.order ?? []).flatMap((lineId) => {
+          const at = planned?.slots.get(lineId);
+          return at && shown.has(lineId) ? [{ lineId, at }] : [];
+        });
+        if (!slots.length && used.has(tower.id)) continue;
+        out.push(
+          towerLayout(
+            tower,
+            tower.position,
+            planned?.axis ?? tower.axis ?? 'h',
+            slots,
+            this.towerNames,
+            planned?.spacing
+          )
+        );
+        continue;
+      }
+      const riding = this.ridingTower(tower, towers, plan, on, spanRoutes);
+      // A tower made to ride for this view is drawn as the document's own.
+      const own = doc.getTower(tower.id);
+      if (riding) out.push(own && own !== tower ? { ...riding, tower: own } : riding);
+    }
+    return out;
+  }
+
+  /** A riding tower placed along the drawn lines through it (`lines`), or `null` when none is drawn. */
+  private ridingTower(
+    tower: CompositeTower,
+    towers: ReadonlyMap<string, CompositeTower>,
+    plan: TowerPlan,
+    lines: readonly CompositeLineLayout[],
+    spanRoutes: ReadonlyMap<string, Point[]>
+  ): TowerLayout | null {
+    const indexIn = (l: CompositeLineLayout) =>
+      l.line.vertices.findIndex((v) => v.kind === 'tower' && v.towerId === tower.id);
+    const on = lines.filter((l) => l.handles);
+    if (!on.length) return null;
+
+    // A line's stretch around the tower: the pinned towers before and after it,
+    // with only riding towers between, and how far along it the tower is.
+    const stretch = (l: CompositeLineLayout) => {
+      const vs = l.line.vertices;
+      const i = indexIn(l);
+      let p = i - 1;
+      while (p >= 0 && isRidingVertex(vs[p], towers)) p--;
+      let q = i + 1;
+      while (q < vs.length && isRidingVertex(vs[q], towers)) q++;
+      const a = vs[p];
+      const b = vs[q];
+      if (a?.kind !== 'tower' || b?.kind !== 'tower') return null;
+      if (!plan.towers.has(a.towerId) || !plan.towers.has(b.towerId)) return null;
+      return { key: spanKey(a.towerId, b.towerId), from: a.towerId, fraction: (i - p) / (q - p) };
+    };
+    const first = stretch(on[0]);
+    const shared = first && on.every((l) => stretch(l)?.key === first.key) ? first : null;
+    const span = shared ? plan.spans.get(shared.key) : undefined;
+    const centre = span ? spanRoutes.get(span.key) : undefined;
+
+    let route: Point[];
+    let at: Point | null;
+    if (shared && span && centre) {
+      const f = span.from === shared.from ? shared.fraction : 1 - shared.fraction;
+      route = centre;
+      at = pointAtArc(centre, f * polylineLength(centre))?.at ?? null;
+    } else {
+      route = on[0].points;
+      at = on[0].handles?.vertices[indexIn(on[0])] ?? null;
+    }
+    if (!at) return null;
+    const point = at;
+    const slots = on.flatMap((l) => {
+      const slot = nearestPointOn(l.points, point);
+      return slot ? [{ lineId: l.line.id, at: slot }] : [];
+    });
+    // Its circuits' spacing: the pinned tower its lanes come from, if any.
+    const near = shared?.from ?? stretch(on[0])?.from;
+    const spacing = near ? plan.towers.get(near)?.spacing : undefined;
+    return towerLayout(tower, point, tower.axis ?? axisAt(route, point), slots, this.towerNames, spacing);
+  }
+
+  /**
+   * Resolve a line's vertices against the floating ports: an anchor to its
+   * port, a `point` bend as stored, a `rel` bend against the chord between the
+   * first and last anchored port (the same frame `lineChordFrame` builds from
+   * `handles.vertices`, so an editor's conversion round-trips). Unresolvable
+   * vertices (a missing child or feeder; a `rel` bend without a chord) are `null`.
+   */
+  private resolveFloatingEnds(
+    line: CompositeLine,
+    resolver: PortResolver,
+    towerAt: (towerId: string) => Point | undefined
+  ): BoxEnd[] {
+    const ports = line.vertices.map((v) =>
+      v.kind === 'anchor' ? resolver.resolve(v.instanceId, v.connectionId) : null
+    );
+    const anchored = ports.filter((p): p is Port => !!p);
+    const frame = anchored.length >= 2 ? chordFrame(anchored[0].point, anchored[anchored.length - 1].point) : null;
+    return line.vertices.map((v, i): BoxEnd => {
+      if (v.kind === 'anchor') {
+        const port = ports[i];
+        return port ? { port } : null;
+      }
+      if (v.kind === 'point') return { point: { x: v.x, y: v.y } };
+      if (v.kind === 'rel') return frame ? { point: frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }) } : null;
+      // A pinned tower is a point the route passes; a riding one is placed after routing.
+      const at = towerAt(v.towerId);
+      return at ? { point: at } : null;
+    });
   }
 
   /** Attach the kind's stroke/glyph presentation to a routed floating-line polyline. */
@@ -2243,6 +2746,13 @@ export class CompositeLayoutEngine {
     const members: BundleMember[] = [];
     for (const line of this.linesOf(doc)) {
       if (line.kind === 'demand' || !isOrthogonalRouting(line.routing ?? routingDefault)) continue;
+      // Bends and pinned towers fix the route: no lane to take.
+      if (
+        line.vertices.some(
+          (v) => v.kind === 'point' || v.kind === 'rel' || (v.kind === 'tower' && doc.getTower(v.towerId)?.pinned)
+        )
+      )
+        continue;
       const first = line.vertices[0];
       const last = line.vertices[line.vertices.length - 1];
       if (first?.kind !== 'anchor' || last?.kind !== 'anchor') continue;
@@ -2296,11 +2806,11 @@ export class CompositeLayoutEngine {
   private resolveLines(
     lines: CompositeLine[],
     children: ChildLayout[],
-    defaultRouting: LineRouting | undefined
-  ): CompositeLineLayout[] {
+    defaultRouting: LineRouting | undefined,
+    towers: ReadonlyMap<string, CompositeTower>
+  ): { lines: CompositeLineLayout[]; plan: TowerPlan } {
     const byId = new Map(children.map((c) => [c.instance.id, c]));
-    const out: CompositeLineLayout[] = [];
-    for (const line of lines) {
+    const resolved = lines.map((line) => {
       // First pass: resolve every anchor to its world tip. This also fixes the
       // chord frame that `rel` bends live in — the segment between the line's
       // first and last resolvable anchor, rebuilt each layout so the bends
@@ -2319,28 +2829,41 @@ export class CompositeLayoutEngine {
       });
       const frame = firstAnchor && lastAnchor ? chordFrame(firstAnchor, lastAnchor) : null;
 
-      // Second pass: emit the world polyline in vertex order. `rel` bends without
-      // a frame (fewer than two resolvable anchors) are dropped, mirroring how an
-      // unresolvable anchor is dropped.
-      const points: Point[] = [];
-      line.vertices.forEach((v, i) => {
-        if (v.kind === 'point') {
-          points.push({ x: v.x, y: v.y });
-        } else if (v.kind === 'rel') {
-          if (frame) points.push(frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }));
-        } else {
-          const tip = anchorTips.get(i);
-          if (tip) points.push(tip);
-        }
+      // Second pass: each vertex's world point, `null` when it doesn't resolve
+      // (`rel` bends without a frame, like an unresolvable anchor, are dropped)
+      // or is a riding tower (placed along the drawn line afterwards).
+      const points = line.vertices.map((v, i): Point | null => {
+        if (v.kind === 'point') return { x: v.x, y: v.y };
+        if (v.kind === 'rel') return frame ? frame.toWorld({ t: v.t, ox: v.ox, oy: v.oy }) : null;
+        if (v.kind === 'tower') return towers.get(v.towerId)?.position ?? null;
+        return anchorTips.get(i) ?? null;
       });
-      if (points.length >= 2) {
-        // Apply the drawing style (per-line, else the composite default) to the
-        // resolved world path before decorating, so glyphs sit on the drawn line.
-        const routing = line.routing ?? defaultRouting ?? 'straight';
-        out.push({ ...this.decorateLine(line, routePolyline(points, routing)), ...this.corner(routing) });
-      }
+      return { line, points };
+    });
+
+    const plan = planTowers(
+      towers,
+      resolved.flatMap(({ line, points }) => {
+        const input = towerInput(line, points, towers);
+        return input ? [input] : [];
+      })
+    );
+
+    const out: CompositeLineLayout[] = [];
+    for (const { line, points } of resolved) {
+      const vertexPoints = atSlots(line, points, plan, (p) => p);
+      const drawnPoints = vertexPoints.flatMap((p) => (p ? [p] : []));
+      if (drawnPoints.length < 2) continue;
+      // Apply the drawing style (per-line, else the composite default) to the
+      // resolved world path before decorating, so glyphs sit on the drawn line.
+      const routing = line.routing ?? defaultRouting ?? 'straight';
+      const drawn: CompositeLineLayout = {
+        ...this.decorateLine(line, routePolyline(drawnPoints, routing)),
+        ...this.corner(routing)
+      };
+      out.push(withHandles(drawn, vertexPoints));
     }
-    return out;
+    return { lines: out, plan };
   }
 
   /**
@@ -2447,7 +2970,8 @@ export class CompositeLayoutEngine {
 
   /**
    * Keep line texts readable: move each numeric label and name whose default
-   * slot overlaps another text, a line, a glyph or a child box to the cheapest
+   * slot overlaps another text, a line, a glyph, a tower (and its name) or a
+   * child box to the cheapest
    * clear slot along its line (see `labelCollisions.ts`). Runs after every line
    * is placed, in document order; a text with a clear default slot is untouched.
    */
@@ -2455,7 +2979,8 @@ export class CompositeLayoutEngine {
     lines: CompositeLineLayout[],
     links: CompositeLink[],
     hangers: HangingTieLayout[],
-    children: ChildLayout[]
+    children: ChildLayout[],
+    towers: TowerLayout[] = []
   ): void {
     // Round 1: hanging-tie labels, arranged per box side. A crowded side makes
     // room by lengthening leads (staggered heights); each lead is its own
@@ -2470,6 +2995,10 @@ export class CompositeLayoutEngine {
     for (const h of hangers) {
       rects.push(glyphBox(h.terminus));
       if (h.label) rects.push(hangingLabelBox(h.label));
+    }
+    for (const t of towers) {
+      rects.push(towerGlyphBox(t));
+      if (t.nameLabel) rects.push(t.nameLabel.box);
     }
     const polylines = [...linePolylines, ...hangers.map((h) => h.points)];
 
@@ -2598,7 +3127,8 @@ export function unionLayoutBounds(
   children: readonly ChildLayout[],
   links: readonly CompositeLink[],
   lines: readonly CompositeLineLayout[],
-  hangers: readonly HangingTieLayout[]
+  hangers: readonly HangingTieLayout[],
+  towers: readonly TowerLayout[] = []
 ): Rect {
   let minX = Infinity;
   let minY = Infinity;
@@ -2628,6 +3158,18 @@ export function unionLayoutBounds(
     for (const p of h.points) extend(p);
     if (h.label) {
       const b = hangingLabelBox(h.label);
+      extend({ x: b.x, y: b.y });
+      extend({ x: b.x + b.width, y: b.y + b.height });
+    }
+  }
+
+  for (const t of towers) {
+    for (const p of t.bar) extend(p);
+    const { at, r } = t.circle;
+    extend({ x: at.x - r, y: at.y - r });
+    extend({ x: at.x + r, y: at.y + r });
+    const b = t.nameLabel?.box;
+    if (b) {
       extend({ x: b.x, y: b.y });
       extend({ x: b.x + b.width, y: b.y + b.height });
     }

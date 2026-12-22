@@ -14,9 +14,20 @@
     AddLineCommand,
     RemoveLineCommand,
     UpdateLineCommand,
+    MoveTowersCommand,
+    UpdateTowerCommand,
+    BatchCommand,
+    CompositeTower,
+    addTowerOnLineCommand,
+    attachLineToTowerCommand,
+    detachLineFromTowerCommand,
+    pinTowerCommand,
+    removeTowerCommand,
     DiagramInstance,
     CompositeLine,
     chordFrame,
+    lineChordFrame,
+    relativeBends,
     newId,
     tallyComposite,
     type CompositeDocument,
@@ -25,20 +36,21 @@
     type ChildLayout,
     type ChordFrame,
     type CompositeLineLayout,
+    type LineHandles,
     type LineVertexJson,
     type LineNamePlacement,
     type LabelAnchor,
     type Rect,
     type SearchHit,
-    type CompositeFacet,
+    type FilterScopes,
     type FilterSelection,
-    DEFAULT_COMPOSITE_FACETS,
+    applyFilter,
     clearFacets,
-    dataFacets,
+    discoverFilterScopes,
     facetsHiding,
+    filterVisibility,
     keepKnownFacets,
-    filterLayout,
-    visibleChildIds
+    scopeFacetList
   } from '@sld-kit/core';
   import { sldLibrary } from '$lib/stores/sldLibrary';
   import { sldEditorSettings } from '$lib/stores/sldEditorSettings';
@@ -97,30 +109,36 @@
   $: fullLayout = engine.layout($docStore);
 
   // ── Layer filter: view state, never saved ─────────────────────────────────
-  // The canvas gets `layout`: only the diagrams the filter shows, hidden ones
-  // keeping their spots. Search and the filter itself see `fullLayout`, so
-  // they still cover every diagram. The filter opens in a side sheet (the
-  // toolbar button only reports the press: its `external` mode).
-  // The facets come from the data: voltage and substation (core's defaults),
-  // then one per property found in the diagrams' `meta.data` (core
-  // `dataFacets`), so a library with its own tags filters by those. A pick in
-  // a facet that's gone (a property no diagram has any more) is dropped.
-  let FILTER_FACETS: CompositeFacet[];
-  $: FILTER_FACETS = [...DEFAULT_COMPOSITE_FACETS, ...dataFacets(fullLayout.children)];
+  // The canvas gets `layout`: what the filter shows, hidden things keeping
+  // their spots. Search and the filter itself see `fullLayout`, so they still
+  // cover everything. The filter opens in a side sheet (the toolbar button
+  // only reports the press: its `external` mode).
+  // The facets come from the data, per kind of entity (core
+  // `discoverFilterScopes`): diagrams by voltage, substation and their
+  // `meta.data`; positions by type, state and data; lines by kind and data;
+  // bus bars, connections and towers by data. A diagram facet hides diagrams,
+  // any other hides its entities in place (a position takes its connections
+  // and the lines on them), never the diagram. A pick in a facet that's gone
+  // (a property nothing has any more) is dropped.
+  let scopes: FilterScopes;
+  $: scopes = discoverFilterScopes(fullLayout);
   let picks: FilterSelection = {};
-  $: filter = keepKnownFacets(picks, FILTER_FACETS);
+  $: filter = keepKnownFacets(picks, scopeFacetList(scopes));
   let filterOpen = false;
   // Another composite in place of this one, other data: start unfiltered.
   const resetFilter = (_doc: CompositeDocument) => (picks = {});
   $: resetFilter(doc);
-  $: visibleIds = visibleChildIds(fullLayout.children, FILTER_FACETS, filter);
-  $: layout = filterLayout(fullLayout, visibleIds);
+  $: hiding = filterVisibility(fullLayout, scopes, filter);
+  $: visibleIds = hiding.children;
+  $: layout = applyFilter(fullLayout, hiding);
   $: hiddenIds = visibleIds
     ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds?.has(id)))
     : null;
   // The filter hid the selection: let go of it.
   $: if (visibleIds && selectedId && !visibleIds.has(selectedId)) selectedId = null;
-  $: if (visibleIds && selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) selectedLineId = null;
+  $: if (hiding.lines && selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId))
+    selectedLineId = null;
+  $: if (hiding.towers && selectedTowerId && hiding.towers.has(selectedTowerId)) selectedTowerId = null;
   // Asset legend: position counts over every resolved child, re-derived on each
   // mutation (import, delete, undo/redo) because it reads the store.
   $: tally = tallyComposite($docStore, { category: commissioningCategory });
@@ -157,7 +175,7 @@
     // Hidden by the filter: clear the facets that hide it first.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId))
-      picks = clearFacets(filter, facetsHiding(child, FILTER_FACETS, filter));
+      picks = clearFacets(filter, facetsHiding(child, scopes.diagram, filter));
     selectedId = hit.instanceId;
     selectedLineId = null;
     selectedLinkId = null;
@@ -169,6 +187,9 @@
   }
   let selectedLineId: string | null = null;
   let selectedLinkId: string | null = null;
+  // A selected transmission tower: its panel renames, detaches, pins and
+  // deletes it (Delete too; its lines stay), and it drags (see Towers below).
+  let selectedTowerId: string | null = null;
   let importOpen = false;
 
   // ── Draw-line tool ──────────────────────────────────────────────────────────
@@ -187,7 +208,9 @@
   onDestroy(unsubStack);
 
   $: canEdit = userRole !== 'viewer';
-  $: hasSelection = selectedId !== null || selectedLineId !== null;
+  $: hasSelection = selectedId !== null || selectedLineId !== null || selectedTowerId !== null;
+  // Drop a tower that no longer exists (deleted, an undone add).
+  $: if (selectedTowerId && !$docStore.getTower(selectedTowerId)) selectedTowerId = null;
 
   function run(cmd: Command<CompositeDocument>) {
     stack.execute(cmd, doc);
@@ -195,21 +218,153 @@
 
   // ── Selection ──────────────────────────────────────────────────────────────
   function clearSelection() {
+    selectedTowerId = null;
     selectedId = null;
     selectedLineId = null;
     selectedLinkId = null;
   }
 
   function handleLineDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
+    if (towerMode) return towerOnLine(e.detail.id, e.detail.event);
     selectedLineId = e.detail.id;
     selectedId = null;
     selectedLinkId = null;
+    selectedTowerId = null;
   }
 
   function handleLinkDown(e: CustomEvent<{ connectionId: string; event: PointerEvent }>) {
     selectedLinkId = e.detail.connectionId;
     selectedId = null;
     selectedLineId = null;
+    selectedTowerId = null;
+  }
+
+  // ── Towers ─────────────────────────────────────────────────────────────────
+  // Between two towers a route belongs to the towers: drag a tower to re-route
+  // it (a riding one is pinned where it's dropped). Tower mode: click a line to
+  // add a tower on it (carrying every circuit of a shared stretch), or, with a
+  // tower selected, to attach the line to it. Drawing a line, click a tower to
+  // pass it. An attached or passed line goes through the tower (core pins a
+  // riding one where it's drawn).
+  let towerMode = false;
+  let towerDrag: { id: string; startClient: Point; from: Point; before: Point | null; moved: boolean } | null = null;
+  let hint: string | null = null;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  function flash(text: string) {
+    hint = text;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => (hint = null), 2500);
+  }
+  onDestroy(() => clearTimeout(hintTimer));
+
+  $: selectedTower = selectedTowerId ? $docStore.getTower(selectedTowerId) : undefined;
+  $: towerLines = selectedTower ? $docStore.linesThrough(selectedTower.id) : [];
+
+  function toggleTowerMode() {
+    towerMode = !towerMode;
+    if (towerMode && drawActive) toggleDraw();
+    if (!towerMode) selectedTowerId = null;
+  }
+
+  function nextTowerName(): string {
+    let n = 0;
+    for (const t of doc.allTowers()) {
+      const m = /^T-(\d+)$/.exec(t.name ?? '');
+      if (m) n = Math.max(n, Number(m[1]));
+    }
+    return `T-${n + 1}`;
+  }
+
+  /** Tower mode, a line clicked: attach it to the selected tower, or add a new tower on it. */
+  function towerOnLine(lineId: string, event: PointerEvent) {
+    if (!canEdit) return;
+    const at = canvas.clientToSvg(event.clientX, event.clientY);
+    if (selectedTowerId) {
+      const cmd = attachLineToTowerCommand(doc, fullLayout, lineId, selectedTowerId, at);
+      if (!cmd) return flash('That line already passes this tower');
+      return run(cmd);
+    }
+    const tower = new CompositeTower(newId(), nextTowerName());
+    const cmd = addTowerOnLineCommand(doc, fullLayout, lineId, tower, at);
+    if (!cmd) return;
+    run(cmd);
+    selectedTowerId = tower.id;
+  }
+
+  function handleTowerDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
+    const { id, event } = e.detail;
+    const drawn = layout.towers?.find((t) => t.tower.id === id);
+    if (!drawn) return;
+    if (drawActive) {
+      if (draftVertices.length === 0) return flash('Start the line on a feeder, then click towers to pass them');
+      if (draftVertices.some((v) => v.kind === 'tower' && v.towerId === id))
+        return flash('The line already passes this tower');
+      draftPoints = [...draftPoints, drawn.at];
+      draftVertices = [...draftVertices, { kind: 'tower', towerId: id }];
+      return;
+    }
+    selectedTowerId = id;
+    selectedId = null;
+    selectedLineId = null;
+    selectedLinkId = null;
+    const tower = doc.getTower(id);
+    if (!canEdit || !tower) return;
+    if (tower.locked) return flash(`${tower.name ?? 'This tower'} is locked`);
+    towerDrag = {
+      id,
+      startClient: { x: event.clientX, y: event.clientY },
+      from: { ...(tower.position ?? drawn.at) },
+      before: tower.position ? { ...tower.position } : null,
+      moved: false
+    };
+    window.addEventListener('pointermove', onTowerDragMove);
+    window.addEventListener('pointerup', onTowerDragUp);
+  }
+
+  function onTowerDragMove(e: PointerEvent) {
+    if (!towerDrag) return;
+    const p0 = canvas.clientToSvg(towerDrag.startClient.x, towerDrag.startClient.y);
+    const p1 = canvas.clientToSvg(e.clientX, e.clientY);
+    if (!towerDrag.moved && Math.hypot(p1.x - p0.x, p1.y - p0.y) < 2) return;
+    towerDrag.moved = true;
+    doc.setTowerPosition(towerDrag.id, { x: towerDrag.from.x + p1.x - p0.x, y: towerDrag.from.y + p1.y - p0.y });
+  }
+
+  function onTowerDragUp() {
+    window.removeEventListener('pointermove', onTowerDragMove);
+    window.removeEventListener('pointerup', onTowerDragUp);
+    const drag = towerDrag;
+    towerDrag = null;
+    const after = drag?.moved ? doc.getTower(drag.id)?.position : undefined;
+    if (!drag || !after) return;
+    // Back to where it was, so the command is the one change (undo lets a riding tower ride again).
+    doc.setTowerPosition(drag.id, drag.before ?? undefined);
+    run(new MoveTowersCommand([{ id: drag.id, before: drag.before, after: { ...after } }]));
+  }
+
+  /** One undoable edit of the selected tower's own fields. */
+  function updateTower(label: string, patch: Record<string, unknown>) {
+    if (!selectedTower) return;
+    const before = selectedTower.toJSON();
+    run(new UpdateTowerCommand(label, before, { ...before, ...patch }));
+  }
+
+  function renameTower(e: Event) {
+    const name = (e.currentTarget as HTMLInputElement).value.trim();
+    if (name !== (selectedTower?.name ?? '')) updateTower('Rename tower', { name: name || undefined });
+  }
+
+  function togglePin() {
+    if (!selectedTower) return;
+    if (selectedTower.pinned) return updateTower('Unpin tower', { x: undefined, y: undefined, locked: undefined });
+    const cmd = pinTowerCommand(doc, fullLayout, selectedTower.id);
+    if (cmd) run(cmd);
+  }
+
+  function detachLine(lineId: string) {
+    if (!selectedTowerId) return;
+    const cmd = detachLineFromTowerCommand(doc, lineId, selectedTowerId);
+    if (cmd) run(cmd);
   }
 
   // ── Diagram-name label ───────────────────────────────────────────────────────
@@ -298,6 +453,7 @@
     selectedId = id;
     selectedLineId = null;
     selectedLinkId = null;
+    selectedTowerId = null;
     if (!canEdit) return;
     const inst = doc.getChild(id);
     if (!inst) return;
@@ -410,34 +566,10 @@
   // pointer maths below works in world coords; we convert to/from `rel` only at
   // the anchor chord, using the same helper the core layout engine resolves with.
 
-  /** The chord frame (first→last anchor) for a set of vertices given their aligned
-   *  resolved world points, or null when there aren't two distinct anchored ends. */
-  function frameFor(vertices: LineVertexJson[], points: Point[]): ChordFrame | null {
-    if (points.length !== vertices.length) return null;
-    let first = -1;
-    let last = -1;
-    vertices.forEach((v, i) => {
-      if (v.kind === 'anchor') {
-        if (first < 0) first = i;
-        last = i;
-      }
-    });
-    if (first < 0 || first === last) return null;
-    return chordFrame(points[first], points[last]);
-  }
-
-  /** Rewrite a line's free `point` bends to `rel` against its anchor chord; a no-op
-   *  when the line lacks two anchored ends (bends stay absolute). */
-  function relativize(vertices: LineVertexJson[], points: Point[]): LineVertexJson[] {
-    const frame = frameFor(vertices, points);
-    if (!frame) return vertices;
-    return vertices.map((v, i) => (v.kind === 'point' ? { kind: 'rel', ...frame.toRel(points[i]) } : v));
-  }
-
-  /** The live resolved layout for a line already in the doc, if its vertices ↔ points map 1:1. */
-  function resolvedLine(id: string): CompositeLineLayout | null {
+  /** The live layout of a line already in the doc, with its vertices' world points (`handles`). */
+  function resolvedLine(id: string): (CompositeLineLayout & { handles: LineHandles }) | null {
     const rl = layout.lines.find((l) => l.line.id === id);
-    return rl && rl.points.length === rl.line.vertices.length ? rl : null;
+    return rl?.handles ? (rl as CompositeLineLayout & { handles: LineHandles }) : null;
   }
 
   // One-time upgrade on open: rewrite any legacy absolute (`point`) bends on lines
@@ -448,15 +580,15 @@
     for (const line of doc.allLines()) {
       if (!line.vertices.some((v) => v.kind === 'point')) continue;
       const rl = resolvedLine(line.id);
-      if (!rl) continue;
-      const next = relativize(line.vertices, rl.points);
-      if (next !== line.vertices) doc.setLineVertices(line.id, next);
+      if (!rl || !lineChordFrame(line.vertices, rl.handles.vertices)) continue;
+      doc.setLineVertices(line.id, relativeBends(line.vertices, rl.handles.vertices));
     }
   });
 
   // ── Draw line ────────────────────────────────────────────────────────────
   function toggleDraw() {
     drawActive = !drawActive;
+    if (drawActive) towerMode = false;
     draftVertices = [];
     draftPoints = [];
     clearSelection();
@@ -482,22 +614,31 @@
       ? a.x === b.x && a.y === b.y
       : a.kind === 'anchor' && b.kind === 'anchor'
         ? a.instanceId === b.instanceId && a.connectionId === b.connectionId
-        : false;
+        : a.kind === 'tower' && b.kind === 'tower'
+          ? a.towerId === b.towerId
+          : false;
   }
 
   function handleDrawCommit() {
     // The double-click that finishes drawing also fires two clicks at the same
     // spot; collapse consecutive duplicate vertices before committing. `draftPoints`
     // holds each vertex's world position (1:1 with `draftVertices`), so filter both
-    // in lockstep to keep them aligned for `relativize`.
+    // in lockstep to keep them aligned for `relativeBends`.
     const keep = draftVertices
       .map((_, i) => i)
       .filter((i) => i === 0 || !sameVertex(draftVertices[i], draftVertices[i - 1]));
     const vertices = keep.map((i) => draftVertices[i]);
     const points = keep.map((i) => draftPoints[i]);
+    // A line passes a tower, never ends on one: keep drawing to its far end.
+    if (vertices[vertices.length - 1]?.kind === 'tower') return;
     if (vertices.length >= 2) {
-      const line = new CompositeLine(newId(), relativize(vertices, points));
-      run(new AddLineCommand(line));
+      const line = new CompositeLine(newId(), relativeBends(vertices, points));
+      // A riding tower the line passes is pinned where it's drawn, so the line goes through it.
+      const pins = vertices.flatMap((v) =>
+        v.kind === 'tower' ? (pinTowerCommand(doc, fullLayout, v.towerId) ?? []) : []
+      );
+      const add = new AddLineCommand(line);
+      run(pins.length ? new BatchCommand('Add line', [...pins, add]) : add);
       selectedLineId = line.id;
       selectedId = null;
     }
@@ -549,15 +690,15 @@
     const { id, index, event } = e.detail;
     const line = doc.getLine(id);
     const rl = resolvedLine(id);
-    // Handles only render when vertices ↔ points map 1:1, so `rl` is present here.
+    // Handles only render when every vertex resolves, so `rl` is present here.
     if (!line || !rl) return;
     const snapshot = line.vertices.map((v) => ({ ...v }));
     lineDrag = {
       id,
       index,
       startClient: { x: event.clientX, y: event.clientY },
-      startWorld: rl.points[index],
-      frame: frameFor(line.vertices, rl.points),
+      startWorld: rl.handles.vertices[index],
+      frame: lineChordFrame(line.vertices, rl.handles.vertices),
       base: snapshot,
       commitBefore: snapshot,
       moved: false,
@@ -582,7 +723,7 @@
     const commitBefore = line.vertices.map((v) => ({ ...v }));
     // A new bend is a free `point`, never an anchor, so the anchor chord is
     // unchanged by the insert — the pre-insert frame stays valid.
-    const frame = frameFor(line.vertices, rl.points);
+    const frame = lineChordFrame(line.vertices, rl.handles.vertices);
     const inserted: LineVertexJson = frame
       ? { kind: 'rel', ...frame.toRel(point) }
       : { kind: 'point', x: point.x, y: point.y };
@@ -671,6 +812,12 @@
 
   // ── Delete ─────────────────────────────────────────────────────────────────
   function deleteSelection() {
+    if (selectedTowerId) {
+      const cmd = removeTowerCommand(doc, selectedTowerId);
+      if (cmd) run(cmd);
+      selectedTowerId = null;
+      return;
+    }
     if (selectedLineId) {
       run(new RemoveLineCommand(selectedLineId));
       selectedLineId = null;
@@ -710,6 +857,8 @@
         drawActive = false;
         draftVertices = [];
         draftPoints = [];
+      } else if (towerMode && !selectedTowerId) {
+        towerMode = false;
       } else {
         clearSelection();
       }
@@ -732,6 +881,7 @@
     {selectedId}
     {selectedLineId}
     {selectedLinkId}
+    {selectedTowerId}
     drawMode={drawActive}
     {snapTargets}
     {draftPoints}
@@ -751,6 +901,7 @@
     on:clearselection={clearSelection}
     on:linedown={handleLineDown}
     on:linkdown={handleLinkDown}
+    on:towerdown={handleTowerDown}
     on:linevertexdown={handleLineVertexDown}
     on:linesegmentdown={handleLineSegmentDown}
     on:linevertexdelete={handleLineVertexDelete}
@@ -784,6 +935,75 @@
     </div>
   {/if}
 
+  {#if canEdit}
+    <!-- Towers: a mode for adding and attaching them, a hint, and the selected tower's panel. -->
+    <div class="absolute right-4 top-4 z-10 flex w-64 flex-col items-end gap-2 text-sm">
+      <button
+        class="select-none rounded-full border border-border px-4 py-1.5 font-medium shadow-lg backdrop-blur-sm {towerMode
+          ? 'bg-primary text-primary-foreground'
+          : 'bg-background/90 hover:bg-accent'}"
+        aria-pressed={towerMode}
+        title="Towers: click a line to add a tower on it; select a tower, then click lines to attach them"
+        on:click={toggleTowerMode}
+      >
+        Tower mode
+      </button>
+      {#if hint || towerMode}
+        <p class="rounded-md bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow backdrop-blur-sm">
+          {hint ??
+            (selectedTower
+              ? `Click a line to attach it to ${selectedTower.name ?? 'the tower'} · drag the tower to re-route`
+              : 'Click a line to add a tower on it · click a tower to select it · Esc to stop')}
+        </p>
+      {/if}
+      {#if selectedTower}
+        <div class="w-full space-y-3 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur-sm">
+          <div class="text-xs text-muted-foreground">
+            Tower · {selectedTower.pinned ? 'pinned' : 'rides its lines'}
+          </div>
+          <label class="block space-y-1">
+            <span class="text-xs text-muted-foreground">Code</span>
+            {#key selectedTower.id + (selectedTower.name ?? '')}
+              <input
+                class="w-full rounded-md border border-border bg-background px-2 py-1"
+                value={selectedTower.name ?? ''}
+                placeholder="e.g. T-32"
+                on:change={renameTower}
+              />
+            {/key}
+          </label>
+          <div class="space-y-1">
+            <div class="text-xs text-muted-foreground">
+              Carries {towerLines.length}
+              {towerLines.length === 1 ? 'circuit' : 'circuits'}
+            </div>
+            {#each towerLines as line (line.id)}
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate">{line.name ?? 'Unnamed line'}</span>
+                <button
+                  class="text-xs text-muted-foreground hover:text-foreground"
+                  title="Detach this line from the tower"
+                  on:click={() => detachLine(line.id)}>Detach</button
+                >
+              </div>
+            {/each}
+          </div>
+          <div class="flex gap-2">
+            <button
+              class="flex-1 rounded-md border border-border px-2 py-1 hover:bg-accent disabled:opacity-50"
+              disabled={selectedTower.locked}
+              on:click={togglePin}>{selectedTower.pinned ? 'Unpin' : 'Pin here'}</button
+            >
+            <button
+              class="flex-1 rounded-md border border-border px-2 py-1 text-destructive hover:bg-accent"
+              on:click={deleteSelection}>Delete</button
+            >
+          </div>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
   {#if $sldEditorSettings.showLegend}
     <!-- Pinned top-left (the link chip is top-centre); scrolls when taller than the canvas. -->
     <div class="absolute left-4 top-4 z-10 flex max-h-[calc(100%-7rem)] max-w-[calc(100%-2rem)]">
@@ -813,7 +1033,7 @@
     labels={SLD_COMPOSITE_TOOLBAR_LABELS}
     exportLabels={SLD_EXPORT_LABELS}
     search={{ layout: fullLayout, hiddenIds }}
-    filter={{ layout: fullLayout, facets: FILTER_FACETS, value: filter, external: true, active: filterOpen }}
+    filter={{ layout: fullLayout, scopes, value: filter, external: true, active: filterOpen }}
     on:filteropen={() => (filterOpen = !filterOpen)}
     on:searchpick={(e) => pickSearchHit(e.detail)}
     on:import={() => (importOpen = true)}
@@ -838,16 +1058,12 @@
   <Sheet.Content side="right" class="flex w-80 flex-col gap-0 p-0 sm:max-w-sm">
     <Sheet.Header class="space-y-1 border-b border-border p-4 pr-10">
       <Sheet.Title>Layers</Sheet.Title>
-      <Sheet.Description>Show only the diagrams that match. Nothing moves, and nothing is saved.</Sheet.Description>
+      <Sheet.Description
+        >Show only the diagrams, positions, lines… that match. Nothing moves, and nothing is saved.</Sheet.Description
+      >
     </Sheet.Header>
     <div class="min-h-0 flex-1">
-      <FilterPanel
-        layout={fullLayout}
-        facets={FILTER_FACETS}
-        value={filter}
-        framed={false}
-        on:change={(e) => (picks = e.detail)}
-      />
+      <FilterPanel layout={fullLayout} {scopes} value={filter} framed={false} on:change={(e) => (picks = e.detail)} />
     </div>
   </Sheet.Content>
 </Sheet.Root>

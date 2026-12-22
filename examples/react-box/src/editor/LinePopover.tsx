@@ -21,6 +21,10 @@ export interface LinePopoverProps {
   kinds: { kind: CompositeLineKind; label: string }[];
   /** Apply every edit as one undoable step (`data` undefined clears the ratings; an empty name unnames). */
   onApply: (kind: CompositeLineKind, data: LineRatingData | undefined, name: LineName) => void;
+  /** The transmission towers it passes, in route order (`CompositeDocument.towersOf`). */
+  towers?: { id: string; name: string }[];
+  /** A tower in that list was clicked: select it. */
+  onPickTower?: (id: string) => void;
   onClose: () => void;
 }
 
@@ -81,7 +85,16 @@ const toNum = (s: string): number | undefined => {
  * the core layout itself, placed along / beside / across the line; "start" and
  * "above" follow the reading direction, so the name stays put when boxes swap.
  */
-export function LinePopover({ anchor, onDetach, line, kinds, onApply, onClose }: LinePopoverProps) {
+export function LinePopover({
+  anchor,
+  onDetach,
+  line,
+  kinds,
+  onApply,
+  towers = [],
+  onPickTower,
+  onClose
+}: LinePopoverProps) {
   const ratings = (line.data as LineRatingData | undefined)?.ratings;
   const [kind, setKind] = useState<CompositeLineKind>(line.kind);
   const [capacity, setCapacity] = useState<string[]>(() => [0, 1, 2, 3].map((i) => toField(ratings?.capacity?.[i])));
@@ -180,6 +193,26 @@ export function LinePopover({ anchor, onDetach, line, kinds, onApply, onClose }:
             </div>
           )}
         </div>
+
+        {towers.length > 0 && (
+          <div className="mt-3 border-t border-border pt-3 text-xs">
+            <p className="mb-1 text-muted-foreground">Towers, in route order</p>
+            <div className="flex flex-wrap items-center gap-1">
+              {towers.map((t, i) => (
+                <span key={t.id} className="flex items-center gap-1">
+                  {i > 0 && <span className="text-muted-foreground">→</span>}
+                  <button
+                    type="button"
+                    onClick={() => onPickTower?.(t.id)}
+                    className="rounded border border-border px-1.5 py-0.5 font-mono hover:bg-accent"
+                  >
+                    {t.name}
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 flex justify-end gap-2 text-xs">
           <button type="button" onClick={onClose} className="rounded-md border border-border px-2 py-1 hover:bg-accent">

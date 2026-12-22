@@ -39,12 +39,41 @@ Two external endpoints in different children that carry the **same connection id
 
 A [`CompositeLine`](@core#CompositeLine) is a polyline whose ends can anchor to children's feeders, so it follows them when they move. When a line anchors a connection id, it replaces the automatic link for that id. Its `routing` is `straight` (vertices as stored), `orthogonal` (axis-aligned runs that detour around boxes) or `curved` (the orthogonal route with rounded bends).
 
+A line's free vertices are its bends, and every routing passes through them: `orthogonal` and `curved` leave each end along its side, then route stretch by stretch through each bend in order. Store a bend as `rel` (relative to the line's two anchored ends) so it follows the boxes when they move. An editor draws its handles from the layout's [`handles`](@core#LineHandles), which has one point per vertex and one per segment, and turns a dragged point back into a `rel` bend with [`lineChordFrame`](@core#lineChordFrame). [`relativeBends`](@core#relativeBends) converts a freshly drawn line's `point` bends the same way.
+
 A line can carry its own name, placed by the layout so the screen and the export agree:
 
 ```ts
 const link = layout.links.find((l) => l.connectionId === 'south-west-1')!;
 stack.execute(new AddLineCommand(CompositeLine.fromLink(link, { name: 'L-400 kV West-South 1' })), composite);
 ```
+
+## Towers and double circuits
+
+Two circuits often share one row of transmission towers (a double circuit) for part of their route, then split towards different substations. A [`CompositeTower`](@core#CompositeTower) is that tower: an asset with an id, a `name` (its code, such as `T-32`) and a `data` channel. A line lists the towers it passes, in order, as `tower` vertices; which lines a tower carries is derived ([`linesThrough`](@core#CompositeDocument)).
+
+- A **pinned** tower has a position, and the lines through it pass there, crossing its bar along the tower's `axis` (stored, or derived from where its lines come from and go). Lines that share two consecutive pinned towers run side by side between them, one lane apart, in the order with the fewest crossings (or the tower's stored `circuitOrder`).
+- A **riding** tower has no position: it is spaced evenly along its lines between the pinned towers around it, and never bends a route. So every tower of a line can be drawn without fixing each one.
+
+```ts
+// Put a pinned tower on a line where the user clicked, as one undo step.
+stack.execute(addTowerOnLineCommand(composite, layout, 'l1', new CompositeTower('t1', 'T-1'), at), composite);
+// Run a second circuit through it.
+stack.execute(attachLineToTowerCommand(composite, layout, 'l2', 't1'), composite);
+```
+
+[`detachLineFromTowerCommand`](@core#detachLineFromTowerCommand) and [`removeTowerCommand`](@core#removeTowerCommand) (which also drops the tower from its lines) complete the set; [`UpdateTowerCommand`](@core#UpdateTowerCommand) renames, pins, unpins, turns, locks or reorders a tower, and [`MoveTowersCommand`](@core#MoveTowersCommand) moves towers.
+
+Between two towers, the route belongs to the towers: to re-route that stretch, move the towers and the lines follow. So the helpers keep every line through a tower passing it:
+
+- adding a tower on a stretch that several circuits share between two towers attaches all of them, and pins it in the middle of their lanes;
+- attaching a line to a riding tower pins the tower where it is drawn, and so does [`pinTowerCommand`](@core#pinTowerCommand), for a line drawn through one;
+- a move with `before: null` pins a riding tower where it's dropped;
+- a line's [`handles`](@core#LineHandles) mark the segments between two towers (`betweenTowers`), where an editor offers no bend. Both canvases leave the add-bend handle off there. The layout draws each tower in [`layout.towers`](@core#TowerLayout): a bar across its circuits with an open circle in the middle, and its name.
+
+The lanes keep the spacing of the box ports the circuits leave from together, so they run straight out of the box. Tower positions are box-view coordinates: in a detail view spread apart with `detailSpread`, every tower rides its lines instead.
+
+> [!NOTE] In CIM terms a tower is an IEC 61968 `Tower` asset whose `Asset.PowerSystemResources` are the segments of the lines through it ([`@sld-kit/cim`](/docs/cim/guides/assets/) exports it that way). In PowerFactory, lines sharing consecutive towers are a line coupling on that stretch. The electrical coupling between circuits is not modelled.
 
 ## Box view
 
@@ -103,3 +132,53 @@ When the data changes, a pick can belong to a facet that no longer exists. [`kee
 
 > [!TIP]
 > Treat `meta.data` as read-only and replace the object to change it. Facets remember each object they read, so a change made in place isn't seen.
+
+### Filtering positions, lines and towers
+
+Every entity carries `data`, not only the children: the bus bars, positions and connections in each drawing, the composite's lines and its towers. [`discoverFilterScopes`](@core#discoverFilterScopes) finds facets for each kind of entity (a **scope**), so a position's properties filter positions and a line's filter lines:
+
+```ts
+import {
+  CompositeLayoutEngine,
+  applyFilter,
+  discoverFilterScopes,
+  filterVisibility,
+  scopedFacetOptions
+} from '@sld-kit/core';
+
+const layout = new CompositeLayoutEngine().layout(composite);
+const scopes = discoverFilterScopes(layout);
+
+// Hide every bay that isn't a line bay, and every line that isn't a cable.
+const selection = { 'position:type': ['line'], 'line:kind': ['cable'] };
+
+// What a filter UI lists: one group per scope, each facet with its counts.
+const groups = scopedFacetOptions(layout, scopes, selection);
+
+// What the canvas draws: the matching entities, nothing moved.
+const shown = applyFilter(layout, filterVisibility(layout, scopes, selection));
+```
+
+Each scope has the facets on the fields core defines, then one per property of its entities' `data`:
+
+| Scope        | Built-in facets                                      | Keys                                   |
+| ------------ | ---------------------------------------------------- | -------------------------------------- |
+| `diagram`    | `voltage`, `substation` (`DEFAULT_COMPOSITE_FACETS`) | `voltage`, `data.region`               |
+| `busbar`     | none                                                 | `busbar:data.busId`                    |
+| `position`   | `type`, `state` (`open` / `closed`)                  | `position:type`, `position:data.owner` |
+| `connection` | none                                                 | `connection:data.cable`                |
+| `line`       | `kind`                                               | `line:kind`, `line:data.owner`         |
+| `tower`      | none                                                 | `tower:data.material`                  |
+
+Pass `builtIns` to replace a scope's built-ins (`[]` drops them) and `exclude` to leave a whole scope out. A scope with nothing to filter by comes back empty, so a UI shows only what there is. Keys are namespaced by scope, so one flat selection holds every scope, and the diagram keys are the same as with `dataFacets`.
+
+What a pick hides:
+
+- **A diagram facet** hides children, as [`filterLayout`](@core#filterLayout) does.
+- **Any other facet** hides its entities **in place**: the child stays where it is, and so does everything else in its drawing.
+- **Hiding goes down.** A hidden bus bar or position takes the connections touching it. A hidden connection takes the lines and auto-links on it, its hanging load and its snap tip. A tower goes with its last line.
+- **Hiding never goes up.** A substation whose positions are all hidden still shows; only diagram facets hide substations.
+
+In box view the positions themselves aren't drawn, so a position facet shows there through what it takes with it (lines, hanging loads), and inside opened drawings. Counts in `scopedFacetOptions` cover the entities on the children the diagram facets show, so they match what can be on screen. [`scopeFacetList`](@core#scopeFacetList) lists every scope's facets, for `keepKnownFacets` and `activeFilterCount`. `CompositeSvgExporter` takes the same `filter` (a `filterVisibility` result).
+
+The adapters' `FilterPanel` and `CompositeFilter` take `scopes` and draw one group per scope; `labels.scopes` words the headings. Each facet in them can select or deselect all its values at once ([`pickFacetValues`](@core#pickFacetValues)). A facet with more than five values gets a search box, and while you search, those buttons act only on the values it matches.

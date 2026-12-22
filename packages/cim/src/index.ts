@@ -11,6 +11,7 @@ export {
   type CimAssetData,
   type CimData,
   type CimDeviceData,
+  type CimTowerData,
   type CimName,
   type CimObjectData,
   type CimScalar

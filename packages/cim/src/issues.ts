@@ -183,6 +183,12 @@ export const CIM_ISSUES = [
       "A composite child (`elementId`) has no layout or wasn't exported, so the composite's diagram leaves it out. Without an element, the composite was laid out as boxes and has no diagram."
   },
   {
+    code: 'CIM062',
+    title: 'Tower line not exported',
+    description:
+      "A line through the tower (`params.lineId`) doesn't join two exported feeders, so it has no ACLineSegment and the tower (`elementId`) doesn't list it."
+  },
+  {
     code: 'CIM070',
     title: 'Asset on a device the bay lacks',
     description:

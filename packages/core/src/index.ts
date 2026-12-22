@@ -71,6 +71,7 @@ export { connectionPath } from './layout/paths';
 export { detectCrossings } from './layout/crossings';
 export {
   LayoutEngine,
+  filterDiagramLayout,
   type DiagramLayout,
   type ElementGeometry,
   type BusBarGeometry,
@@ -110,11 +111,26 @@ export { Transform2D } from './layout/Transform2D';
 export { type DocumentResolver, MapResolver } from './composite/DocumentResolver';
 export { DiagramInstance, type DiagramInstanceOptions, type LabelPlacement } from './composite/DiagramInstance';
 export { CompositeLine, type LineName, type LinkEnds } from './composite/CompositeLine';
+export { CompositeTower } from './composite/CompositeTower';
+export {
+  removeTowerCommand,
+  addTowerOnLineCommand,
+  attachLineToTowerCommand,
+  detachLineFromTowerCommand,
+  pinTowerCommand
+} from './composite/towers';
 export { orthogonalizePolyline, routePolyline, isOrthogonalRouting } from './composite/routing';
-export { chordFrame, type ChordFrame, type RelCoord } from './composite/lineFrame';
+export { chordFrame, lineChordFrame, relativeBends, type ChordFrame, type RelCoord } from './composite/lineFrame';
 // Floating-connector box router (promoted from the react-box example).
 export { Port, SIDE_VECTORS, sideAxis, sideFromAngle, rotateSide, facingSide, type BoxSide } from './composite/ports';
-export { OrthogonalRouter, type OrthogonalRouterOptions, type RouteOptions } from './composite/OrthogonalRouter';
+export {
+  joinLegs,
+  OrthogonalRouter,
+  type OrthogonalRouterOptions,
+  type RouteOptions,
+  type RouteNode
+} from './composite/OrthogonalRouter';
+export { type TowerLayout, type TowerNameLayout } from './composite/towerLayout';
 export { PortResolver, feederKey, type PortResolverOptions } from './composite/PortResolver';
 export {
   segmentAngleDeg,
@@ -122,6 +138,8 @@ export {
   arcMidpoint,
   pointAtFraction,
   roomyPointAtFraction,
+  segmentMidpoints,
+  segmentAt,
   readableAngle,
   VERTICAL_READING_TOLERANCE
 } from './composite/polyline';
@@ -153,7 +171,13 @@ export {
   LEADER_STROKE_WIDTH,
   LEADER_OPACITY,
   LEADER_DOT_RADIUS,
-  DETAIL_SPREAD_GAP
+  DETAIL_SPREAD_GAP,
+  TOWER_CIRCLE_RADIUS,
+  TOWER_BAR_OVERHANG,
+  TOWER_BAR_MIN_TICK,
+  TOWER_STROKE_WIDTH,
+  TOWER_NAME_FONT_SIZE,
+  TOWER_NAME_GAP
 } from './composite/layout-constants';
 export { CompositeDocument, type CompositeChange } from './composite/CompositeDocument';
 export {
@@ -177,6 +201,7 @@ export {
   type NameLabelLayout,
   type CompositeLink,
   type CompositeLineLayout,
+  type LineHandles,
   type HangingTieLayout,
   type LineLabelLayout,
   type LineLabelResolver,
@@ -229,20 +254,41 @@ export {
   facetOptions,
   dataFacets,
   visibleChildIds,
+  passingItems,
+  passesFacets,
   facetsHiding,
   isFilterActive,
   activeFilterCount,
   toggleFacetValue,
+  pickFacetValues,
   clearFacets,
   keepKnownFacets,
   DEFAULT_COMPOSITE_FACETS,
   FACET_NONE,
   type CompositeFacet,
+  type Facet,
   type FilterSelection,
   type FacetOption,
   type FacetOptions,
   type DataFacetsOptions
 } from './composite/filter';
+export {
+  FILTER_SCOPES,
+  DEFAULT_POSITION_FACETS,
+  DEFAULT_LINE_FACETS,
+  discoverFilterScopes,
+  scopeFacetList,
+  scopedFacetOptions,
+  filterVisibility,
+  applyFilter,
+  isFilterHiding,
+  type FilterScopeId,
+  type FilterScopes,
+  type ElementItem,
+  type DiscoverFilterScopesOptions,
+  type ScopeFacetOptions,
+  type FilterVisibility
+} from './composite/scopedFilter';
 export {
   childrenInView,
   declutterTexts,
@@ -282,5 +328,9 @@ export {
   SetChildrenLockedCommand,
   ChildDocumentCommand,
   SetAutoFacingCommand,
-  SetDefaultRoutingCommand
+  SetDefaultRoutingCommand,
+  AddTowerCommand,
+  RemoveTowerCommand,
+  MoveTowersCommand,
+  UpdateTowerCommand
 } from './composite/commands';

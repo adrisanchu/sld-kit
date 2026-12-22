@@ -7,15 +7,22 @@ import {
   type LabelAnchor,
   type LineNamePlacement,
   type LineRouting,
-  type LineVertexJson
+  type LineVertexJson,
+  type CompositeTowerJson
 } from '@sld-kit/schema';
+import type { Point } from '../layout/geometry';
 import { newId } from '../ids';
 import { CompositeLine } from './CompositeLine';
+import { CompositeTower } from './CompositeTower';
 import { DiagramInstance } from './DiagramInstance';
 import type { DocumentResolver } from './DocumentResolver';
 
 export type CompositeChange =
-  { type: 'children'; ids: string[] } | { type: 'lines'; ids: string[] } | { type: 'meta' } | { type: 'replace' };
+  | { type: 'children'; ids: string[] }
+  | { type: 'lines'; ids: string[] }
+  | { type: 'towers'; ids: string[] }
+  | { type: 'meta' }
+  | { type: 'replace' };
 
 /**
  * Root aggregate of a composite ("diagram of diagrams"): meta + an ordered map
@@ -28,6 +35,7 @@ export class CompositeDocument {
   meta: CompositeMeta;
   private children = new Map<string, DiagramInstance>();
   private lines = new Map<string, CompositeLine>();
+  private towers = new Map<string, CompositeTower>();
   private listeners = new Set<(change: CompositeChange) => void>();
 
   constructor(meta: Partial<CompositeMeta> = {}) {
@@ -77,8 +85,39 @@ export class CompositeDocument {
     );
   }
 
+  getTower(id: string): CompositeTower | undefined {
+    return this.towers.get(id);
+  }
+
+  /** Insertion order. */
+  allTowers(): CompositeTower[] {
+    return [...this.towers.values()];
+  }
+
+  /**
+   * The lines attached to a tower (a `tower` vertex naming it), in insertion
+   * order: one line is a single-circuit tower, two or more a double (or
+   * multi) circuit. Derived, like CIM's `Asset.PowerSystemResources`.
+   */
+  linesThrough(towerId: string): CompositeLine[] {
+    return this.allLines().filter((ln) => ln.vertices.some((v) => v.kind === 'tower' && v.towerId === towerId));
+  }
+
+  /**
+   * A line's towers in route order (its `tower` vertices, first end to last),
+   * so "where is T-32 on this line" is an index. Unknown tower ids are skipped.
+   */
+  towersOf(lineId: string): CompositeTower[] {
+    const line = this.lines.get(lineId);
+    if (!line) return [];
+    return line.vertices.flatMap((v) => {
+      const tower = v.kind === 'tower' ? this.towers.get(v.towerId) : undefined;
+      return tower ? [tower] : [];
+    });
+  }
+
   isEmpty(): boolean {
-    return this.children.size === 0 && this.lines.size === 0;
+    return this.children.size === 0 && this.lines.size === 0 && this.towers.size === 0;
   }
 
   // ── Open-time resolution ─────────────────────────────────────────────────
@@ -222,6 +261,50 @@ export class CompositeDocument {
     if (!line) return;
     line.routing = routing;
     this.emit({ type: 'lines', ids: [id] });
+  }
+
+  /** Add a tower. Throws {@link DuplicateIdError} if its id is taken, leaving the composite unchanged. */
+  addTower(tower: CompositeTower): void {
+    if (this.towers.has(tower.id)) {
+      throw new DuplicateIdError([tower.id], `Duplicate tower id: ${tower.id}`, { code: 'C062' });
+    }
+    this.towers.set(tower.id, tower);
+    this.emit({ type: 'towers', ids: [tower.id] });
+  }
+
+  /** Remove a tower (its lines' `tower` vertices are the caller's: see `removeTowerCommand`). */
+  removeTower(id: string): CompositeTower | null {
+    const tower = this.towers.get(id);
+    if (!tower) return null;
+    this.towers.delete(id);
+    this.emit({ type: 'towers', ids: [id] });
+    return tower;
+  }
+
+  /** Pin a tower at `position`, or unpin it (`undefined`) so it rides its lines. */
+  setTowerPosition(id: string, position: Point | undefined): void {
+    const tower = this.towers.get(id);
+    if (!tower) return;
+    tower.position = position ? { x: position.x, y: position.y } : undefined;
+    this.emit({ type: 'towers', ids: [id] });
+  }
+
+  /**
+   * Set every field of a tower from a snapshot of the same tower (its id
+   * stays): name, position, axis, circuit order, lock and `data`. The single
+   * mutation behind {@link UpdateTowerCommand}.
+   */
+  setTower(json: CompositeTowerJson): void {
+    const tower = this.towers.get(json.id);
+    if (!tower) return;
+    const next = CompositeTower.fromJSON(json);
+    tower.name = next.name;
+    tower.position = next.position;
+    tower.axis = next.axis;
+    tower.circuitOrder = next.circuitOrder;
+    tower.locked = next.locked;
+    tower.data = next.data;
+    this.emit({ type: 'towers', ids: [json.id] });
   }
 
   updateMeta(patch: Partial<Omit<CompositeMeta, 'id' | 'createdAt' | 'updatedAt'>>): void {

@@ -15,21 +15,28 @@ import { unionLayoutBounds } from './CompositeLayoutEngine';
  *   the rest in place (nothing moves, nothing is saved, nothing to undo).
  */
 
-/** One property to filter children by. */
-export interface CompositeFacet {
+/**
+ * One property to filter items of type `T` by: children (a {@link CompositeFacet}),
+ * or any other item a filter lists (elements, lines, towers: see
+ * `discoverFilterScopes`).
+ */
+export interface Facet<T> {
   /** Stable id, the key in a {@link FilterSelection}. */
   key: string;
   /** What a filter UI calls it (e.g. "Community"). */
   label: string;
   /**
-   * The child's value(s) for this property: a string, several (a child in two
+   * The item's value(s) for this property: a string, several (a child in two
    * groups), or `null` / `undefined` / `''` for none (counted as the
    * {@link FACET_NONE} option). Values are matched exactly, as given.
    */
-  value: (child: ChildLayout) => string | readonly string[] | null | undefined;
+  value: (item: T) => string | readonly string[] | null | undefined;
   /** Order of the options (default: natural order, so "132 kV" < "400 kV"; none last). */
   compare?: (a: string, b: string) => number;
 }
+
+/** One property to filter children by. */
+export type CompositeFacet = Facet<ChildLayout>;
 
 /**
  * The option for children with no value for a facet ("(none)" in a UI). It is a
@@ -79,19 +86,19 @@ export const DEFAULT_COMPOSITE_FACETS: readonly CompositeFacet[] = [
 
 const NATURAL = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/** A child's values for a facet, deduped; `[FACET_NONE]` when it has none. */
-function valuesOf(facet: CompositeFacet, child: ChildLayout): string[] {
-  const v = facet.value(child);
+/** An item's values for a facet, deduped; `[FACET_NONE]` when it has none. */
+function valuesOf<T>(facet: Facet<T>, item: T): string[] {
+  const v = facet.value(item);
   const list = (typeof v === 'string' ? [v] : (v ?? [])).filter((x) => x !== FACET_NONE);
   return list.length ? [...new Set(list)] : [FACET_NONE];
 }
 
-/** Whether the child passes every facet with something picked. */
-function passes(child: ChildLayout, facets: readonly CompositeFacet[], selection: FilterSelection): boolean {
+/** Whether the item passes every facet with something picked. */
+export function passesFacets<T>(item: T, facets: readonly Facet<T>[], selection: FilterSelection): boolean {
   return facets.every((f) => {
     const picked = selection[f.key];
     if (!picked?.length) return true;
-    return valuesOf(f, child).some((v) => picked.includes(v));
+    return valuesOf(f, item).some((v) => picked.includes(v));
   });
 }
 
@@ -115,6 +122,26 @@ export function toggleFacetValue(selection: FilterSelection, key: string, value:
   return { ...clearFacets(selection, [key]), ...(next.length ? { [key]: next } : {}) };
 }
 
+/**
+ * The selection with every one of `values` picked (`pick`) or unpicked in facet
+ * `key`: a list's "select all" / "deselect all", or, given only the values a
+ * search matches, "select matching" / "deselect matching". Other picks in the
+ * facet stay; an emptied facet is dropped, so it stops filtering.
+ */
+export function pickFacetValues(
+  selection: FilterSelection,
+  key: string,
+  values: readonly string[],
+  pick: boolean
+): FilterSelection {
+  const picked = selection[key] ?? [];
+  const next = pick
+    ? [...picked, ...values.filter((v, i) => !picked.includes(v) && values.indexOf(v) === i)]
+    : picked.filter((v) => !values.includes(v));
+  if (next.length === picked.length && next.every((v, i) => v === picked[i])) return selection;
+  return { ...clearFacets(selection, [key]), ...(next.length ? { [key]: next } : {}) };
+}
+
 /** The selection without the picks of these facets (default: all of them). */
 export function clearFacets(selection: FilterSelection, keys?: readonly string[]): FilterSelection {
   if (!keys) return {};
@@ -128,7 +155,7 @@ export function clearFacets(selection: FilterSelection, keys?: readonly string[]
  * `selection` itself when every pick is known, so it's safe to derive on each
  * render.
  */
-export function keepKnownFacets(selection: FilterSelection, facets: readonly CompositeFacet[]): FilterSelection {
+export function keepKnownFacets(selection: FilterSelection, facets: readonly { key: string }[]): FilterSelection {
   const known = new Set(facets.map((f) => f.key));
   const gone = Object.keys(selection).filter((k) => !known.has(k));
   return gone.length ? clearFacets(selection, gone) : selection;
@@ -145,9 +172,9 @@ export function keepKnownFacets(selection: FilterSelection, facets: readonly Com
  * counts only in that one (its own pick doesn't narrow its own counts), one
  * that fails two counts nowhere. So it stays quick with many facets.
  */
-export function facetOptions(
-  children: readonly ChildLayout[],
-  facets: readonly CompositeFacet[],
+export function facetOptions<T>(
+  children: readonly T[],
+  facets: readonly Facet<T>[],
   selection: FilterSelection = {}
 ): FacetOptions[] {
   const picks = facets.map((f) => (selection[f.key]?.length ? new Set(selection[f.key]) : null));
@@ -183,9 +210,9 @@ export function facetOptions(
 // ── Facets from the children's own data ─────────────────────────────────────
 
 /** Options for {@link dataFacets}. */
-export interface DataFacetsOptions {
-  /** The object to scan on each child (default: its document's `meta.data`). */
-  data?: (child: ChildLayout) => unknown;
+export interface DataFacetsOptions<T = ChildLayout> {
+  /** The object to scan on each item (default, for children: its document's `meta.data`). */
+  data?: (item: T) => unknown;
   /** How deep nested objects are followed: `owner.name` is depth 2 (default 3). */
   maxDepth?: number;
   /** Put before each path to make the facet key (default `'data.'`), so it never clashes with another facet's. */
@@ -268,10 +295,24 @@ const defaultData = (c: ChildLayout): unknown => c.instance.resolved?.meta.data;
  *
  * Facets come in the order their properties are first met.
  */
-export function dataFacets(children: readonly ChildLayout[], options: DataFacetsOptions = {}): CompositeFacet[] {
-  const { data = defaultData, maxDepth = 3, keyPrefix = 'data.', label = (p: string) => p } = options;
+export function dataFacets(
+  children: readonly ChildLayout[],
+  options?: DataFacetsOptions<ChildLayout>
+): CompositeFacet[];
+/** Facets for whatever any items' data holds: give `options.data` to say where it is. */
+export function dataFacets<T>(
+  items: readonly T[],
+  options: DataFacetsOptions<T> & { data: (item: T) => unknown }
+): Facet<T>[];
+export function dataFacets<T>(children: readonly T[], options: DataFacetsOptions<T> = {}): Facet<T>[] {
+  const {
+    data = defaultData as unknown as (item: T) => unknown,
+    maxDepth = 3,
+    keyPrefix = 'data.',
+    label = (p: string) => p
+  } = options;
   const hideUniqueAbove = options.hideUniqueAbove ?? 20;
-  const flatOf = (c: ChildLayout): FlatData | undefined => {
+  const flatOf = (c: T): FlatData | undefined => {
     const d = data(c);
     return isRecord(d) ? flatten(d, maxDepth) : undefined;
   };
@@ -286,7 +327,7 @@ export function dataFacets(children: readonly ChildLayout[], options: DataFacets
       s.uses += vs.length;
     }
   }
-  const facets: CompositeFacet[] = [];
+  const facets: Facet<T>[] = [];
   for (const [path, s] of stats) {
     if (s.distinct.size > hideUniqueAbove && s.distinct.size === s.uses) continue;
     facets.push({ key: keyPrefix + path, label: label(path), value: (c) => flatOf(c)?.get(path) });
@@ -304,20 +345,31 @@ export function visibleChildIds(
   facets: readonly CompositeFacet[],
   selection: FilterSelection
 ): Set<string> | null {
+  return passingItems(children, facets, selection, (c) => c.instance.id);
+}
+
+/**
+ * The ids of the items the selection shows (the generic {@link visibleChildIds});
+ * `null` when it filters nothing.
+ */
+export function passingItems<T>(
+  items: readonly T[],
+  facets: readonly Facet<T>[],
+  selection: FilterSelection,
+  id: (item: T) => string
+): Set<string> | null {
   if (!isFilterActive(selection)) return null;
-  return new Set(children.filter((c) => passes(c, facets, selection)).map((c) => c.instance.id));
+  const out = new Set<string>();
+  for (const item of items) if (passesFacets(item, facets, selection)) out.add(id(item));
+  return out;
 }
 
 /**
  * The facets that hide this child: those with a pick it doesn't match. Clear
  * them (e.g. when a search lands on a hidden child) and it shows again.
  */
-export function facetsHiding(
-  child: ChildLayout,
-  facets: readonly CompositeFacet[],
-  selection: FilterSelection
-): string[] {
-  return facets.filter((f) => !passes(child, [f], selection)).map((f) => f.key);
+export function facetsHiding<T>(item: T, facets: readonly Facet<T>[], selection: FilterSelection): string[] {
+  return facets.filter((f) => !passesFacets(item, [f], selection)).map((f) => f.key);
 }
 
 /**
@@ -339,13 +391,17 @@ export function filterLayout(layout: CompositeLayout, visible: ReadonlySet<strin
   const lines = layout.lines.filter((ln) => ln.line.vertices.every((v) => v.kind !== 'anchor' || shown(v.instanceId)));
   const links = layout.links.filter((l) => shown(l.a.instanceId) && shown(l.b.instanceId));
   const hangers = layout.hangers.filter((h) => shown(h.instanceId));
+  // A tower stays while any of its lines does (or it has none).
+  const kept = new Set(lines.map((ln) => ln.line.id));
+  const towers = layout.towers?.filter((t) => !t.slots.length || t.slots.some((sl) => kept.has(sl.lineId)));
   return {
     ...layout,
     children,
     lines,
     links,
     hangers,
+    ...(towers ? { towers } : {}),
     snapTips: layout.snapTips.filter((t) => shown(t.instanceId)),
-    bounds: unionLayoutBounds(children, links, lines, hangers)
+    bounds: unionLayoutBounds(children, links, lines, hangers, towers)
   };
 }

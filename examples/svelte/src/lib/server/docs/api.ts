@@ -93,7 +93,7 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
     [/^export\/|^composite\/CompositeSvgExporter\.ts$/, 'SVG export'],
     [/^composite\/layout-constants\.ts$/, 'Tuning constants'],
     [
-      /^composite\/(CompositeDocument|DiagramInstance|CompositeLine|DocumentResolver|tally|commands)\.ts$/,
+      /^composite\/(CompositeDocument|DiagramInstance|CompositeLine|CompositeTower|towers|DocumentResolver|tally|commands)\.ts$/,
       'Composite model'
     ],
     [/^composite\/(arrange|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],

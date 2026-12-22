@@ -29,7 +29,7 @@ Each `DiagramObject` refers to an object of the EQ file and holds its points:
 
 Diagrams don't draw a bay's devices yet, so their points are an approximation along the box. `diagramLayout: { devices: 'omit' }` leaves them out. Coordinates are pixels at the default layout, with y growing downwards (`OrientationKind.negative`). Pass `layout` to draw with another layout config.
 
-With [`compositeToCim`](@cim#compositeToCim), a `Diagram` of the whole composite comes too: each child is moved and turned as the composite places it, and a line whose two ends sit in two children is one polyline across them. `diagramLayout: { composite: false }` leaves it out.
+With [`compositeToCim`](@cim#compositeToCim), a `Diagram` of the whole composite comes too: each child is moved and turned as the composite places it, and a line whose two ends sit in two children is one polyline across them. Each of the composite's transmission towers is one point there. `diagramLayout: { composite: false }` leaves it out.
 
 On import, a DL file places bars, bays and columns as it draws them: see [Importing CIM](/docs/cim/guides/importing-cim/).
 

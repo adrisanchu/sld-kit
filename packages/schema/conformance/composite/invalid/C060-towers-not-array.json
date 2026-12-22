@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "kind": "composite",
+  "meta": {
+    "id": "south-west-towers",
+    "name": "South ⇄ West 400 kV on shared towers",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "children": [
+    {
+      "id": "inst-sw-south",
+      "libraryId": "south-400",
+      "x": -300,
+      "y": 60,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    },
+    {
+      "id": "inst-sw-west",
+      "libraryId": "west-400",
+      "x": 1266,
+      "y": -802,
+      "angleDeg": 0,
+      "labelAnchor": "top-left",
+      "labelDirection": 0
+    }
+  ],
+  "lines": [],
+  "towers": {
+    "t1": {}
+  }
+}

@@ -27,6 +27,12 @@ export interface CimObject {
   /** Associations to other objects, by mRID (`Terminal.ConnectivityNode: '<mRID>'`). */
   refs: Record<string, string>;
   /**
+   * Many-valued associations, two or more mRIDs under one key, in order
+   * (`Asset.PowerSystemResources` of a tower carrying several line segments).
+   * A key is in `refs` or here, never both: one value stays in `refs`.
+   */
+  refLists?: Record<string, string[]>;
+  /**
    * Compound values: a key whose value is a small structure of its own class
    * (`Asset.lifecycleDate: { cls: 'LifecycleDate', attrs: { 'LifecycleDate.installationDate': '…' } }`).
    */
@@ -102,6 +108,11 @@ export class CimGraph {
         else if (into[key] !== value) conflicts.push(key);
       }
     }
+    for (const [key, value] of Object.entries(object.refLists ?? {})) {
+      existing.refLists ??= {};
+      if (!(key in existing.refLists)) existing.refLists[key] = value;
+      else if (existing.refLists[key].join() !== value.join()) conflicts.push(key);
+    }
     for (const [key, value] of Object.entries(object.compounds ?? {})) {
       existing.compounds ??= {};
       if (!(key in existing.compounds)) existing.compounds[key] = value;
@@ -128,9 +139,9 @@ export class CimGraph {
     return this.objects().filter((o) => o.cls === cls);
   }
 
-  /** Objects whose reference `key` points at `mRID` (e.g. the terminals of a node). */
+  /** Objects whose reference `key` points at `mRID` (e.g. the terminals of a node), one of many included. */
   referrers(key: string, mRID: string): CimObject[] {
-    return this.objects().filter((o) => o.refs[key] === mRID);
+    return this.objects().filter((o) => o.refs[key] === mRID || !!o.refLists?.[key]?.includes(mRID));
   }
 
   get size(): number {

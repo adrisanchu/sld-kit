@@ -51,6 +51,13 @@
       "description": "Empty composite: `lines` and timestamps omitted."
     },
     {
+      "file": "composite/valid/towers.json",
+      "kind": "composite",
+      "valid": true,
+      "codes": [],
+      "description": "A double circuit: two lines sharing towers, pinned (one locked, one with a circuit order) and riding."
+    },
+    {
       "file": "diagram/invalid/D001-not-an-object.json",
       "kind": "diagram",
       "valid": false,
@@ -504,6 +511,97 @@
       "valid": false,
       "codes": ["C051"],
       "description": "Line l1: unknown vertex kind"
+    },
+    {
+      "file": "composite/invalid/C052-invalid-tower-vertex.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C052"],
+      "description": "Line sw-line-1: invalid tower vertex"
+    },
+    {
+      "file": "composite/invalid/C053-unknown-tower.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C053"],
+      "description": "Line sw-line-1: unknown tower t9"
+    },
+    {
+      "file": "composite/invalid/C054-tower-as-line-end.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C054"],
+      "description": "Line sw-line-1: a tower can't be a line end"
+    },
+    {
+      "file": "composite/invalid/C055-tower-twice.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C055"],
+      "description": "Line sw-line-1: passes tower t1 twice"
+    },
+    {
+      "file": "composite/invalid/C060-towers-not-array.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C060"],
+      "description": "Invalid tower list"
+    },
+    {
+      "file": "composite/invalid/C061-tower-without-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C061"],
+      "description": "Tower without id"
+    },
+    {
+      "file": "composite/invalid/C062-duplicate-tower-id.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C062"],
+      "description": "Duplicate tower id: t1"
+    },
+    {
+      "file": "composite/invalid/C063-tower-position-not-number.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C063"],
+      "description": "Tower t1: invalid position"
+    },
+    {
+      "file": "composite/invalid/C064-tower-half-position.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C064"],
+      "description": "Tower t2: give both x and y, or neither"
+    },
+    {
+      "file": "composite/invalid/C065-tower-name-not-string.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C065"],
+      "description": "Tower t1: invalid name"
+    },
+    {
+      "file": "composite/invalid/C066-invalid-tower-axis.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C066"],
+      "description": "Tower t1: invalid axis (expected h or v)"
+    },
+    {
+      "file": "composite/invalid/C067-invalid-circuit-order.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C067"],
+      "description": "Tower t3: invalid circuitOrder"
+    },
+    {
+      "file": "composite/invalid/C068-tower-locked-not-boolean.json",
+      "kind": "composite",
+      "valid": false,
+      "codes": ["C068"],
+      "description": "Tower t1: invalid locked (expected true or false)"
     }
   ]
 }

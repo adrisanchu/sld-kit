@@ -49,7 +49,10 @@ import {
   LineItem,
   LineLabelItem,
   LineNameItem,
-  LinkItem
+  LinkItem,
+  TowerHitItem,
+  TowerItem,
+  TowerNameItem
 } from './layerItems';
 import { cullBounds, cullRegion, cullSet, regionServes, type CullSet } from './cull';
 import { orthogonalizePolyline } from './routing';
@@ -74,7 +77,7 @@ const ALL_TEXTS: DeclutteredTexts = { lineTexts: true, elementLabels: true };
 
 /** Default culling buffer: half a view on every side of it (see `cull`). */
 const CULL_MARGIN = 0.5;
-const CULL_NOTHING: CullSet = { children: [], lines: [], links: [], hangers: [] };
+const CULL_NOTHING: CullSet = { children: [], lines: [], links: [], hangers: [], towers: [] };
 const allIndices = (n: number) => Array.from({ length: n }, (_, i) => i);
 const inRect = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 
@@ -132,6 +135,8 @@ export interface CompositeCanvasProps {
    * solid and heavier, like a selected line. Screen only, never exported.
    */
   selectedLinkId?: string | null;
+  /** Currently selected transmission tower, by id (see `onTowerDown`): a halo rings it. Screen only. */
+  selectedTowerId?: string | null;
   /**
    * Draw a frame around the child under the pointer: the same `SelectionFrame`
    * with `data-state="hover"` (no rotation handle). Over the selected child it
@@ -307,6 +312,11 @@ export interface CompositeCanvasProps {
   onViewSettle?: (viewBox: ViewBox) => void;
   onLinkDown?: (detail: { connectionId: string; event: React.PointerEvent }) => void;
   onLineDown?: (detail: { id: string; event: React.PointerEvent }) => void;
+  /**
+   * A pointer went down on a transmission tower (`layout.towers`). Fires in draw
+   * mode too, instead of a canvas point, so a line being drawn can pass the tower.
+   */
+  onTowerDown?: (detail: { id: string; event: React.PointerEvent }) => void;
   onLineVertexDown?: (detail: { id: string; index: number; event: React.PointerEvent }) => void;
   /** Remove an intermediate bend (double-click a vertex handle). */
   onLineVertexDelete?: (detail: { id: string; index: number }) => void;
@@ -376,6 +386,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     marquee = false,
     selectedLineId = null,
     selectedLinkId = null,
+    selectedTowerId = null,
     hoverFrame = false,
     hoveredChild,
     selectionCorners = 'dots',
@@ -418,6 +429,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     lod = {},
     declutter = {},
     onLineDown,
+    onTowerDown,
     onLineVertexDown,
     onLineVertexDelete,
     onLineSegmentDown,
@@ -430,6 +442,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const boxMode = boxModeProp ?? layout.boxMode ?? false;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextClick = useRef(false);
+  // What the last press landed on: a click clears the selection only when it
+  // both started and ended on the background. (An item whose press re-routes
+  // the drawing moves out from under the pointer, so its click lands on the svg.)
+  const pressTarget = useRef<EventTarget | null>(null);
 
   const cs = style.composite;
 
@@ -744,6 +760,15 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     e.stopPropagation();
     onLineDown?.({ id, event: e });
   };
+  const handleTowerDown = (id: string, e: React.PointerEvent) => {
+    if (!interactive) return;
+    e.stopPropagation();
+    // A press on a tower starts a drag, never a text selection.
+    e.preventDefault();
+    // In draw mode the tower stands in for the canvas point: no extra bend.
+    suppressNextClick.current = true;
+    onTowerDown?.({ id, event: e });
+  };
   const handleVertexDown = (id: string, index: number, e: React.PointerEvent) => {
     if (!interactive) return;
     e.stopPropagation();
@@ -882,7 +907,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
         });
         return;
       }
-      if (e.target === svgRef.current) onClearSelection?.();
+      if (e.target === svgRef.current && pressTarget.current === svgRef.current) onClearSelection?.();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pz, drawMode, interactive, snapTargets, onCanvasPoint, onClearSelection]
@@ -934,8 +959,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
 
   // The memoised line / link / hanging-tie items get stable handlers, and only
   // the children their format reads (`ends`), so an unchanged one skips a render.
-  const handlers = useRef({ handleLinkDown, handleLineDown });
-  handlers.current = { handleLinkDown, handleLineDown };
+  const handlers = useRef({ handleLinkDown, handleLineDown, handleTowerDown });
+  handlers.current = { handleLinkDown, handleLineDown, handleTowerDown };
+  const towerDown = useCallback((id: string, e: React.PointerEvent) => handlers.current.handleTowerDown(id, e), []);
   const linkDown = useCallback((id: string, e: React.PointerEvent) => handlers.current.handleLinkDown(id, e), []);
   const lineDown = useCallback((id: string, e: React.PointerEvent) => handlers.current.handleLineDown(id, e), []);
   const childById = useMemo(() => new Map(layout.children.map((c) => [c.instance.id, c])), [layout.children]);
@@ -952,6 +978,15 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
   const lineIdx = shown ? shown.lines : allIndices(layout.lines.length);
   const linkIdx = shown ? shown.links : allIndices(layout.links.length);
   const hangerIdx = shown ? shown.hangers : allIndices(layout.hangers.length);
+  const towers = layout.towers ?? [];
+  const towerIdx = shown ? shown.towers : allIndices(towers.length);
+  // A tower takes its first circuit's colour, like the export.
+  const lineIndex = useMemo(() => new Map(layout.lines.map((ln, i) => [ln.line.id, i])), [layout.lines]);
+  const towerClass = (i: number): string | null => {
+    const first = towers[i].slots[0];
+    const k = first ? lineIndex.get(first.lineId) : undefined;
+    return k === undefined ? null : (lineClasses[k] ?? lineColorClass(layout.lines[k]));
+  };
   const drawnIds = shown ? new Set(shown.children.map((i) => layout.children[i].instance.id)) : null;
   const drawnChildren = drawnIds ? orderedChildren.filter((c) => drawnIds.has(c.instance.id)) : orderedChildren;
   const lineClasses: (string | null)[] = [];
@@ -984,6 +1019,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     : null;
   const shownLineId = live ? selectedLineId : null;
   const shownLinkId = live ? selectedLinkId : null;
+  const shownTowerId = live ? selectedTowerId : null;
   const fmt = formatResolver ?? undefined;
 
   return (
@@ -992,7 +1028,10 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
       className={`h-full w-full touch-none ${cursorClass}`}
       viewBox={viewBoxAttr(baseRef.current)}
       onPointerDown={handlePointerDown}
-      onPointerDownCapture={() => setPressed(true)}
+      onPointerDownCapture={(e) => {
+        pressTarget.current = e.target;
+        setPressed(true);
+      }}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
@@ -1045,6 +1084,17 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             />
           );
         })}
+
+        {/* Transmission towers over their lines (as in the export): a bar across
+          the circuits and an open circle, in the first circuit's colour. */}
+        {towerIdx.map((i) => (
+          <TowerItem
+            key={`tower:${towers[i].tower.id}`}
+            tower={towers[i]}
+            colorClass={towerClass(i)}
+            selected={towers[i].tower.id === shownTowerId}
+          />
+        ))}
 
         {/* Box view: every tie to an asset that ends at a child (generator, load,
           reactor, machine…) leaves its box — lead + asset glyph — unless a line or
@@ -1133,6 +1183,13 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           return nl ? <LineNameItem key={`name:${layout.lines[i].line.id}`} name={nl} /> : null;
         })}
 
+        {/* Tower names (their codes), with the line texts. */}
+        {texts.lineTexts &&
+          towerIdx.map((i) => {
+            const name = towers[i].nameLabel;
+            return name ? <TowerNameItem key={`tower-name:${towers[i].tower.id}`} name={name} /> : null;
+          })}
+
         {/* Hanging-tie labels above the children (as in the export); feeder labels. */}
         {hangerIdx.map((i) => {
           const h = layout.hangers[i];
@@ -1191,57 +1248,65 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
             />
           ))}
 
-        {/* Bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to its
-          resolved world position; if some vertex didn't resolve we hide the handles
-          rather than misplace them. */}
-        {selectedLine &&
-          interactive &&
-          !drawMode &&
-          selectedLine.points.length === selectedLine.line.vertices.length && (
-            <g data-sld-chrome>
-              {/* Hollow "add" handles at each segment midpoint: click-drag to insert
-                a new bend; the segment index maps to a vertex insert position. */}
-              {selectedLine.points.slice(0, -1).map((p, i) => {
-                const mid = {
-                  x: (p.x + selectedLine.points[i + 1].x) / 2,
-                  y: (p.y + selectedLine.points[i + 1].y) / 2
-                };
-                return (
-                  <circle
-                    key={`add:${i}`}
-                    cx={mid.x}
-                    cy={mid.y}
-                    r={cs.addHandleRadius}
-                    className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-                    strokeWidth={cs.handleStrokeWidth}
-                    strokeDasharray={cs.addHandleDashArray}
-                    onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
-                  >
-                    <title>Click to add a bend</title>
-                  </circle>
-                );
-              })}
-
-              {/* Only free bend vertices are draggable; anchored ends follow their
-                child. Drawn at the resolved point. Double-click removes. */}
-              {selectedLine.line.vertices.map((v, i) =>
-                v.kind === 'point' || v.kind === 'rel' ? (
-                  <circle
-                    key={`vtx:${i}`}
-                    cx={selectedLine.points[i].x}
-                    cy={selectedLine.points[i].y}
-                    r={cs.vertexHandleRadius}
-                    className="fill-background stroke-primary pointer-events-auto cursor-grab"
-                    strokeWidth={cs.handleStrokeWidth}
-                    onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
-                    onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
-                  >
-                    <title>Drag to move · double-click to delete</title>
-                  </circle>
-                ) : null
-              )}
+        {/* Tower hit targets, above the lines' (a tower sits on its lines). Live in
+          draw mode too: clicking a tower passes the drawn line through it. */}
+        {live &&
+          towerIdx.map((i) => (
+            <g key={`tower-hit:${towers[i].tower.id}`} data-sld-chrome>
+              <TowerHitItem
+                tower={towers[i]}
+                className={interactive ? 'pointer-events-auto cursor-pointer' : undefined}
+                onDown={towerDown}
+              />
             </g>
-          )}
+          ))}
+
+        {/* Bend chrome sits on the layout's handles: one per vertex, one "add"
+          point per segment on the drawn route (an orthogonal line has corners of
+          its own, so its points don't map to its vertices). No handles (some
+          vertex didn't resolve) → no chrome, rather than misplaced handles. */}
+        {selectedLine?.handles && interactive && !drawMode && (
+          <g data-sld-chrome>
+            {/* Hollow "add" handles on each segment: click-drag to insert a new
+              bend; the segment index maps to a vertex insert position. None
+              between two towers: that stretch follows the towers. */}
+            {selectedLine.handles.segments.map((mid, i) =>
+              selectedLine.handles?.betweenTowers[i] ? null : (
+                <circle
+                  key={`add:${i}`}
+                  cx={mid.x}
+                  cy={mid.y}
+                  r={cs.addHandleRadius}
+                  className="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+                  strokeWidth={cs.handleStrokeWidth}
+                  strokeDasharray={cs.addHandleDashArray}
+                  onPointerDown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+                >
+                  <title>Click to add a bend</title>
+                </circle>
+              )
+            )}
+
+            {/* Only free bend vertices are draggable; anchored ends follow their
+              child. Drawn at the resolved point. Double-click removes. */}
+            {selectedLine.handles.vertices.map((at, i) =>
+              selectedLine.line.vertices[i]?.kind === 'point' || selectedLine.line.vertices[i]?.kind === 'rel' ? (
+                <circle
+                  key={`vtx:${i}`}
+                  cx={at.x}
+                  cy={at.y}
+                  r={cs.vertexHandleRadius}
+                  className="fill-background stroke-primary pointer-events-auto cursor-grab"
+                  strokeWidth={cs.handleStrokeWidth}
+                  onPointerDown={(e) => handleVertexDown(selectedLine.line.id, i, e)}
+                  onDoubleClick={(e) => handleVertexDblClick(selectedLine.line.id, i, e)}
+                >
+                  <title>Drag to move · double-click to delete</title>
+                </circle>
+              ) : null
+            )}
+          </g>
+        )}
 
         {/* Box-mode feeder handles on the selected child: click one to override its
           exit side (cycles clockwise). Only shown for the selected box so the

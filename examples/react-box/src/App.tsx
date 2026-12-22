@@ -9,7 +9,14 @@ import {
   BatchCommand,
   AddLineCommand,
   CompositeLine,
+  CompositeTower,
   RemoveLineCommand,
+  UpdateTowerCommand,
+  addTowerOnLineCommand,
+  attachLineToTowerCommand,
+  detachLineFromTowerCommand,
+  pinTowerCommand,
+  removeTowerCommand,
   Serializer,
   SnapshotCommand,
   ChildDocumentCommand,
@@ -30,8 +37,11 @@ import {
   findOverlaps,
   removeChildrenCommand,
   resolveDrop,
-  filterLayout,
-  visibleChildIds,
+  applyFilter,
+  filterVisibility,
+  isFilterActive,
+  isFilterHiding,
+  scopeFacetList,
   facetsHiding,
   clearFacets,
   keepKnownFacets,
@@ -49,6 +59,8 @@ import {
   type SldElement,
   type SldDocument,
   type CompositeLineKind,
+  type CompositeTowerJson,
+  type TowerAxis,
   type LineName,
   type CompositeLineLayout,
   type ExternalDirection,
@@ -108,7 +120,10 @@ import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
 import { LinePopover } from './editor/LinePopover';
 import { LinkPopover } from './editor/LinkPopover';
+import { TowerPopover } from './editor/TowerPopover';
+import { useTowerDrag } from './editor/useTowerDrag';
 import { TargetPin } from './editor/TargetPin';
+import { useBendDrag } from './editor/useBendDrag';
 import type { AnchorFn } from './editor/Floating';
 import type { LineRatingData } from './fixture';
 import { SubstationDialog, type SubstationEditTarget } from './editor/SubstationDialog';
@@ -117,7 +132,7 @@ import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
 import { FilterPopover } from './editor/FilterPopover';
-import { facetsMemo } from './tags';
+import { scopesMemo } from './tags';
 import { TidyPrompt } from './editor/TidyPrompt';
 import { useThemeMode } from './theme';
 import { NO_SELECTION, addAll, keepOnly, selectOnly, toggleIn, type ChildSelection } from './editor/selection';
@@ -310,16 +325,22 @@ export default function App() {
   // re-layout). Search, drops and imports keep the full layout: search still
   // finds hidden substations, a drop never lands on one, an import goes right
   // of everything.
-  // The facets come from the data: voltage plus every property found in the
-  // substations' `meta.data`, looked at again only when a document changes. A
-  // pick in a facet that's gone (no substation has that property any more)
-  // is dropped, so it never filters or counts.
-  const [discoverFacets] = useState(facetsMemo);
-  const facets = useMemo(() => discoverFacets(fullLayout.children), [discoverFacets, fullLayout]);
+  // The facets come from the data, per kind of entity (`scopesFor` in
+  // `tags.ts`): substations by voltage and their `meta.data`, positions by
+  // type, state and data, lines by kind and data, bus bars, feeders and towers
+  // by data; looked at again only when some data changes. A pick in a facet
+  // that's gone (nothing has that property any more) is dropped, so it never
+  // filters or counts.
+  // A substation facet hides substations; any other hides its entities in
+  // place (a position, with its feeder and the lines on it), never the
+  // substation they're in (core `filterVisibility` + `applyFilter`).
+  const [discoverScopes] = useState(scopesMemo);
+  const scopes = useMemo(() => discoverScopes(fullLayout), [discoverScopes, fullLayout]);
   const [picks, setFilter] = useState<FilterSelection>({});
-  const filter = useMemo(() => keepKnownFacets(picks, facets), [picks, facets]);
+  const filter = useMemo(() => keepKnownFacets(picks, scopeFacetList(scopes)), [picks, scopes]);
   const [filterOpen, setFilterOpen] = useState(false);
-  const visibleIds = useMemo(() => visibleChildIds(fullLayout.children, facets, filter), [fullLayout, facets, filter]);
+  const hiding = useMemo(() => filterVisibility(fullLayout, scopes, filter), [fullLayout, scopes, filter]);
+  const visibleIds = hiding.children;
   // Detail view only for a small set (core's `maxDetailChildren`): with more
   // substations shown, the canvas stays in box view and the toggle says why.
   // It lays out only the shown substations, so a filtered subset is quick.
@@ -329,12 +350,12 @@ export default function App() {
   const detailLayout = useMemo(
     () =>
       wantsDetail && detailAllowed
-        ? engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed })
+        ? applyFilter(engine.layout(composite, { boxMode: false, visible: visibleIds, fixed: dragFixed }), hiding)
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, wantsDetail, detailAllowed, visibleIds, dragFixed, tidyTick]
+    [engine, composite, version, wantsDetail, detailAllowed, hiding, dragFixed, tidyTick]
   );
-  const shownBoxes = useMemo(() => filterLayout(fullLayout, visibleIds), [fullLayout, visibleIds]);
+  const shownBoxes = useMemo(() => applyFilter(fullLayout, hiding), [fullLayout, hiding]);
 
   // ── Opening the substations in view (box view of more than 100) ───────────
   // Detail view is for a small set, so a big grid stays in box view. Zoomed in
@@ -363,7 +384,7 @@ export default function App() {
   const openLayout = useMemo(
     () =>
       !detailLayout && openIds.length
-        ? filterLayout(
+        ? applyFilter(
             engine.layout(composite, {
               boxMode: true,
               expanded: openIds,
@@ -371,14 +392,16 @@ export default function App() {
               spreadExpanded: { within: opened.within ?? (settledView ? aroundView(settledView) : undefined) },
               fixed: dragFixed
             }),
-            visibleIds
+            hiding
           )
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, visibleIds]
+    [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, hiding]
   );
   const layout = detailLayout ?? openLayout ?? shownBoxes;
-  const filtering = visibleIds !== null;
+  // Anything picked (the pill); substations hidden (Tidy would move unseen ones).
+  const filtering = isFilterActive(filter);
+  const hidingChildren = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
       visibleIds ? new Set(fullLayout.children.map((c) => c.instance.id).filter((id) => !visibleIds.has(id))) : null,
@@ -393,6 +416,14 @@ export default function App() {
   // clicked (world), which tethers its popover. Auto-links aren't stored, so
   // the only thing to do with one is promote it to a line.
   const [selectedLink, setSelectedLink] = useState<{ id: string; at: Point } | null>(null);
+  // Draw → Tower: clicks add transmission towers to lines and attach lines to
+  // them, instead of drawing lines.
+  const [towerMode, setTowerMode] = useState(false);
+  // The selected tower (Move, or Draw → Tower): its popover sits on it.
+  const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
+  // Its popover opens on a click, never after a drag. In Draw → Tower, closing
+  // it keeps the tower selected, to go on attaching lines.
+  const [towerPopoverOpen, setTowerPopoverOpen] = useState(false);
   // Several substations can be selected (Shift / ⌘ click, Shift+drag a
   // marquee, ⌘A); the primary is the last one clicked.
   const [selection, setSelection] = useState<ChildSelection>(NO_SELECTION);
@@ -402,7 +433,12 @@ export default function App() {
   // Drop what no longer exists (an undone add, a deleted box) or is hidden by the filter.
   useEffect(() => {
     setSelection((s) => keepOnly(s, (id) => !!composite.getChild(id) && (!visibleIds || visibleIds.has(id))));
+    setSelectedTowerId((id) => (id && composite.getTower(id) ? id : null));
   }, [composite, version, visibleIds]);
+  // One thing selected at a time: picking a box, a line or a link lets go of the tower.
+  useEffect(() => {
+    if (selectedCount || selectedLineId || selectedLink) setSelectedTowerId(null);
+  }, [selectedCount, selectedLineId, selectedLink]);
   const [draft, setDraft] = useState<DraftVertex[]>([]);
   const [picker, setPicker] = useState<Picker | null>(null);
   // Transient draw feedback (e.g. "that feeder already has a line").
@@ -500,17 +536,34 @@ export default function App() {
   const curved = composite.meta.defaultRouting === 'curved';
   const run = useCallback((cmd: Command<CompositeDocument>) => stack.execute(cmd, composite), [stack, composite]);
 
+  // A selected line's bends (Move): drag, add from a segment, double-click to delete.
+  const bends = useBendDrag({
+    composite,
+    layout,
+    canvasRef,
+    run,
+    onLine: useCallback(
+      (id: string) => {
+        setSelectedLineId(id);
+        setSelectedLink(null);
+        setSelectedChildId(null);
+      },
+      [setSelectedChildId]
+    )
+  });
+
   // The filter hid what you were working on: let go of it (a line's editor, an
   // opened substation, a bay picker).
   useEffect(() => {
-    if (!visibleIds) return;
+    if (!isFilterHiding(hiding)) return;
     if (selectedLineId && !layout.lines.some((l) => l.line.id === selectedLineId)) {
       setSelectedLineId(null);
       setLineEditAt(null);
     }
-    if (focusedId && !visibleIds.has(focusedId)) setFocusedId(null);
-    if (picker && !visibleIds.has(picker.instanceId)) setPicker(null);
-  }, [visibleIds, layout, selectedLineId, focusedId, picker]);
+    if (selectedTowerId && hiding.towers?.has(selectedTowerId)) setSelectedTowerId(null);
+    if (focusedId && visibleIds && !visibleIds.has(focusedId)) setFocusedId(null);
+    if (picker && visibleIds && !visibleIds.has(picker.instanceId)) setPicker(null);
+  }, [hiding, visibleIds, layout, selectedLineId, selectedTowerId, focusedId, picker]);
   // The selected auto-link went away (promoted, filtered out, a feeder renamed, undo…).
   useEffect(() => {
     if (selectedLink && !layout.links.some((l) => l.connectionId === selectedLink.id)) setSelectedLink(null);
@@ -591,6 +644,7 @@ export default function App() {
     setPicker(null);
     setPlacing(null);
     setGhostAt(null);
+    setSelectedTowerId(null);
     if (t !== 'operate') setFocusedId(null); // leaving operate closes the open substation
     if (t !== 'move') {
       setSelectedLineId(null);
@@ -620,10 +674,18 @@ export default function App() {
       }
       // Store the raw clicked path; the composite's `defaultRouting: 'orthogonal'`
       // makes the core layout render it axis-aligned — as the draft preview shows.
-      run(draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd)));
+      const resolve = (doc: CompositeDocument) =>
+        engine.layout(
+          doc,
+          detailLayout ? { boxMode: false, visible: visibleIds, fixed: dragFixed } : { boxMode: true, fixed: dragFixed }
+        );
+      const add = draftCommand(d, lineKind, newId(), (id, cmd) => new ChildDocumentCommand(id, cmd), resolve);
+      // A riding tower the line passes is pinned where it's drawn, so the line goes through it.
+      const pins = d.flatMap((v) => (v.kind === 'tower' ? (pinTowerCommand(composite, layout, v.towerId) ?? []) : []));
+      run(pins.length ? new BatchCommand('Add line', [...pins, add]) : add);
       setDraft([]);
     },
-    [composite, lineKind, run]
+    [composite, layout, lineKind, run, engine, detailLayout, visibleIds, dragFixed]
   );
 
   const addVertex = useCallback(
@@ -631,7 +693,8 @@ export default function App() {
       const last = draft[draft.length - 1];
       if (last && sameVertex(last, v)) return; // the 2nd click of a double-click
       const next = [...draft, v];
-      if (v.kind !== 'point' && draft.length >= 1) commit(next);
+      // An end (a feeder or a new bay) after the start finishes the line.
+      if ((v.kind === 'anchor' || v.kind === 'newBay') && draft.length >= 1) commit(next);
       else setDraft(next);
     },
     [draft, commit]
@@ -686,6 +749,12 @@ export default function App() {
    * boxes, their resolved diagrams and their lines).
    */
   const deleteSelected = useCallback(() => {
+    if (selectedTowerId) {
+      const cmd = removeTowerCommand(composite, selectedTowerId);
+      if (cmd) run(cmd);
+      setSelectedTowerId(null);
+      return;
+    }
     if (selectedLineId) {
       run(new RemoveLineCommand(selectedLineId));
       setSelectedLineId(null);
@@ -697,8 +766,8 @@ export default function App() {
     setSelection(NO_SELECTION);
     if (focusedId && ids.has(focusedId)) setFocusedId(null);
     // A draft anchored to a deleted box can't finish.
-    setDraft((d) => (d.some((v) => v.kind !== 'point' && ids.has(v.instanceId)) ? [] : d));
-  }, [selectedLineId, selection, focusedId, composite, run]);
+    setDraft((d) => (d.some((v) => (v.kind === 'anchor' || v.kind === 'newBay') && ids.has(v.instanceId)) ? [] : d));
+  }, [selectedTowerId, selectedLineId, selection, focusedId, composite, run]);
 
   // ── Lock: pin a substation exactly where it is ────────────────────────────
   // Position only: a locked box keeps its stored x/y in both views, no layout
@@ -923,6 +992,7 @@ export default function App() {
   }, [composite, stack]);
 
   const clearSelection = () => {
+    setSelectedTowerId(null);
     setSelectedLineId(null);
     setSelectedLink(null);
     setSelectedChildId(null);
@@ -966,6 +1036,120 @@ export default function App() {
       )
     );
     setNotice(`${lines.length} auto-links converted to lines · undo to go back`);
+  };
+
+  // ── Transmission towers ────────────────────────────────────────────────────
+  // Draw → Tower: click a line to add a pinned tower on it (one undoable step,
+  // named T-1, T-2…, carrying every circuit of a shared stretch); with a tower
+  // selected, click lines to attach them to it (a double circuit). While
+  // drawing a line, clicking a tower passes it. Attached or passed, a line goes
+  // through the tower: a riding one is pinned where it's drawn. Between two
+  // towers the route follows them: drag a tower (in Move or Tower) to re-route,
+  // a riding one is pinned where it's dropped. Its popover renames, detaches,
+  // pins, swaps, deletes.
+  const towerLayoutOf = (id: string) => layout.towers?.find((t) => t.tower.id === id);
+  const selectTower = (id: string, openPopover = true) => {
+    setSelectedLineId(null);
+    setLineEditAt(null);
+    setSelectedLink(null);
+    setSelection(NO_SELECTION);
+    setSelectedTowerId(id);
+    setTowerPopoverOpen(openPopover);
+  };
+  const nextTowerName = () => {
+    let n = 0;
+    for (const t of composite.allTowers()) {
+      const m = /^T-(\d+)$/.exec(t.name ?? '');
+      if (m) n = Math.max(n, Number(m[1]));
+    }
+    return `T-${n + 1}`;
+  };
+  const towerDrag = useTowerDrag({
+    composite,
+    canvasRef,
+    run,
+    onLocked: useCallback(
+      (id: string) => setHint(`${composite.getTower(id)?.name ?? 'This tower'} is locked — unlock it to move it`),
+      [composite]
+    ),
+    onClick: useCallback(() => setTowerPopoverOpen(true), [])
+  });
+  const onTowerDown = ({ id, event }: { id: string; event: React.PointerEvent }) => {
+    const drawn = towerLayoutOf(id);
+    if (!drawn || tool === 'operate') return;
+    if (tool === 'draw' && !towerMode) {
+      if (picker) return setPicker(null);
+      if (draft.length === 0)
+        return setHint('Start the line on a feeder dot or a substation, then click towers to pass them');
+      if (draft.some((v) => v.kind === 'tower' && v.towerId === id))
+        return setHint('The line already passes this tower');
+      return addVertex({ kind: 'tower', point: drawn.at, towerId: id });
+    }
+    // Selected on press, its popover waits for the release: a click opens it, a drag doesn't.
+    selectTower(id, false);
+    towerDrag.onTowerDragStart(id, event, drawn.at);
+  };
+  /** Draw → Tower, a line clicked at `at`: attach it to the selected tower, or add a new tower on it. */
+  const towerOnLine = (lineId: string, at: Point) => {
+    if (selectedTowerId) {
+      const tower = composite.getTower(selectedTowerId);
+      // A riding tower is pinned where it's drawn, so the line goes through it (core).
+      const cmd = attachLineToTowerCommand(composite, layout, lineId, selectedTowerId, tower?.pinned ? undefined : at);
+      if (!cmd) return setHint('That line already passes this tower');
+      return run(cmd);
+    }
+    const tower = new CompositeTower(newId(), nextTowerName());
+    const cmd = addTowerOnLineCommand(composite, layout, lineId, tower, at);
+    if (!cmd) return;
+    run(cmd);
+    selectTower(tower.id);
+  };
+
+  const editedTower = selectedTowerId ? composite.getTower(selectedTowerId) : undefined;
+  const editedTowerLayout = selectedTowerId ? towerLayoutOf(selectedTowerId) : undefined;
+  const lineLabel = (lineId: string) => {
+    const line = composite.getLine(lineId);
+    if (!line) return lineId;
+    if (line.name) return line.name;
+    const ends = line.vertices.flatMap((v) =>
+      v.kind === 'anchor' ? [composite.getChild(v.instanceId)?.resolved?.meta.name ?? v.instanceId] : []
+    );
+    return ends.join(' – ');
+  };
+  // Its circuits in their drawn order across it, then any hidden by the filter.
+  const towerCircuits = (() => {
+    if (!editedTower) return [];
+    const drawn = editedTowerLayout?.slots.map((s) => s.lineId) ?? [];
+    const rest = composite
+      .linesThrough(editedTower.id)
+      .map((l) => l.id)
+      .filter((id) => !drawn.includes(id));
+    return [...drawn, ...rest].map((id) => ({ id, label: lineLabel(id) }));
+  })();
+  /** One undoable edit of the selected tower's own fields. */
+  const updateTower = (label: string, patch: Partial<CompositeTowerJson>) => {
+    if (!editedTower) return;
+    const before = editedTower.toJSON();
+    run(new UpdateTowerCommand(label, before, { ...before, ...patch }));
+  };
+  const towerActions = editedTower && {
+    onRename: (name: string) => updateTower('Rename tower', { name: name || undefined }),
+    onDetachLine: (lineId: string) => {
+      const cmd = detachLineFromTowerCommand(composite, lineId, editedTower.id);
+      if (cmd) run(cmd);
+    },
+    onTogglePin: () => {
+      if (editedTower.pinned) return updateTower('Unpin tower', { x: undefined, y: undefined, locked: undefined });
+      const at = editedTowerLayout?.at;
+      if (at) updateTower('Pin tower', { x: at.x, y: at.y });
+    },
+    onSwap: () => updateTower('Swap circuits', { circuitOrder: towerCircuits.map((c) => c.id).reverse() }),
+    onAxis: (axis: TowerAxis | undefined) => updateTower(axis ? 'Rotate tower' : 'Auto tower axis', { axis }),
+    onToggleLock: () =>
+      updateTower(editedTower.locked ? 'Unlock tower' : 'Lock tower', {
+        locked: editedTower.locked ? undefined : true
+      }),
+    onDelete: () => deleteSelected()
   };
 
   const editedLine = selectedLineId ? composite.getLine(selectedLineId) : undefined;
@@ -1174,8 +1358,10 @@ export default function App() {
       // being drawn, the bay picker, a substation being placed, a line's editor);
       // with nothing in progress, it leaves Draw for the default Move tool.
       if (e.key === 'Escape') {
-        const inProgress = draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink;
+        const inProgress =
+          draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink || !!selectedTowerId;
         setDraft([]);
+        setSelectedTowerId(null);
         setPicker(null);
         setLineEditAt(null);
         setSelectedLink(null);
@@ -1189,7 +1375,8 @@ export default function App() {
           setSelectedLineId(null);
         }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedLineId || selectedCount)) deleteSelected();
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedTowerId || selectedLineId || selectedCount))
+        deleteSelected();
       // ⌘K / Ctrl+K: search substations.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -1228,6 +1415,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    selectedTowerId,
     selectedLineId,
     selectedCount,
     layout,
@@ -1254,9 +1442,9 @@ export default function App() {
     // Hidden by the filter: clear the facets that hide it first, and say so.
     const child = fullLayout.children.find((c) => c.instance.id === hit.instanceId);
     if (child && hiddenIds?.has(hit.instanceId)) {
-      const keys = facetsHiding(child, facets, filter);
+      const keys = facetsHiding(child, scopes.diagram, filter);
       setFilter((f) => clearFacets(f, keys));
-      const names = facets.filter((f) => keys.includes(f.key)).map((f) => f.label);
+      const names = scopes.diagram.filter((f) => keys.includes(f.key)).map((f) => f.label);
       setNotice(`Showing ${hit.label}: ${names.join(' and ')} filter cleared`);
     }
     if (tool === 'move') {
@@ -1397,7 +1585,7 @@ export default function App() {
             boxMode={boxMode}
             boxSubLabel={busLabel}
             textScreenSize={TEXT_SCREEN_SIZE}
-            drawMode={tool === 'draw'}
+            drawMode={tool === 'draw' && !towerMode}
             orthogonal
             snapTargets={snapTargets}
             draftPoints={draft.map((d) => d.point)}
@@ -1417,6 +1605,8 @@ export default function App() {
             selectionCorners="brackets"
             style={VIEW_STYLE}
             selectedLineId={selectedLineId}
+            selectedTowerId={selectedTowerId}
+            onTowerDown={onTowerDown}
             childColorClass={childColorClass}
             childPositionColorClass={colorMode === 'by-type' ? BY_TYPE : undefined}
             showPositionLabels={labelMode === 'all'}
@@ -1439,12 +1629,20 @@ export default function App() {
               setSelectedLink({ id: connectionId, at });
             }}
             onLineDown={({ id }) => {
+              if (tool === 'draw' && towerMode) {
+                const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
+                if (at) towerOnLine(id, at);
+                return;
+              }
               if (tool !== 'move') return;
               setSelectedLink(null);
               setSelectedLineId(id);
               setSelectedChildId(null);
               setLineEditAt(canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y) ?? null);
             }}
+            onLineVertexDown={tool === 'move' ? bends.onLineVertexDown : undefined}
+            onLineSegmentDown={tool === 'move' ? bends.onLineSegmentDown : undefined}
+            onLineVertexDelete={tool === 'move' ? bends.onLineVertexDelete : undefined}
             onPortDirection={pinPortDirection}
             explore={operating}
             focusedId={operating ? focusedId : null}
@@ -1543,9 +1741,13 @@ export default function App() {
                 <button
                   key={k.kind}
                   type="button"
-                  onClick={() => setLineKind(k.kind)}
+                  onClick={() => {
+                    setLineKind(k.kind);
+                    setTowerMode(false);
+                    setSelectedTowerId(null);
+                  }}
                   className={`rounded px-2 py-0.5 transition-colors ${
-                    lineKind === k.kind
+                    lineKind === k.kind && !towerMode
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -1553,6 +1755,21 @@ export default function App() {
                   {k.label}
                 </button>
               ))}
+              <span className="mx-1 h-4 w-px bg-border" />
+              <button
+                type="button"
+                title="Towers — click a line to add a tower on it; select a tower, then click lines to attach them"
+                onClick={() => {
+                  setTowerMode(true);
+                  setDraft([]);
+                  setPicker(null);
+                }}
+                className={`rounded px-2 py-0.5 transition-colors ${
+                  towerMode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Tower
+              </button>
             </div>
           )}
 
@@ -1609,11 +1826,11 @@ export default function App() {
           </ToolButton>
           <ToolButton
             title={
-              filtering
+              hidingChildren
                 ? 'Clear the filter to tidy (it would move substations you can’t see)'
                 : 'Tidy the layout (re-route all lines, separate boxes)'
             }
-            disabled={filtering}
+            disabled={hidingChildren}
             onClick={tidy}
           >
             <WandSparkles className="h-4 w-4" />
@@ -1628,13 +1845,15 @@ export default function App() {
           </ToolButton>
           <ToolButton
             title={
-              selectedLineId
-                ? 'Delete line'
-                : selectedCount > 1
-                  ? `Delete ${selectedCount} substations (and their lines)`
-                  : 'Delete substation (and its lines)'
+              selectedTowerId
+                ? 'Delete tower (its lines stay)'
+                : selectedLineId
+                  ? 'Delete line'
+                  : selectedCount > 1
+                    ? `Delete ${selectedCount} substations (and their lines)`
+                    : 'Delete substation (and its lines)'
             }
-            disabled={!selectedLineId && !selectedCount}
+            disabled={!selectedTowerId && !selectedLineId && !selectedCount}
             onClick={deleteSelected}
           >
             <Trash2 className="h-4 w-4" />
@@ -1666,7 +1885,7 @@ export default function App() {
           />
           <FilterPopover
             layout={fullLayout}
-            facets={facets}
+            scopes={scopes}
             value={filter}
             onChange={setFilter}
             shown={layout.children.length}
@@ -1705,9 +1924,11 @@ export default function App() {
             className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
           >
             <span className="font-medium">Filtered</span>
-            <span className="tabular-nums">
-              {layout.children.length} of {fullLayout.children.length}
-            </span>
+            {hidingChildren && (
+              <span className="tabular-nums">
+                {layout.children.length} of {fullLayout.children.length}
+              </span>
+            )}
             <X className="h-3 w-3" />
           </button>
         )}
@@ -1721,12 +1942,19 @@ export default function App() {
             {notice}
           </p>
         )}
-        {tool === 'move' && hint && (
+        {(tool === 'move' || (tool === 'draw' && towerMode)) && hint && (
           <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-1 text-xs text-white shadow">
             {hint}
           </p>
         )}
-        {tool === 'draw' && !placing && (
+        {tool === 'draw' && towerMode && !placing && !hint && (
+          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
+            {editedTower
+              ? `Click a line to attach it to ${editedTower.name ?? 'the tower'} · click the canvas to let go`
+              : 'Click a line to add a tower on it · click a tower to edit it, drag it to re-route · Esc to stop'}
+          </p>
+        )}
+        {tool === 'draw' && !towerMode && !placing && (
           <p
             className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-xs shadow ${
               hint ? 'bg-amber-500 text-white' : 'bg-primary text-primary-foreground'
@@ -1735,7 +1963,7 @@ export default function App() {
             {hint ??
               (draft.length === 0
                 ? 'Click a free feeder dot or a substation to start a line · Esc to stop drawing'
-                : 'Click a feeder dot or a substation to finish · click to bend · Esc to cancel the line')}
+                : 'Click a feeder dot or a substation to finish · click to bend or pass a tower · Esc to cancel the line')}
           </p>
         )}
         {picker && pickerChild && (
@@ -1759,9 +1987,28 @@ export default function App() {
             line={editedLine}
             kinds={LINE_KINDS}
             onApply={applyLineEdit}
+            towers={composite.towersOf(editedLine.id).map((t) => ({ id: t.id, name: t.name ?? t.id }))}
+            onPickTower={(id) => selectTower(id)}
             onClose={() => setLineEditAt(null)}
           />
         )}
+        {(tool === 'move' || (tool === 'draw' && towerMode)) &&
+          editedTower &&
+          editedTowerLayout &&
+          towerActions &&
+          !towerDrag.dragging &&
+          towerPopoverOpen && (
+            <TowerPopover
+              key={`${editedTower.id}:${editedTower.name ?? ''}`}
+              anchor={worldAnchor(editedTowerLayout.at)}
+              onDetach={() => setSelectedTowerId(null)}
+              tower={editedTower}
+              circuits={towerCircuits}
+              axis={editedTowerLayout.axis}
+              {...towerActions}
+              onClose={() => (towerMode ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
+            />
+          )}
         {tool === 'move' && selectedLink && (
           <LinkPopover
             key={selectedLink.id}

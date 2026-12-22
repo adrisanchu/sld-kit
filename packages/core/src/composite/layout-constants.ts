@@ -49,6 +49,13 @@ export const MIN_JOG = 2 * CURVE_RADIUS;
 export const PARALLEL_LANE_SPACING = 16;
 
 /**
+ * The widest lane spacing of the circuits through a tower. Their lanes take the
+ * spacing of the ports they leave a box from together (so they run straight out
+ * of it), between {@link PARALLEL_LANE_SPACING} and this.
+ */
+export const TOWER_LANE_MAX_SPACING = 32;
+
+/**
  * Uniform box-view frame. Every box in box mode gets this size regardless of how
  * many feeders its child has, so grid-aligned boxes produce exactly straight
  * ties (matching the reference drawings). Pass `boxSize: null` to the
@@ -141,3 +148,28 @@ export const LINE_NAME_MIN_SCALE = 0.5;
 export const LEADER_STROKE_WIDTH = 0.75;
 export const LEADER_OPACITY = 0.6;
 export const LEADER_DOT_RADIUS = 1.75;
+
+/** Radius of a transmission tower's open circle (world units). */
+export const TOWER_CIRCLE_RADIUS = 4.5;
+
+/**
+ * How far a tower's bar reaches past its outermost circuits (world units): just
+ * past a line's stroke, so the bar reads as crossing the circuits without
+ * overflowing them.
+ */
+export const TOWER_BAR_OVERHANG = 4;
+
+/**
+ * How far a tower's bar always shows past its circle (world units), so a tower
+ * carrying one circuit still reads as a bar across it, not a bare circle.
+ */
+export const TOWER_BAR_MIN_TICK = 3;
+
+/** Stroke width of a tower's bar and circle. */
+export const TOWER_STROKE_WIDTH = 1.5;
+
+/** Font size of a tower's name (world units). */
+export const TOWER_NAME_FONT_SIZE = 10;
+
+/** Gap between a tower's bar end and its name (world units). */
+export const TOWER_NAME_GAP = 4;

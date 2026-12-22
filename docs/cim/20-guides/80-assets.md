@@ -33,6 +33,16 @@ The export writes:
 
 [`CimAssetData`](@cim#CimAssetData) lists every field. A new serial number gives a new `Asset`, while the breaker and the model stay. An asset set on a role the bay's template doesn't create is reported (`CIM070`).
 
+## Transmission towers
+
+[`compositeToCim`](@cim#compositeToCim) exports each tower of a composite (see [Towers and double circuits](/docs/core/guides/composite-diagrams/#towers-and-double-circuits)) as a `Tower` asset:
+
+- named after the tower's code, with `Structure.height` and `Tower.constructionKind` (`suspension` or `tension`) from its `data.cim` ([`CimTowerData`](@cim#CimTowerData));
+- `Asset.PowerSystemResources` lists the `ACLineSegment` of every line through it, so a double-circuit tower names both segments (the property is repeated, once per segment);
+- with `diagramLayout`, the composite's diagram places it as one point, where the layout draws it.
+
+Its mRID is a pinned `data.cim.mRID`, else the tower's id when it is a UUID, else one derived from the composite and tower ids. A line through a tower that doesn't join two exported feeders has no segment to list, and is reported (`CIM062`). Towers are export-only for now: importing a file with towers reports them as not kept (`CIM041`).
+
 ## Commissioning
 
 An element's `data.sld.commissioning` (`{ date, category }`) feeds its assets: the date becomes their installation date, unless the asset sets one. The categories are yours, so they reach `Asset.lifecycleState` only through a hook:

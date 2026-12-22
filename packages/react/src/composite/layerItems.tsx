@@ -4,6 +4,7 @@ import {
   LEADER_OPACITY,
   LEADER_STROKE_WIDTH,
   SLD_LAYOUT,
+  TOWER_STROKE_WIDTH,
   connectionPath,
   hangerFormat,
   lineFormat,
@@ -18,7 +19,9 @@ import {
   type LineLabelLayout,
   type LineNameLayout,
   type Rect,
-  type TextLeader
+  type TextLeader,
+  type TowerLayout,
+  type TowerNameLayout
 } from '@sld-kit/core';
 import type { FormatResolver } from '../format';
 import type { SldViewStyle } from '../style';
@@ -290,5 +293,97 @@ export const LineHitItem = memo(function LineHitItem({
       className={className}
       onPointerDown={(e) => onDown(ln.line.id, e)}
     />
+  );
+});
+
+/** Extra radius of a selected tower's halo around its circle (world units). */
+const TOWER_HALO = 5;
+/** Smallest radius of a tower's hit target (world units). */
+const TOWER_HIT_RADIUS = 10;
+
+/**
+ * A transmission tower's glyph: a bar across its circuits and an open circle,
+ * tinted like its first circuit (as in the export). Selected, a halo rings it.
+ */
+export const TowerItem = memo(function TowerItem({
+  tower,
+  colorClass,
+  selected
+}: {
+  tower: TowerLayout;
+  colorClass: string | null;
+  selected: boolean;
+}) {
+  const [p, q] = tower.bar;
+  const { at, r } = tower.circle;
+  return (
+    <g
+      className={`sld-tower pointer-events-none ${colorClass ?? 'text-primary'}`}
+      style={tint(colorClass)}
+      data-state={selected ? 'selected' : undefined}
+    >
+      {selected && (
+        <circle
+          cx={at.x}
+          cy={at.y}
+          r={r + TOWER_HALO}
+          fill="currentColor"
+          fillOpacity={0.15}
+          stroke="currentColor"
+          strokeWidth={TOWER_STROKE_WIDTH}
+          data-sld-chrome
+        />
+      )}
+      <path d={`M ${p.x} ${p.y} L ${q.x} ${q.y}`} fill="none" stroke="currentColor" strokeWidth={TOWER_STROKE_WIDTH} />
+      <circle
+        cx={at.x}
+        cy={at.y}
+        r={r}
+        className="fill-background"
+        stroke="currentColor"
+        strokeWidth={TOWER_STROKE_WIDTH}
+      />
+    </g>
+  );
+});
+
+/** A tower's name (its code), beside its bar. */
+export const TowerNameItem = memo(function TowerNameItem({ name }: { name: TowerNameLayout }) {
+  return (
+    <text
+      x={name.x}
+      y={name.y}
+      textAnchor={name.textAnchor}
+      fontSize={name.fontSize}
+      className="sld-tower-name pointer-events-none select-none fill-foreground"
+    >
+      {name.text}
+    </text>
+  );
+});
+
+/** A tower's hit target: a transparent disc over its circle and bar. */
+export const TowerHitItem = memo(function TowerHitItem({
+  tower,
+  className,
+  onDown
+}: {
+  tower: TowerLayout;
+  className: string | undefined;
+  onDown: (id: string, e: React.PointerEvent) => void;
+}) {
+  const [p, q] = tower.bar;
+  const half = Math.hypot(q.x - p.x, q.y - p.y) / 2;
+  return (
+    <circle
+      cx={tower.circle.at.x}
+      cy={tower.circle.at.y}
+      r={Math.max(TOWER_HIT_RADIUS, tower.circle.r + TOWER_HALO, half)}
+      fill="transparent"
+      className={className}
+      onPointerDown={(e) => onDown(tower.tower.id, e)}
+    >
+      <title>{tower.tower.name ?? 'Tower'}</title>
+    </circle>
   );
 });

@@ -9,6 +9,7 @@ import {
   normalizeQuarterTurn,
   type CompositeDocumentJson,
   type CompositeLineJson,
+  type CompositeTowerJson,
   type DiagramInstanceJson,
   type LineNamePlacement,
   type LineVertexJson
@@ -21,7 +22,8 @@ import {
 // unlocked), so no version bump or structural
 // migration is required. v1 documents load transparently (missing `kind` →
 // `line`, missing `boxMode` → detailed). Line `name`/`namePlacement` are
-// optional too (missing → unnamed / default placement).
+// optional too (missing → unnamed / default placement), and so are `towers`
+// and the `tower` line vertex (missing → none).
 /** The composite format version this package reads and writes. */
 export const COMPOSITE_SCHEMA_VERSION = 2;
 
@@ -106,7 +108,8 @@ function parseComposite(input: unknown): { errors: SldParseError[]; doc?: Compos
     return { errors };
   }
   const children = parseChildren(json.children as Record<string, unknown>[], fail);
-  const lines = parseLines(json.lines, fail);
+  const towers = parseTowers(json.towers, fail);
+  const lines = parseLines(json.lines, towers.ids, fail);
 
   if (errors.length > 0 || !meta) return { errors };
 
@@ -128,7 +131,8 @@ function parseComposite(input: unknown): { errors: SldParseError[]; doc?: Compos
           : {})
       },
       children,
-      lines
+      lines,
+      ...(towers.list.length ? { towers: towers.list } : {})
     }
   };
 }
@@ -219,7 +223,7 @@ function parsePortDirections(
  * out. Anchors may reference missing children — like dangling `libraryId`s,
  * they simply don't resolve at layout time.
  */
-function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
+function parseLines(input: unknown, towerIds: ReadonlySet<string>, fail: Fail): CompositeLineJson[] {
   if (input === undefined) return [];
   if (!Array.isArray(input)) {
     fail('C040', '/lines', 'Invalid line list');
@@ -259,7 +263,9 @@ function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
       continue;
     }
     const vertices: LineVertexJson[] = [];
-    for (const [j, v] of (raw.vertices as Record<string, unknown>[]).entries()) {
+    const rawVertices = raw.vertices as Record<string, unknown>[];
+    const passed = new Set<string>();
+    for (const [j, v] of rawVertices.entries()) {
       if (v?.kind === 'point') {
         if (!isFinite(v.x) || !isFinite(v.y)) lineFail('C048', at('vertices', j), `Line ${id}: invalid point vertex`);
         else vertices.push({ kind: 'point', x: round2(v.x), y: round2(v.y) });
@@ -278,6 +284,19 @@ function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
         } else {
           vertices.push({ kind: 'anchor', instanceId: v.instanceId, connectionId: v.connectionId });
         }
+      } else if (v?.kind === 'tower') {
+        if (typeof v.towerId !== 'string' || !v.towerId) {
+          lineFail('C052', at('vertices', j), `Line ${id}: invalid tower vertex`);
+        } else if (j === 0 || j === rawVertices.length - 1) {
+          lineFail('C054', at('vertices', j), `Line ${id}: a tower can't be a line end`);
+        } else if (!towerIds.has(v.towerId)) {
+          lineFail('C053', at('vertices', j, 'towerId'), `Line ${id}: unknown tower ${v.towerId}`);
+        } else if (passed.has(v.towerId)) {
+          lineFail('C055', at('vertices', j, 'towerId'), `Line ${id}: passes tower ${v.towerId} twice`);
+        } else {
+          passed.add(v.towerId);
+          vertices.push({ kind: 'tower', towerId: v.towerId });
+        }
       } else {
         lineFail('C051', at('vertices', j, 'kind'), `Line ${id}: unknown vertex kind`);
       }
@@ -295,6 +314,69 @@ function parseLines(input: unknown, fail: Fail): CompositeLineJson[] {
     });
   }
   return lines;
+}
+
+/**
+ * Validate the tower list; a tower with any problem is reported and left out.
+ * `ids` holds every tower id seen (valid tower or not), so a line attached to a
+ * broken tower reports that tower's problem only, not a dangling reference too.
+ */
+function parseTowers(input: unknown, fail: Fail): { list: CompositeTowerJson[]; ids: Set<string> } {
+  const ids = new Set<string>();
+  const list: CompositeTowerJson[] = [];
+  if (input === undefined) return { list, ids };
+  if (!Array.isArray(input)) {
+    fail('C060', '/towers', 'Invalid tower list');
+    return { list, ids };
+  }
+  for (const [i, raw] of (input as Record<string, unknown>[]).entries()) {
+    const at = (...rest: (string | number)[]) => jsonPointer('towers', i, ...rest);
+    if (typeof raw?.id !== 'string' || !raw.id) {
+      fail('C061', at('id'), 'Tower without id');
+      continue;
+    }
+    const id = raw.id;
+    let ok = true;
+    const towerFail: Fail = (code, path, msg) => {
+      ok = false;
+      fail(code, path, msg);
+    };
+    if (ids.has(id)) towerFail('C062', at('id'), `Duplicate tower id: ${id}`);
+    ids.add(id);
+    const badX = raw.x !== undefined && !isFinite(raw.x);
+    const badY = raw.y !== undefined && !isFinite(raw.y);
+    if (badX || badY) towerFail('C063', at(badX ? 'x' : 'y'), `Tower ${id}: invalid position`);
+    else if ((raw.x === undefined) !== (raw.y === undefined)) {
+      towerFail('C064', at(raw.x === undefined ? 'x' : 'y'), `Tower ${id}: give both x and y, or neither`);
+    }
+    if (raw.name !== undefined && typeof raw.name !== 'string')
+      towerFail('C065', at('name'), `Tower ${id}: invalid name`);
+    if (raw.axis !== undefined && raw.axis !== 'h' && raw.axis !== 'v') {
+      towerFail('C066', at('axis'), `Tower ${id}: invalid axis (expected h or v)`);
+    }
+    if (
+      raw.circuitOrder !== undefined &&
+      (!Array.isArray(raw.circuitOrder) || raw.circuitOrder.some((l) => typeof l !== 'string'))
+    ) {
+      towerFail('C067', at('circuitOrder'), `Tower ${id}: invalid circuitOrder`);
+    }
+    if (raw.locked !== undefined && typeof raw.locked !== 'boolean') {
+      towerFail('C068', at('locked'), `Tower ${id}: invalid locked (expected true or false)`);
+    }
+    if (!ok) continue;
+    const order = (raw.circuitOrder as string[] | undefined)?.filter((l) => l);
+    list.push({
+      id,
+      ...(raw.name ? { name: raw.name as string } : {}),
+      ...(isFinite(raw.x) && isFinite(raw.y) ? { x: round2(raw.x), y: round2(raw.y) } : {}),
+      ...(raw.axis ? { axis: raw.axis as 'h' | 'v' } : {}),
+      ...(order?.length ? { circuitOrder: order } : {}),
+      ...(raw.locked === true ? { locked: true } : {}),
+      // Opaque, consumer-owned: passed through untouched, never validated.
+      ...(raw.data !== undefined ? { data: raw.data } : {})
+    });
+  }
+  return { list, ids };
 }
 
 function isLineNamePlacement(v: unknown): v is LineNamePlacement {

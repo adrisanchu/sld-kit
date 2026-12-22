@@ -7,6 +7,7 @@ import { SymbolRegistry } from '../symbols/SymbolRegistry';
 import { createDefaultSymbolRegistry } from '../symbols/defaults';
 import { DEFAULT_THEME, resolveTheme, type SldTheme } from '../theme';
 import { CompositeDocument } from './CompositeDocument';
+import { applyFilter, type FilterVisibility } from './scopedFilter';
 import {
   CompositeLayoutEngine,
   linkFormat,
@@ -21,7 +22,8 @@ import {
   type TextLeader
 } from './CompositeLayoutEngine';
 import { filterLayout } from './filter';
-import { LEADER_DOT_RADIUS, LEADER_OPACITY, LEADER_STROKE_WIDTH } from './layout-constants';
+import { LEADER_DOT_RADIUS, LEADER_OPACITY, LEADER_STROKE_WIDTH, TOWER_STROKE_WIDTH } from './layout-constants';
+import type { TowerLayout } from './towerLayout';
 import type { BoxSection } from './sections';
 
 export interface CompositeSvgExportOptions {
@@ -53,6 +55,13 @@ export interface CompositeSvgExportOptions {
    * `null`: everything (the output is unchanged).
    */
   visible?: ReadonlySet<string> | null;
+  /**
+   * What a scoped layer filter hides (`filterVisibility`), hidden in place like
+   * `applyFilter` does on screen: children, elements inside their drawings,
+   * lines and towers. Its `children` win over `visible`. Absent or `null`:
+   * everything.
+   */
+  filter?: FilterVisibility | null;
 }
 
 /**
@@ -76,8 +85,10 @@ export class CompositeSvgExporter {
     const theme = options.theme ? resolveTheme(options.theme) : this.theme;
     // Laid out as the view asked for (detail view lays out only what's shown,
     // up to the engine's `maxDetailChildren`), and drawn as it came out.
-    const visible = options.visible ?? null;
-    const layout = filterLayout(this.engine.layout(doc, { boxMode: options.boxMode, visible }), visible);
+    const filter = options.filter ?? null;
+    const visible = filter ? filter.children : (options.visible ?? null);
+    const laidOut = this.engine.layout(doc, { boxMode: options.boxMode, visible });
+    const layout = filter ? applyFilter(laidOut, filter) : filterLayout(laidOut, visible);
     const boxMode = layout.boxMode ?? options.boxMode ?? doc.meta.boxMode ?? false;
     const pad = 40;
     const bounds = layout.bounds;
@@ -138,6 +149,15 @@ export class CompositeSvgExporter {
       this.renderLineGlyphs(b, line, theme);
     }
 
+    // Transmission towers over their lines: a bar across the circuits and an
+    // open circle, in the colour of the first circuit through them.
+    const lineById = new Map(layout.lines.map((ln) => [ln.line.id, ln]));
+    for (const tower of layout.towers ?? []) {
+      const first = tower.slots.length ? lineById.get(tower.slots[0].lineId) : undefined;
+      const lf = first ? lineFormat(first.line, layout.children, theme.resolveElementFormat, theme) : undefined;
+      this.renderTower(b, tower, lf?.stroke ?? theme.structure.connection, theme);
+    }
+
     // Box view: ties to assets that end at a child (generators, loads,
     // reactors…) leave their box with the asset glyph; labels come last.
     for (const h of layout.hangers) {
@@ -178,6 +198,22 @@ export class CompositeSvgExporter {
     }
     for (const line of layout.lines) if (line.label) this.renderLineLabel(b, line.label, theme);
     for (const line of layout.lines) if (line.nameLabel) this.renderLineName(b, line.nameLabel, theme);
+    for (const tower of layout.towers ?? []) {
+      const name = tower.nameLabel;
+      if (!name) continue;
+      b.textElement(
+        'text',
+        {
+          x: name.x,
+          y: name.y,
+          'text-anchor': name.textAnchor,
+          'font-family': this.cfg.fontFamily,
+          'font-size': name.fontSize,
+          fill: theme.structure.label
+        },
+        name.text
+      );
+    }
     for (const h of layout.hangers) {
       if (!h.label) continue;
       b.textElement(
@@ -223,6 +259,25 @@ export class CompositeSvgExporter {
     b.open('g', { transform: `rotate(${rotation} ${x} ${y})` });
     b.textElement('text', attrs, child.name);
     b.close();
+  }
+
+  /** A tower's glyph: its bar, then its circle filled with the background. Office-safe: `<path>` + `<circle>`. */
+  private renderTower(b: SvgBuilder, tower: TowerLayout, stroke: string, theme: SldTheme): void {
+    const [p, q] = tower.bar;
+    b.element('path', {
+      d: `M ${p.x} ${p.y} L ${q.x} ${q.y}`,
+      fill: 'none',
+      stroke,
+      'stroke-width': TOWER_STROKE_WIDTH
+    });
+    b.element('circle', {
+      cx: tower.circle.at.x,
+      cy: tower.circle.at.y,
+      r: tower.circle.r,
+      fill: theme.structure.background,
+      stroke,
+      'stroke-width': TOWER_STROKE_WIDTH
+    });
   }
 
   /**

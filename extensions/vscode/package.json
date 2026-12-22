@@ -2,7 +2,7 @@
   "name": "sld-kit-vscode",
   "displayName": "SLD Kit",
   "description": "Validation, autocomplete and a live SVG preview for SLD (single-line diagram) JSON files.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "publisher": "sld-kit",
   "license": "MIT",

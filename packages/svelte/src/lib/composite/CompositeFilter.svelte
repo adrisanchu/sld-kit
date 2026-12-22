@@ -6,12 +6,14 @@
     DEFAULT_COMPOSITE_FACETS,
     activeFilterCount,
     keepKnownFacets,
+    scopeFacetList,
     type CompositeFacet,
+    type FilterScopes,
     type CompositeLayout,
     type FilterSelection
   } from '@sld-kit/core';
   import FilterPanel from './FilterPanel.svelte';
-  import { DEFAULT_COMPOSITE_FILTER_LABELS, type CompositeFilterLabels } from '../labels';
+  import { filterLabels, type CompositeFilterLabelOverrides } from '../labels';
 
   /**
    * A filter button with the default pop-up: `FilterPanel`, opened right above
@@ -28,10 +30,12 @@
   /** The composite's UNFILTERED layout. */
   export let layout: CompositeLayout;
   export let facets: readonly CompositeFacet[] = DEFAULT_COMPOSITE_FACETS;
+  /** Filter every kind of entity (core `discoverFilterScopes`): see `FilterPanel`. */
+  export let scopes: FilterScopes | undefined = undefined;
   /** The current selection (controlled: update it from `change`). */
   export let value: FilterSelection = {};
   export let valueLabel: ((facetKey: string, value: string) => string) | undefined = undefined;
-  export let labels: Partial<CompositeFilterLabels> = {};
+  export let labels: CompositeFilterLabelOverrides = {};
   /** Take over completely: the button only dispatches `open` (no pop-up). The badge still counts `value`. */
   export let external = false;
   /** Highlight the button, e.g. while the app's own filter UI is open. */
@@ -42,8 +46,8 @@
   export let buttonClass: string | undefined = undefined;
 
   const dispatch = createEventDispatcher<{ change: FilterSelection; open: void }>();
-  $: L = { ...DEFAULT_COMPOSITE_FILTER_LABELS, ...labels };
-  $: count = activeFilterCount(keepKnownFacets(value, facets));
+  $: L = filterLabels(labels);
+  $: count = activeFilterCount(keepKnownFacets(value, scopes ? scopeFacetList(scopes) : facets));
 
   let open = false;
   let root: HTMLDivElement;
@@ -98,6 +102,7 @@
           <FilterPanel
             {layout}
             {facets}
+            {scopes}
             {value}
             {valueLabel}
             {labels}

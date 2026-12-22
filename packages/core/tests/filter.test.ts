@@ -16,10 +16,12 @@ import {
   dataFacets,
   keepKnownFacets,
   toggleFacetValue,
+  pickFacetValues,
   facetOptions,
   facetsHiding,
   filterLayout,
   isFilterActive,
+  passingItems,
   visibleChildIds,
   type ChildLayout,
   type CompositeFacet,
@@ -240,6 +242,25 @@ describe('toggleFacetValue / clearFacets', () => {
     expect(toggleFacetValue(one, 'community', 'North')).toEqual({});
   });
 
+  it('picks or unpicks many values at once, keeping the others', () => {
+    const sel = { community: ['North'], status: ['connected'] };
+    // "select matching": adds the missing ones once, in order
+    expect(pickFacetValues(sel, 'community', ['South', 'North', 'South', 'East'], true)).toEqual({
+      community: ['North', 'South', 'East'],
+      status: ['connected']
+    });
+    // "deselect matching" keeps picks the search didn't match
+    expect(pickFacetValues({ community: ['North', 'South'] }, 'community', ['South'], false)).toEqual({
+      community: ['North']
+    });
+    // "deselect all" empties the facet, which stops filtering
+    expect(pickFacetValues(sel, 'community', ['North', 'South'], false)).toEqual({ status: ['connected'] });
+    // nothing to change: the same object
+    expect(pickFacetValues(sel, 'community', ['North'], true)).toBe(sel);
+    expect(pickFacetValues(sel, 'community', ['South'], false)).toBe(sel);
+    expect(pickFacetValues({}, 'community', [], true)).toEqual({});
+  });
+
   it('keeps only the picks of known facets, the same object when all are', () => {
     const sel = { community: ['North'], gone: ['x'] };
     expect(keepKnownFacets(sel, FACETS)).toEqual({ community: ['North'] });
@@ -398,5 +419,31 @@ describe('facetOptions counts', () => {
       );
       expect(got).toEqual(reference(kids, facets, selection));
     }
+  });
+});
+
+describe('facets over any item', () => {
+  type Item = { id: string; data: Record<string, unknown> };
+  const items: Item[] = [
+    { id: '1', data: { kind: 'demand', owner: { name: 'A' } } },
+    { id: '2', data: { kind: 'line', owner: { name: 'A' } } },
+    { id: '3', data: { kind: 'demand', owner: { name: 'B' } } }
+  ];
+  const facets = dataFacets(items, { data: (i) => i.data, keyPrefix: 'x:' });
+
+  it('discovers, counts and filters plain objects', () => {
+    expect(facets.map((f) => f.key)).toEqual(['x:kind', 'x:owner.name']);
+    const selection = { 'x:kind': ['demand'] };
+    const [kind, owner] = facetOptions(items, facets, selection);
+    expect(kind.options.map((o) => [o.value, o.count])).toEqual([
+      ['demand', 2],
+      ['line', 1]
+    ]);
+    expect(owner.options.map((o) => [o.value, o.count])).toEqual([
+      ['A', 1],
+      ['B', 1]
+    ]);
+    expect(passingItems(items, facets, selection, (i) => i.id)).toEqual(new Set(['1', '3']));
+    expect(facetsHiding(items[1], facets, selection)).toEqual(['x:kind']);
   });
 });

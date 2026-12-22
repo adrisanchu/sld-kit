@@ -30,7 +30,13 @@ export const DL_CLASSES: ReadonlySet<string> = new Set([
 export const GL_CLASSES: ReadonlySet<string> = new Set(['Location', 'PositionPoint', 'CoordinateSystem']);
 
 /** The asset classes (IEC 61968) the AS slice carries, besides every `…Info` class. */
-export const ASSET_CLASSES: ReadonlySet<string> = new Set(['Asset', 'ProductAssetModel', 'Manufacturer', 'AssetInfo']);
+export const ASSET_CLASSES: ReadonlySet<string> = new Set([
+  'Asset',
+  'ProductAssetModel',
+  'Manufacturer',
+  'AssetInfo',
+  'Tower'
+]);
 
 /** Attributes of EQ classes that the SSH profile carries. */
 export const SSH_KEYS: ReadonlySet<string> = new Set([

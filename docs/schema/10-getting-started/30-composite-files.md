@@ -62,8 +62,28 @@ A line has at least two [vertices](@schema#LineVertexJson):
 
 - `anchor` attaches to a child's feeder by `(instanceId, connectionId)`, so it follows the child;
 - `rel` is a bend stored relative to the line's two anchored ends (`t` along the chord, `ox`/`oy` offset), so it moves with them;
-- `point` is a fixed point in world coordinates.
+- `point` is a fixed point in world coordinates;
+- `tower` passes a transmission tower by id (`{ "kind": "tower", "towerId": "t1" }`), never as a line's first or last vertex.
 
 `kind` ([`CompositeLineKind`](@schema#CompositeLineKind): `line`, `cable`, `transformer`, `transformer3w`, `demand`, or any other string) sets the line's style, and `name` / `namePlacement` its label. Lines carry a `data` channel like elements do.
 
 > [!NOTE] When a manual line anchors a connection id, it replaces the automatic link for that id.
+
+## Towers
+
+`towers` ([`CompositeTowerJson`](@schema#CompositeTowerJson)) lists the transmission towers lines attach to. Lines that pass the same towers share them: a double circuit.
+
+```json
+{
+  "towers": [
+    { "id": "t1", "name": "T-1", "x": 540, "y": 466, "data": { "cim": { "constructionKind": "tension" } } },
+    { "id": "t2", "name": "T-2" }
+  ]
+}
+```
+
+- `name` is the tower's code.
+- With `x` and `y` (both, or neither), a tower is **pinned**: the lines through it pass there. Without them it **rides** its lines, spaced along them, and never bends a route.
+- `axis` (`h` or `v`) fixes the direction the circuits run through a pinned tower; `circuitOrder` fixes their order across it (line ids); `locked` keeps it from being moved.
+
+A line lists its towers in physical order; a tower appears at most once in a line. The field is optional and omitted when empty, so the composite format stays at version 2. Readers older than towers reject a `tower` vertex (`C051`).

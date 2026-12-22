@@ -19,11 +19,13 @@
 import {
   CompositeDocument,
   CompositeLine,
+  CompositeTower,
   DiagramInstance,
   MapResolver,
   Serializer,
   buildDocument,
   type CompositeLineKind,
+  type CompositeTowerJson,
   type ExternalDirection,
   type LineVertexJson,
   type BaySpec,
@@ -170,6 +172,7 @@ const SUBS: Sub[] = [
     feeders: [
       { id: 'charlie-alpha', label: 'T1', direction: 'up', bar: 1 },
       { id: 'charlie-delta', label: 'L2', direction: 'right', bar: 2 },
+      { id: 'charlie-foxtrot', label: 'L4', direction: 'right', bar: 2 },
       { id: 'charlie-dem', label: 'D2', name: 'Consumer 2 (350 MW)', direction: 'down', type: 'demand', bar: 2 },
       {
         id: 'charlie-dem3',
@@ -187,8 +190,8 @@ const SUBS: Sub[] = [
     name: 'DELTA',
     buses: [39910],
     kv: 220,
-    x: 800,
-    y: 430,
+    x: 850,
+    y: 418,
     tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
       { id: 'delta-charlie', label: 'L2', direction: 'left' },
@@ -201,7 +204,7 @@ const SUBS: Sub[] = [
     buses: [39775],
     kv: 220,
     x: 1360,
-    y: 430,
+    y: 418,
     tags: { community: 'Southreach', commissioning: 'Under construction' },
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
@@ -218,9 +221,27 @@ const SUBS: Sub[] = [
     tags: { community: 'Southreach', commissioning: 'Planned' },
     feeders: [
       { id: 'foxtrot-echo', label: 'L3', direction: 'up' },
+      { id: 'foxtrot-charlie', label: 'L4', direction: 'left' },
       { id: 'foxtrot-dem', label: 'D1', name: 'Consumer 1 (500 MW)', direction: 'down', type: 'demand' }
     ]
   }
+];
+
+/**
+ * The fictional towers of the CHARLIE double circuit (codes `T-1`…`T-5`). T-1
+ * and T-4 are pinned (`x`/`y`); the rest ride their lines. `data.cim` carries
+ * the CIM attributes the CIM export reads: `constructionKind` is the IEC 61968
+ * `TowerConstructionKind`. Tension (strain) towers anchor the conductors where
+ * the route turns or ends; suspension towers carry them along straight runs.
+ */
+const tension = () => ({ cim: { constructionKind: 'tension' } });
+const suspension = () => ({ cim: { constructionKind: 'suspension' } });
+const TOWERS: CompositeTowerJson[] = [
+  { id: 't-1', name: 'T-1', x: 540, y: 466, data: tension() },
+  { id: 't-2', name: 'T-2', data: suspension() },
+  { id: 't-3', name: 'T-3', data: suspension() },
+  { id: 't-4', name: 'T-4', x: 700, y: 466, data: tension() },
+  { id: 't-5', name: 'T-5', data: suspension() }
 ];
 
 const anchor = (instanceId: string, connectionId: string): LineVertexJson => ({
@@ -344,7 +365,26 @@ export function buildBoxComposite(): CompositeDocument {
     [anchor('lib-alpha', 'alpha-charlie'), anchor('lib-charlie', 'charlie-alpha')],
     'transformer'
   );
-  addLine('l-charlie-delta', [anchor('lib-charlie', 'charlie-delta'), anchor('lib-delta', 'delta-charlie')], 'line');
+  // A double circuit: L2 (CHARLIE–DELTA) and L4 (CHARLIE–FOXTROT) share a row
+  // of towers out of CHARLIE, then split after T-4. T-1 and T-4 are pinned (the
+  // routes pass through them); the others ride the lines, spaced evenly
+  // between their pinned neighbours, without bending them. T-5 carries L4 alone.
+  for (const t of TOWERS) composite.addTower(CompositeTower.fromJSON(t));
+  const via = (...ids: string[]): LineVertexJson[] => ids.map((towerId) => ({ kind: 'tower', towerId }));
+  addLine(
+    'l-charlie-delta',
+    [anchor('lib-charlie', 'charlie-delta'), ...via('t-1', 't-2', 't-3', 't-4'), anchor('lib-delta', 'delta-charlie')],
+    'line'
+  );
+  addLine(
+    'l-charlie-foxtrot',
+    [
+      anchor('lib-charlie', 'charlie-foxtrot'),
+      ...via('t-1', 't-2', 't-3', 't-4', 't-5'),
+      anchor('lib-foxtrot', 'foxtrot-charlie')
+    ],
+    'line'
+  );
   addLine('l-delta-echo', [anchor('lib-delta', 'delta-echo'), anchor('lib-echo', 'echo-delta')], 'cable');
   addLine('l-echo-foxtrot', [anchor('lib-echo', 'echo-foxtrot'), anchor('lib-foxtrot', 'foxtrot-echo')], 'line');
 

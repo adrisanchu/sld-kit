@@ -987,3 +987,22 @@ export class LayoutEngine {
     return null;
   }
 }
+
+/**
+ * The layout without the geometry of these elements, so nothing draws them:
+ * every other element keeps its exact geometry (no re-layout), the grid and
+ * size stay. Renderers and exporters skip an element with no geometry. Returns
+ * `layout` itself when none of `hidden` is in it. Pure.
+ */
+export function filterDiagramLayout(layout: DiagramLayout, hidden: ReadonlySet<ElementId>): DiagramLayout {
+  let hit = false;
+  for (const id of hidden)
+    if (layout.geometry.has(id)) {
+      hit = true;
+      break;
+    }
+  if (!hit) return layout;
+  const geometry = new Map<ElementId, ElementGeometry>();
+  for (const [id, geo] of layout.geometry) if (!hidden.has(id)) geometry.set(id, geo);
+  return { ...layout, geometry };
+}

@@ -5,6 +5,7 @@
     LEADER_OPACITY,
     LEADER_STROKE_WIDTH,
     SLD_LAYOUT,
+    TOWER_STROKE_WIDTH,
     linkFormat,
     linkNodeDots,
     connectionPath,
@@ -19,7 +20,8 @@
     type CompositeLineLayout,
     type ExternalConnectionTip,
     type Point,
-    type TextLeader
+    type TextLeader,
+    type TowerLayout
   } from '@sld-kit/core';
   import { createPanZoom, type ContentBounds } from '../panzoom';
   import { DEFAULT_POSITION_TOKENS, DEFAULT_CHILD_NOT_FOUND, type PositionTokens } from '../labels';
@@ -45,6 +47,8 @@
    * solid and heavier, like a selected line. Screen only, never exported.
    */
   export let selectedLinkId: string | null = null;
+  /** Currently selected transmission tower, by id (see `towerdown`): a halo rings it. Screen only. */
+  export let selectedTowerId: string | null = null;
   /**
    * Draw a frame around the child under the pointer: the same `SelectionFrame`
    * with `data-state="hover"` (no rotation handle). Over the selected child it
@@ -157,6 +161,11 @@
     clearselection: void;
     linkdown: { connectionId: string; event: PointerEvent };
     linedown: { id: string; event: PointerEvent };
+    /**
+     * A pointer went down on a transmission tower (`layout.towers`). Fires in
+     * draw mode too, instead of a canvas point, so a line being drawn can pass it.
+     */
+    towerdown: { id: string; event: PointerEvent };
     linevertexdown: { id: string; index: number; event: PointerEvent };
     /** Remove an intermediate bend (double-click a vertex handle). */
     linevertexdelete: { id: string; index: number };
@@ -171,6 +180,10 @@
 
   let svgEl: SVGSVGElement;
   let suppressNextClick = false;
+  // What the last press landed on: a click clears the selection only when it
+  // both started and ended on the background. (An item whose press re-routes
+  // the drawing moves out from under the pointer, so its click lands on the svg.)
+  let pressTarget: EventTarget | null = null;
 
   $: cs = style.composite;
   $: selectedLine = selectedLineId ? (layout.lines.find((l) => l.line.id === selectedLineId) ?? null) : null;
@@ -199,6 +212,33 @@
     e.stopPropagation();
     dispatch('linedown', { id, event: e });
   }
+
+  function handleTowerDown(id: string, e: PointerEvent) {
+    if (!interactive) return;
+    e.stopPropagation();
+    // A press on a tower starts a drag, never a text selection.
+    e.preventDefault();
+    // In draw mode the tower stands in for the canvas point: no extra bend.
+    suppressNextClick = true;
+    dispatch('towerdown', { id, event: e });
+  }
+
+  /** Extra radius of a selected tower's halo around its circle (world units). */
+  const TOWER_HALO = 5;
+  /** Smallest radius of a tower's hit target (world units). */
+  const TOWER_HIT_RADIUS = 10;
+  function towerHitRadius(t: TowerLayout): number {
+    const [p, q] = t.bar;
+    return Math.max(TOWER_HIT_RADIUS, t.circle.r + TOWER_HALO, Math.hypot(q.x - p.x, q.y - p.y) / 2);
+  }
+  // A tower takes its first circuit's colour, like the export.
+  $: lineById = new Map(layout.lines.map((ln) => [ln.line.id, ln]));
+  function towerClass(t: TowerLayout): string | null {
+    const first = t.slots[0] ? lineById.get(t.slots[0].lineId) : undefined;
+    return first ? lineColorClass(first) : null;
+  }
+  $: towers = layout.towers ?? [];
+  $: shownTowerId = exporting ? null : selectedTowerId;
 
   function handleVertexDown(id: string, index: number, e: PointerEvent) {
     if (!interactive) return;
@@ -380,7 +420,7 @@
       });
       return;
     }
-    if (e.target === svgEl) dispatch('clearselection');
+    if (e.target === svgEl && pressTarget === svgEl) dispatch('clearselection');
   }
 
   function handleDblClick() {
@@ -417,7 +457,10 @@
   viewBox="{$viewBox.x} {$viewBox.y} {$viewBox.w} {$viewBox.h}"
   on:wheel|preventDefault={pz.handleWheel}
   on:pointerdown={handlePointerDown}
-  on:pointerdown|capture={() => (pressed = true)}
+  on:pointerdown|capture={(e) => {
+    pressTarget = e.target;
+    pressed = true;
+  }}
   on:pointermove={handlePointerMove}
   on:pointerup={handlePointerUp}
   on:pointercancel={handlePointerUp}
@@ -474,6 +517,45 @@
       stroke-width={ln.line.id === shownLineId ? cs.lineSelectedStrokeWidth : (lf?.strokeWidth ?? cs.lineStrokeWidth)}
       stroke-dasharray={lf?.dashArray ?? undefined}
     />
+  {/each}
+
+  <!-- Transmission towers over their lines (as in the export): a bar across the
+       circuits and an open circle, in the first circuit's colour. -->
+  {#each towers as t (t.tower.id)}
+    {@const cls = towerClass(t)}
+    {@const selected = t.tower.id === shownTowerId}
+    <g
+      class="sld-tower pointer-events-none {cls ?? 'text-primary'}"
+      style={cls ? 'color: hsl(var(--sld-pos))' : ''}
+      data-state={selected ? 'selected' : undefined}
+    >
+      {#if selected}
+        <circle
+          cx={t.circle.at.x}
+          cy={t.circle.at.y}
+          r={t.circle.r + TOWER_HALO}
+          fill="currentColor"
+          fill-opacity={0.15}
+          stroke="currentColor"
+          stroke-width={TOWER_STROKE_WIDTH}
+          data-sld-chrome
+        />
+      {/if}
+      <path
+        d="M {t.bar[0].x} {t.bar[0].y} L {t.bar[1].x} {t.bar[1].y}"
+        fill="none"
+        stroke="currentColor"
+        stroke-width={TOWER_STROKE_WIDTH}
+      />
+      <circle
+        cx={t.circle.at.x}
+        cy={t.circle.at.y}
+        r={t.circle.r}
+        class="fill-background"
+        stroke="currentColor"
+        stroke-width={TOWER_STROKE_WIDTH}
+      />
+    </g>
   {/each}
 
   <!-- Children in z-order. -->
@@ -572,6 +654,19 @@
     {/if}
   {/each}
 
+  <!-- Tower names (their codes), with the line texts. -->
+  {#each towers as t (t.tower.id)}
+    {#if t.nameLabel}
+      <text
+        x={t.nameLabel.x}
+        y={t.nameLabel.y}
+        text-anchor={t.nameLabel.textAnchor}
+        font-size={t.nameLabel.fontSize}
+        class="sld-tower-name pointer-events-none select-none fill-foreground">{t.nameLabel.text}</text
+      >
+    {/if}
+  {/each}
+
   <!-- Selection (+ rotation) and hover chrome on top: one frame per child, its
        state in `data-state`. Styleable through its classes and CSS variables (see
        SelectionFrame); hide it with `.sld-selection { display: none }`. Keyed by
@@ -606,33 +701,51 @@
     {/each}
   {/if}
 
-  <!-- All bend chrome needs vertex ↔ point 1:1 so a vertex index maps straight to
-       its resolved world position (a `rel` bend has no absolute coords of its own,
-       so handles are drawn at the resolved point). If some vertex didn't resolve,
-       the mapping breaks and we hide the handles rather than misplace them. -->
-  {#if selectedLine && interactive && !drawMode && selectedLine.points.length === selectedLine.line.vertices.length}
+  <!-- Tower hit targets, above the lines' (a tower sits on its lines). Live in
+       draw mode too: clicking a tower passes the drawn line through it. Chrome:
+       left out of the export. -->
+  {#each towers as t (t.tower.id)}
     <g data-sld-chrome>
-      <!-- Hollow "add" handles at each segment midpoint: click-drag to insert a
-         new bend; the segment index maps straight to a vertex insert position. -->
-      {#each selectedLine.points.slice(0, -1) as p, i}
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <circle
-          cx={(p.x + selectedLine.points[i + 1].x) / 2}
-          cy={(p.y + selectedLine.points[i + 1].y) / 2}
-          r={cs.addHandleRadius}
-          class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
-          stroke-width={cs.handleStrokeWidth}
-          stroke-dasharray={cs.addHandleDashArray}
-          on:pointerdown={(e) =>
-            handleSegmentDown(
-              selectedLine.line.id,
-              i,
-              { x: (p.x + selectedLine.points[i + 1].x) / 2, y: (p.y + selectedLine.points[i + 1].y) / 2 },
-              e
-            )}
-        >
-          <title>Click to add a bend</title>
-        </circle>
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <circle
+        cx={t.circle.at.x}
+        cy={t.circle.at.y}
+        r={towerHitRadius(t)}
+        fill="transparent"
+        class:pointer-events-auto={interactive}
+        class:cursor-pointer={interactive}
+        on:pointerdown={(e) => handleTowerDown(t.tower.id, e)}
+      >
+        <title>{t.tower.name ?? 'Tower'}</title>
+      </circle>
+    </g>
+  {/each}
+
+  <!-- Bend chrome sits on the layout's handles: one per vertex, one "add" point
+       per segment on the drawn route (an orthogonal line has corners of its own,
+       so its points don't map to its vertices). No handles (some vertex didn't
+       resolve) → no chrome, rather than misplaced handles. -->
+  {#if selectedLine?.handles && interactive && !drawMode}
+    {@const handles = selectedLine.handles}
+    <g data-sld-chrome>
+      <!-- Hollow "add" handles on each segment: click-drag to insert a new bend;
+         the segment index maps straight to a vertex insert position. None
+         between two towers: that stretch follows the towers. -->
+      {#each handles.segments as mid, i}
+        {#if !handles.betweenTowers[i]}
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <circle
+            cx={mid.x}
+            cy={mid.y}
+            r={cs.addHandleRadius}
+            class="fill-background stroke-primary/50 pointer-events-auto cursor-copy"
+            stroke-width={cs.handleStrokeWidth}
+            stroke-dasharray={cs.addHandleDashArray}
+            on:pointerdown={(e) => handleSegmentDown(selectedLine.line.id, i, mid, e)}
+          >
+            <title>Click to add a bend</title>
+          </circle>
+        {/if}
       {/each}
 
       <!-- Only free bend vertices are draggable; anchored ends follow their child.
@@ -641,8 +754,8 @@
         {#if v.kind === 'point' || v.kind === 'rel'}
           <!-- svelte-ignore a11y-no-static-element-interactions -->
           <circle
-            cx={selectedLine.points[i].x}
-            cy={selectedLine.points[i].y}
+            cx={handles.vertices[i].x}
+            cy={handles.vertices[i].y}
             r={cs.vertexHandleRadius}
             class="fill-background stroke-primary pointer-events-auto cursor-grab"
             stroke-width={cs.handleStrokeWidth}

@@ -1,4 +1,4 @@
-import type { ExternalAssetKind } from '@sld-kit/core';
+import type { ExternalAssetKind, FilterScopeId } from '@sld-kit/core';
 
 /**
  * Injectable presentation strings and token maps for the SLD components.
@@ -282,6 +282,22 @@ export interface CompositeFilterLabels {
   empty: string;
   /** The button badge's accessible text. */
   active: (count: number) => string;
+  /** Each scope's heading, when the panel filters several kinds of entity (`scopes`). */
+  scopes: Record<FilterScopeId, string>;
+  /** Picks every value of a facet. */
+  selectAll: string;
+  /** Unpicks every value of a facet. */
+  deselectAll: string;
+  /** Picks the values a facet's search matches. */
+  selectMatching: string;
+  /** Unpicks the values a facet's search matches. */
+  deselectMatching: string;
+  /** A facet's search box placeholder, e.g. "Search 12 values…" (`count` values). */
+  search: (count: number) => string;
+  /** A facet's search box accessible name, e.g. "Search voltage". */
+  searchFacet: (facet: string) => string;
+  /** Shown when a facet's search matches nothing. */
+  noMatch: string;
 }
 
 export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
@@ -292,8 +308,37 @@ export const DEFAULT_COMPOSITE_FILTER_LABELS: CompositeFilterLabels = {
   clearFacet: 'Clear',
   none: '(none)',
   empty: 'Nothing to filter by yet.',
-  active: (n) => `${n} ${n === 1 ? 'filter' : 'filters'} on`
+  active: (n) => `${n} ${n === 1 ? 'filter' : 'filters'} on`,
+  scopes: {
+    diagram: 'Diagrams',
+    busbar: 'Bus bars',
+    position: 'Positions',
+    connection: 'Connections',
+    line: 'Lines',
+    tower: 'Towers'
+  },
+  selectAll: 'Select all',
+  deselectAll: 'Deselect all',
+  selectMatching: 'Select matching',
+  deselectMatching: 'Deselect matching',
+  search: (n) => `Search ${n} values…`,
+  searchFacet: (facet) => `Search ${facet}`,
+  noMatch: 'No value matches'
 };
+
+/** Overrides for {@link CompositeFilterLabels}: any of them, and any scope heading. */
+export type CompositeFilterLabelOverrides = Partial<Omit<CompositeFilterLabels, 'scopes'>> & {
+  scopes?: Partial<Record<FilterScopeId, string>>;
+};
+
+/** The default filter labels with `labels` over them (scope headings merged one by one). */
+export function filterLabels(labels?: CompositeFilterLabelOverrides): CompositeFilterLabels {
+  return {
+    ...DEFAULT_COMPOSITE_FILTER_LABELS,
+    ...labels,
+    scopes: { ...DEFAULT_COMPOSITE_FILTER_LABELS.scopes, ...labels?.scopes }
+  };
+}
 
 /** Strings for `AssetLegend` (the position-count card). */
 export interface AssetLegendLabels {

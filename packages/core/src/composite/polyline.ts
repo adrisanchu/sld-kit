@@ -88,6 +88,170 @@ export function pointAtFraction(points: Point[], t: number): { at: Point; dx: nu
   };
 }
 
+/** Cumulative arc length at each point of a polyline (`cum[0] = 0`). */
+function arcLengths(points: Point[]): number[] {
+  const cum = [0];
+  for (let i = 1; i < points.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  return cum;
+}
+
+/**
+ * Arc position of the point of `points` nearest `p`, at or after `from` (an
+ * arc position) — the projection a forward walk along a route uses.
+ */
+function nearestArc(points: Point[], cum: number[], p: Point, from = 0): number {
+  let bestD = Infinity;
+  let best = from;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const len = cum[i + 1] - cum[i];
+    if (len < EPS || cum[i + 1] < from - EPS) continue;
+    const a = points[i];
+    const b = points[i + 1];
+    const proj = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len);
+    // Never behind `from`: clamp into [from, segment end].
+    const f = Math.max(Math.max(0, (from - cum[i]) / len), Math.min(1, proj));
+    const d = Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y);
+    if (d < bestD - EPS) {
+      bestD = d;
+      best = cum[i] + f * len;
+    }
+  }
+  return best;
+}
+
+/**
+ * Arc positions along a drawn route of a line's vertices (in order, each on the
+ * route — as a route through fixed points guarantees), each located by its
+ * nearest point on the route searching forward from the previous one, so a
+ * route that passes near itself still maps in order.
+ */
+function vertexArcs(points: Point[], cum: number[], vertices: Point[]): number[] {
+  const at: number[] = [];
+  let from = 0;
+  for (const v of vertices) {
+    from = nearestArc(points, cum, v, from);
+    at.push(from);
+  }
+  return at;
+}
+
+/**
+ * Where a line's editing handles sit on its drawn route: given the polyline
+ * and its vertices' world points (in order, each on the polyline), the point
+ * halfway along the drawn run between each pair of consecutive vertices.
+ * `vertices.length - 1` points; fewer than two vertices or a degenerate
+ * polyline give `[]`.
+ */
+export function segmentMidpoints(points: Point[], vertices: Point[]): Point[] {
+  if (points.length < 2 || vertices.length < 2) return [];
+  const cum = arcLengths(points);
+  const total = cum[cum.length - 1];
+  if (total < EPS) return [];
+  const at = vertexArcs(points, cum, vertices);
+  const out: Point[] = [];
+  for (let i = 0; i + 1 < at.length; i++) {
+    const mid = pointAtFraction(points, (at[i] + at[i + 1]) / 2 / total);
+    if (mid) out.push(mid.at);
+  }
+  return out;
+}
+
+/**
+ * Arc positions along a polyline of points that lie on it, in order (a line's
+ * resolved vertices on its drawn route), each searched forward from the last.
+ * `[]` for a degenerate polyline.
+ */
+export function vertexArcPositions(points: Point[], vertices: Point[]): number[] {
+  if (points.length < 2) return [];
+  return vertexArcs(points, arcLengths(points), vertices);
+}
+
+/** Total arc length of a polyline. */
+export function polylineLength(points: Point[]): number {
+  const cum = arcLengths(points);
+  return cum[cum.length - 1];
+}
+
+/**
+ * Point at arc length `s` along a polyline (clamped to its ends), with the unit
+ * direction of the segment it lies on. `null` for a degenerate polyline.
+ */
+export function pointAtArc(points: Point[], s: number): { at: Point; dx: number; dy: number } | null {
+  const total = polylineLength(points);
+  return total < EPS ? null : pointAtFraction(points, s / total);
+}
+
+/** The point of a polyline nearest `p`. `null` for an empty polyline. */
+export function nearestPointOn(points: Point[], p: Point): Point | null {
+  if (points.length === 0) return null;
+  if (points.length === 1) return points[0];
+  const cum = arcLengths(points);
+  return pointAtArc(points, nearestArc(points, cum, p))?.at ?? points[0];
+}
+
+/**
+ * A parallel copy of an orthogonal polyline, `d1` to the right of its start
+ * (in its direction of travel; negative = left) and `d2` to the right of its
+ * end: one lane of a corridor whose lanes may sit differently at each end. The
+ * first half of the segments carries `d1`, the rest `d2`, so corners join at
+ * the crossing of their offset runs; a single straight run changing lane gets a
+ * step at its middle. Non-axis-aligned segments keep their points (offset by
+ * their own normal, joined directly).
+ */
+export function offsetOrthogonal(points: Point[], d1: number, d2: number = d1): Point[] {
+  const path = simplify(points);
+  if (path.length < 2) return path.map((p) => ({ ...p }));
+  // A straight run changing lane: split it, so the step sits at its middle.
+  const runs =
+    path.length === 2 && Math.abs(d1 - d2) > EPS
+      ? [path[0], { x: (path[0].x + path[1].x) / 2, y: (path[0].y + path[1].y) / 2 }, path[1]]
+      : path;
+  const n = runs.length - 1;
+  const half = Math.ceil(n / 2);
+  const seg = (i: number) => {
+    const a = runs[i];
+    const b = runs[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / len;
+    const ny = (b.x - a.x) / len;
+    const d = i < half ? d1 : d2;
+    return {
+      a: { x: a.x + nx * d, y: a.y + ny * d },
+      b: { x: b.x + nx * d, y: b.y + ny * d },
+      horiz: Math.abs(b.y - a.y) < EPS,
+      vert: Math.abs(b.x - a.x) < EPS
+    };
+  };
+  const segs = Array.from({ length: n }, (_, i) => seg(i));
+  const out: Point[] = [segs[0].a];
+  for (let i = 0; i + 1 < n; i++) {
+    const s = segs[i];
+    const t = segs[i + 1];
+    if (s.horiz && t.vert) out.push({ x: t.a.x, y: s.a.y });
+    else if (s.vert && t.horiz) out.push({ x: s.a.x, y: t.a.y });
+    else out.push(s.b, t.a); // parallel (a lane step) or not axis-aligned
+  }
+  out.push(segs[n - 1].b);
+  return simplify(out);
+}
+
+/**
+ * Which segment of a line a point is on (or nearest): the index `i` of the
+ * drawn run between vertex `i` and `i + 1` — the insert position for a new
+ * vertex there is `i + 1`. Same inputs as {@link segmentMidpoints}; `-1` for
+ * fewer than two vertices or a degenerate polyline.
+ */
+export function segmentAt(points: Point[], vertices: Point[], p: Point): number {
+  if (points.length < 2 || vertices.length < 2) return -1;
+  const cum = arcLengths(points);
+  if (cum[cum.length - 1] < EPS) return -1;
+  const at = vertexArcs(points, cum, vertices);
+  const s = nearestArc(points, cum, p);
+  for (let i = 0; i + 1 < at.length; i++) if (s <= at[i + 1] + EPS) return i;
+  return at.length - 2;
+}
+
 /**
  * Like {@link pointAtFraction}, but the point lands on a segment at least `need`
  * long, with `need / 2` of room on both sides — so a label never sits on a short

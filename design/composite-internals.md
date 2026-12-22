@@ -85,6 +85,25 @@ unchanged.
 Pass `{ avoidObstacles: false }` as the router's third argument to turn this off.
 `straight` lines keep their stored vertices and are never re-routed.
 
+**Bends.** An `orthogonal` or `curved` line with free vertices (`point`, or `rel`
+resolved against the chord between its first and last anchored port) is routed
+leg by leg (`OrthogonalRouter.routeLegs`). The first leg leaves the port on its
+side; every leg then goes from where the last one ended to the next bend, as the
+fewest-bend L or Z whose first run doesn't double back on the run before it; the
+last leg enters the far port's stub travelling inward. Each leg is detoured and
+jog-straightened on its own, with its two ends fixed, so straightening never
+slides a run off a bend. `joinLegs` concatenates them. A line ending at a free
+point routes the same way, without the far port. Lines with bends stay out of
+lane bundling, and frozen layout keys their routes by ports plus bend points.
+
+Because such a route has corners of its own, its `points` no longer map 1:1 to
+its vertices. Every line layout whose vertices all resolve carries `handles`:
+each vertex's world point, plus a point halfway along the drawn run between
+consecutive vertices (`segmentMidpoints`, which locates each vertex on the
+route in order). Both canvases draw bend chrome from `handles`, and editors
+convert a dragged point with `lineChordFrame(line.vertices, handles.vertices)`,
+the same chord the layout resolves `rel` bends against.
+
 The router also avoids small jogs:
 
 - Facing ports closer than two stubs get their stubs capped at half the gap, so
@@ -205,6 +224,129 @@ it solid and heavier with `selectedLinkId`) and promotes it with
 which it is a line like any other. Use the connection id as the line id unless
 a line already has it. react-box offers _Make it a line_, plus _Convert all N
 auto-links_ as one `BatchCommand` for large imports.
+
+## Transmission towers
+
+Towers are a composite asset that lines attach to through `tower` vertices
+([ADR 0007](./adr/0007-towers.md)). A **pinned** tower (with a position) shapes
+its lines' routes. A **riding** tower (without one) is placed after routing and
+never bends a route. The geometry lives in `towerLayout.ts`, and the engine
+routes the legs and spans with its router.
+
+**Planning** (`planTowers`, once per layout, before routing). Each line is
+given as its resolved route nodes: ends, free bends and pinned towers at their
+positions. From these:
+
+- **Axis** (`autoAxis`). A pinned tower's axis is its stored `axis`, else the
+  axis its circuits actually cross it along. For each axis, a line whose
+  previous and next nodes lie on opposite sides of the tower scores the
+  smaller of the two offsets, and a line that comes and goes on the same side
+  scores it negatively; the higher total wins, ties fall back to the chord
+  between the nodes. The chord alone picked the wrong axis at a corner: a
+  tower just past a box port, with its next tower far below, got a vertical
+  bar that the circuits could not cross.
+- **Spans.** Two pinned towers consecutive on a line form a span, keyed by the
+  unordered pair and directed as the first line met runs it. Its centre route
+  leaves and arrives along each tower's axis.
+- **Headings.** A line crosses a tower travelling along its axis: the span's
+  heading when the line has a span there, else the way it runs from its
+  previous node to its next.
+- **Order and slots.** Each tower orders its circuits across its bar (top to
+  bottom for `h`, left to right for `v`). Each circuit gets a slot one lane
+  apart, centred on the tower. A stored `circuitOrder`
+  comes first. Otherwise the order starts from where each line's neighbours
+  sit across the bar, then coordinate descent tries every permutation of each
+  tower (up to 6 circuits) and keeps the one with the fewest crossings around
+  it, the other towers held.
+- **Lane spacing** (`towerSpacing`). Pinned towers joined by spans form a
+  corridor (`towerGroups`), and every tower of a corridor uses one spacing.
+  When two or more of its lines leave one box side (same `sideKey`), the
+  spacing is the tightest gap between their ports there, so the circuits run
+  straight out of the box instead of jogging in to the lanes. It stays within
+  `PARALLEL_LANE_SPACING`…`TOWER_LANE_MAX_SPACING` (16…32), and is
+  `PARALLEL_LANE_SPACING` when the lines leave from different sides. A riding
+  tower's glyph takes the spacing of the pinned tower its lanes come from.
+
+**Crossing cost.**
+
+- **Span crossing** (weight 2): two lines in one order at one end of a span and
+  the other order at the other end. Comparing the two ends goes through
+  `sideOf`, because the bar direction flips with the route's heading.
+- **Exit crossing** (weight 1): two lines leaving a tower on the same side
+  towards neighbours (not a shared span) whose positions across the bar are in
+  the other order.
+- Weighting the span higher keeps a corridor parallel and moves an unavoidable
+  crossing to where the circuits part.
+
+**Routing** (`routeThroughTowers`).
+
+- **Spans.** The legs between consecutive pinned towers that share a span
+  follow its centre route, offset per line by `offsetOrthogonal`. The offset
+  is the line's slot at each end, mapped to the right of the centre's
+  direction (`spanOffsets`). The first half of the segments takes the start
+  offset and the rest the end offset, so a line changing lane steps at a
+  corner, or mid-run on a straight span.
+- **Other legs.** The rest run through `routeLegs` with the slots as
+  `RouteNode`s: a point crossed along a heading.
+  - A route runs straight for half a stub length along the heading on each
+    side of a slot, kept through jog straightening the way a port's stub is.
+    So a line always enters and leaves a tower along its axis.
+  - A turn at a slot, or at a port stub on a leg into a tower, costs more than
+    a Z.
+  - The Z's jog is shifted by the line's slot offset (`RouteNode.lane`), so
+    circuits entering one tower don't share a jog.
+- **Exclusions.** Span centres are routed only when every line on the span
+  routes orthogonally. Lines through pinned towers, like lines with bends,
+  stay out of lane bundling.
+- **Frozen layout.** It remembers span centres per span, and each line's route
+  keyed by its stops and lane paths.
+
+**Placement and output.**
+
+- **Riding towers.** In a line's `handles`, they are spaced evenly by arc
+  length between the nearest placed vertices around them (`spaceAlong`). The
+  glyph goes on the shared span's centre route when every line through the
+  tower rides the same span, else on its first line. Its slots are the nearest
+  point on each line.
+- **`CompositeLayout.towers`.** One entry per pinned tower (a pinned tower
+  whose lines are all hidden or unresolved is left out) and one per placed
+  riding tower.
+  - Each entry carries its slots, the bar past the outer circuits
+    (`TOWER_BAR_OVERHANG`, just past a line's stroke, and at least
+    `TOWER_BAR_MIN_TICK` past the circle so a single-circuit tower still shows
+    its bar), the open circle in the bar's middle and its name.
+    The glyph keeps its proportions: a slot further from the tower than its
+    circuits' lanes reach (a line re-routed off the shared stretch) doesn't
+    widen the bar, which then takes its natural length, centred on the slots
+    that do pass the tower.
+    The name sits beyond the bar's first end; the engine option `towerNames`
+    turns names off.
+  - Towers are structurally shared like lines and included in the bounds.
+  - `filterLayout` keeps a tower while any of its lines is shown.
+  - Towers are laid out before the line-text collision pass, so the line
+    labels and names treat each glyph (`towerGlyphBox`) and tower name as an
+    obstacle. Tower names themselves are not moved: two towers close together
+    can still overlap their names.
+- **Editing: between two towers, the route belongs to the towers.** The
+  editing helpers in `towers.ts` keep a line passing every tower it is
+  attached to:
+  - `LineHandles.betweenTowers` marks the segments between two tower
+    vertices; the canvases draw no add-bend handle there, so a bend can't
+    pull a line off a shared stretch. Re-routing between towers means moving
+    a tower.
+  - Dropping a riding tower pins it where it is dropped
+    (`MoveTowersCommand` with `before: null`; undo lets it ride again).
+  - Attaching a line to a riding tower, or drawing a line through one
+    (`pinTowerCommand`), pins it at its drawn point first, in the same undo
+    step, so the line goes through the tower instead of the tower re-spacing
+    onto its new line.
+  - Adding a tower on a stretch shared by several circuits
+    (`addTowerOnLineCommand`, `sharedStretch`) attaches every one of them and
+    pins it at the centre of their lanes, not on the clicked lane, so the
+    corridor stays straight.
+- **Export.** The exporter draws each glyph after the lines, as a `<path>` and
+  a `<circle>` filled with the background, in the first circuit's colour, and
+  draws the names with the other text.
 
 ## Line names
 
@@ -415,6 +557,14 @@ overlap. With `new CompositeLayoutEngine(…, { detailSpread: { gap } })`:
 Auto-facing derives feeder sides from the box centres, before the spread, so a
 feeder leaves on the same side in both views.
 
+Tower positions are box-view coordinates too, and they can't be carried over:
+the spread shrinks the space between two drawings to the gap (600 → 47 px in
+the react-box fixture), so a corridor mapped into it would collapse, and kept
+as stored it lands inside the drawings. In the spread detail view every tower
+**rides** its lines instead (`towersById(doc, true)`: a copy without its
+position, drawn as the document's own tower). Lines route as if no tower were
+pinned, and a double circuit is no longer held together there.
+
 ### Locks
 
 `DiagramInstance.locked` (optional, saved; absent = unlocked) pins a child's
@@ -541,6 +691,39 @@ document, not a command, nothing to undo.
   as its `layout`, and the view, hit-testing and snapshot export all follow.
 - **Headless export.** `CompositeSvgExporter.export(doc, { visible })` applies
   the same filter; without it the output is unchanged.
+- **Scopes (every entity, not only children).** `Facet<T>` is the generic
+  facet (`CompositeFacet = Facet<ChildLayout>`); `facetOptions`,
+  `passingItems`, `facetsHiding` and `dataFacets` work on any item.
+  `scopedFilter.ts` builds on them: `discoverFilterScopes(layout)` lists each
+  scope's items from the layout alone (children; each resolved child's bus
+  bars, positions and connections as `{ child, element }`; `layout.lines`;
+  `layout.towers`), so adapters need nothing more than the layout they already
+  take. Built-ins are `DEFAULT_COMPOSITE_FACETS`, `DEFAULT_POSITION_FACETS`
+  (`type`, `state` via `effectiveState`) and `DEFAULT_LINE_FACETS` (`kind`);
+  data facets come from `dataFacets` with a `<scope>:data.` key prefix, so the
+  same `WeakMap` flattening cache serves every scope. Diagram keys stay
+  unprefixed, so selections made before scopes keep working.
+- **Visibility cascade.** `filterVisibility(layout, scopes, selection)` gives
+  `{ children, elements (instance → element ids), lines, towers }`, each `null`
+  when nothing of that kind hides. Hiding only goes down: bus bars and
+  positions that fail, then connections that fail or touch a hidden one
+  (`elementIds()`); lines that fail or have an anchor on a hidden connection;
+  towers that fail. Elements are only worked out for shown children. Nothing
+  goes up (a decision: a substation with every position hidden still shows),
+  which keeps counts and the "Showing N of M" per scope predictable.
+- **Hiding elements in place.** `filterDiagramLayout(layout, hidden)` copies a
+  child's `DiagramLayout` without the hidden ids in `geometry`; renderers and
+  exporters already join elements against `geometry` and skip a missing one, so
+  nothing else changed in the views. `applyFilter(layout, vis)` runs
+  `filterLayout` for children, then swaps those child layouts in and drops
+  hidden lines, the auto-links / hangers / snap tips on hidden connections, and
+  hidden towers (plus towers left with no line). Visibility is computed once on
+  the unfiltered box layout and applied to any view (box, detail, expanded):
+  ids are the same in all of them. Same identity rules as `filterLayout`.
+- **Scoped counts.** `scopedFacetOptions` counts each scope over the entities
+  on children the diagram facets show (lines: anchors all on shown children;
+  towers: with a line among those). Picks in one non-diagram scope don't narrow
+  another's counts, even when the cascade would hide some of them.
 
 Run search on the **unfiltered** layout, so it can still find hidden children
 and flag them.
