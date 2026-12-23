@@ -64,6 +64,18 @@ stack.execute(attachLineToTowerCommand(composite, layout, 'l2', 't1'), composite
 
 [`detachLineFromTowerCommand`](@core#detachLineFromTowerCommand) and [`removeTowerCommand`](@core#removeTowerCommand) (which also drops the tower from its lines) complete the set; [`UpdateTowerCommand`](@core#UpdateTowerCommand) renames, pins, unpins, turns, locks or reorders a tower, and [`MoveTowersCommand`](@core#MoveTowersCommand) moves towers.
 
+An editor's tower mode needs one rule for a click on a line, and [`towerClickOnLine`](@core#towerClickOnLine) is it: with no tower selected it adds a new pinned tower there, named by [`nextTowerName`](@core#nextTowerName) (`T-1`, `T-2`…); with one selected it attaches the line to it. It returns the command to run and the tower to select next, or a reason code for the editor to word. Both adapters' `CompositeToolbar` have an opt-in Tower button for the mode (`onTowerMode` in React, `towerActive` in Svelte).
+
+```ts
+const result = towerClickOnLine(composite, layout, lineId, at, { selectedTowerId });
+if (result.action === 'none') {
+  showHint(result.reason); // 'already-passes', 'line-not-drawn' or 'tower-missing'
+} else {
+  stack.execute(result.command, composite);
+  selectedTowerId = result.towerId;
+}
+```
+
 Between two towers, the route belongs to the towers: to re-route that stretch, move the towers and the lines follow. So the helpers keep every line through a tower passing it:
 
 - adding a tower on a stretch that several circuits share between two towers attaches all of them, and pins it in the middle of their lanes;
