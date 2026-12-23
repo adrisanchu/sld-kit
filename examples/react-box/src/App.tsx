@@ -36,7 +36,6 @@ import {
   resolveDrop,
   applyFilter,
   filterVisibility,
-  isFilterActive,
   isFilterHiding,
   scopeFacetList,
   facetsHiding,
@@ -120,6 +119,7 @@ import {
   type EditTool,
   type Mode
 } from './editor/BoxToolbar';
+import { HintBar, type Hint } from './editor/HintBar';
 import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
@@ -432,8 +432,7 @@ export default function App() {
     [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, hiding]
   );
   const layout = detailLayout ?? openLayout ?? shownBoxes;
-  // Anything picked (the pill); substations hidden (Tidy would move unseen ones).
-  const filtering = isFilterActive(filter);
+  // Substations hidden by the filter (Tidy would move unseen ones).
   const hidingChildren = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
@@ -496,6 +495,8 @@ export default function App() {
   }, [hint]);
   // A neutral confirmation (e.g. "Layout tidied"), shown in any tool.
   const [notice, setNotice] = useState<string | null>(null);
+  // Operate's "click a substation" hint goes once one has been opened.
+  const [operateIntroSeen, setOperateIntroSeen] = useState(false);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 2500);
@@ -1213,7 +1214,10 @@ export default function App() {
   // Reuses the adapter's explore mode (no new adapter API). The camera follows
   // the focus *after* the re-layout, so in box view it flies onto the expanded
   // drawing's real frame while the adapter morphs the box into it.
-  const focusChild = ({ id }: { id: string }) => setFocusedId(id);
+  const focusChild = ({ id }: { id: string }) => {
+    setFocusedId(id);
+    setOperateIntroSeen(true);
+  };
   const blur = useCallback(() => setFocusedId(null), []);
   const flownRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1580,6 +1584,63 @@ export default function App() {
     );
   };
 
+  // The one hint at the top (#156): placing, a refusal, a notice, then what
+  // a click does in this mode. Its × steps back as Esc does.
+  const topHint: Hint | null = placing
+    ? {
+        text: `Click to place ${placing.meta.name}`,
+        onClose: () => {
+          setPlacing(null);
+          setGhostAt(null);
+        },
+        closeTitle: 'Cancel (Esc)'
+      }
+    : hint && tool !== 'operate'
+      ? { text: hint, tone: 'warn' }
+      : notice
+        ? { text: notice }
+        : tool === 'draw'
+          ? draft.length === 0
+            ? {
+                text: 'Click a free feeder dot or a substation to start a line',
+                onClose: () => choose('edit'),
+                closeTitle: 'Stop drawing (Esc)'
+              }
+            : {
+                text: 'Click a feeder dot or a substation to finish · click to bend or pass a tower',
+                onClose: () => {
+                  setDraft([]);
+                  setPicker(null);
+                },
+                closeTitle: 'Cancel the line (Esc)'
+              }
+          : tool === 'tower'
+            ? editedTower
+              ? {
+                  text: DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTowerAttach(editedTower.name ?? 'the tower'),
+                  onClose: () => setSelectedTowerId(null),
+                  closeTitle: 'Let go of the tower (Esc)'
+                }
+              : {
+                  text: DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTower,
+                  onClose: () => choose('edit'),
+                  closeTitle: 'Stop placing towers (Esc)'
+                }
+            : tool === 'operate' && focusedId
+              ? {
+                  text: 'Click a switch to open or close it · click outside to close',
+                  onClose: blur,
+                  closeTitle: 'Close the substation (Esc)'
+                }
+              : tool === 'operate' && !operateIntroSeen
+                ? {
+                    text: 'Click a substation to open it',
+                    onClose: () => setOperateIntroSeen(true),
+                    closeTitle: 'Got it',
+                    esc: false
+                  }
+                : null;
+
   // The tray: small chips for what's being drawn or selected (#156).
   const editing = mode === 'edit';
   let tray: React.ReactNode = null;
@@ -1939,57 +2000,6 @@ export default function App() {
           }
         />
 
-        {filtering && (
-          // Top-left: the tool hints own the top centre. Click to show everything again.
-          <button
-            type="button"
-            title="Clear the filter"
-            onClick={() => setFilter({})}
-            className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
-          >
-            <span className="font-medium">Filtered</span>
-            {hidingChildren && (
-              <span className="tabular-nums">
-                {layout.children.length} of {fullLayout.children.length}
-              </span>
-            )}
-            <X className="h-3 w-3" />
-          </button>
-        )}
-        {placing && (
-          <p className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            Click to place {placing.meta.name} · Esc to cancel
-          </p>
-        )}
-        {notice && (
-          <p className="pointer-events-none absolute left-1/2 top-12 z-10 -translate-x-1/2 rounded-full border border-border bg-background px-3 py-1 text-xs shadow">
-            {notice}
-          </p>
-        )}
-        {(tool === 'move' || tool === 'tower') && hint && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-1 text-xs text-white shadow">
-            {hint}
-          </p>
-        )}
-        {tool === 'tower' && !placing && !hint && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            {editedTower
-              ? DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTowerAttach(editedTower.name ?? 'the tower')
-              : `${DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTower} · Esc to stop`}
-          </p>
-        )}
-        {tool === 'draw' && !placing && (
-          <p
-            className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-xs shadow ${
-              hint ? 'bg-amber-500 text-white' : 'bg-primary text-primary-foreground'
-            }`}
-          >
-            {hint ??
-              (draft.length === 0
-                ? 'Click a free feeder dot or a substation to start a line · Esc to stop drawing'
-                : 'Click a feeder dot or a substation to finish · click to bend or pass a tower · Esc to cancel the line')}
-          </p>
-        )}
         {picker && pickerChild && (
           <BayPicker
             anchor={worldAnchor(picker.point)}
@@ -2063,19 +2073,17 @@ export default function App() {
             onCancel={() => setEditor(null)}
           />
         )}
-        {tally && (
-          // Top-right: the filter pill owns the top-left corner.
-          <div className="absolute right-4 top-4 z-10 flex max-h-[calc(100%-7rem)] max-w-[calc(100%-2rem)]">
-            <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
-          </div>
-        )}
-        {tool === 'operate' && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            {focusedId
-              ? 'Click a switch to open / close it · click outside or Esc to close'
-              : 'Click a substation to open it'}
-          </p>
-        )}
+        {/* The top column: the hint, then the legend under it on the right, so
+            they never overlap. It stops above the toolbar (taller on phones,
+            where its pills stack); only the bar and the legend catch clicks. */}
+        <div className="pointer-events-none absolute inset-x-3 bottom-52 top-3 z-10 flex flex-col items-center gap-2 sm:bottom-32">
+          <HintBar hint={topHint} />
+          {tally && (
+            <div className="pointer-events-auto flex min-h-0 max-w-full self-end">
+              <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
