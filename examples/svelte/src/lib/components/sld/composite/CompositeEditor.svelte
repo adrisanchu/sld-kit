@@ -17,12 +17,10 @@
     MoveTowersCommand,
     UpdateTowerCommand,
     BatchCommand,
-    CompositeTower,
-    addTowerOnLineCommand,
-    attachLineToTowerCommand,
     detachLineFromTowerCommand,
     pinTowerCommand,
     removeTowerCommand,
+    towerClickOnLine,
     DiagramInstance,
     CompositeLine,
     chordFrame,
@@ -241,9 +239,10 @@
 
   // ── Towers ─────────────────────────────────────────────────────────────────
   // Between two towers a route belongs to the towers: drag a tower to re-route
-  // it (a riding one is pinned where it's dropped). Tower mode: click a line to
-  // add a tower on it (carrying every circuit of a shared stretch), or, with a
-  // tower selected, to attach the line to it. Drawing a line, click a tower to
+  // it (a riding one is pinned where it's dropped). Tower mode (the toolbar's
+  // Tower button; core's towerClickOnLine decides): click a line to add a tower
+  // on it (carrying every circuit of a shared stretch), or, with a tower
+  // selected, to attach the line to it. Drawing a line, click a tower to
   // pass it. An attached or passed line goes through the tower (core pins a
   // riding one where it's drawn).
   let towerMode = false;
@@ -266,29 +265,17 @@
     if (!towerMode) selectedTowerId = null;
   }
 
-  function nextTowerName(): string {
-    let n = 0;
-    for (const t of doc.allTowers()) {
-      const m = /^T-(\d+)$/.exec(t.name ?? '');
-      if (m) n = Math.max(n, Number(m[1]));
-    }
-    return `T-${n + 1}`;
-  }
-
-  /** Tower mode, a line clicked: attach it to the selected tower, or add a new tower on it. */
+  /** Tower mode, a line clicked: core decides (attach to the selected tower, or add one). */
   function towerOnLine(lineId: string, event: PointerEvent) {
     if (!canEdit) return;
     const at = canvas.clientToSvg(event.clientX, event.clientY);
-    if (selectedTowerId) {
-      const cmd = attachLineToTowerCommand(doc, fullLayout, lineId, selectedTowerId, at);
-      if (!cmd) return flash('That line already passes this tower');
-      return run(cmd);
+    const result = towerClickOnLine(doc, fullLayout, lineId, at, { selectedTowerId });
+    if (result.action === 'none') {
+      if (result.reason === 'already-passes') flash('That line already passes this tower');
+      return;
     }
-    const tower = new CompositeTower(newId(), nextTowerName());
-    const cmd = addTowerOnLineCommand(doc, fullLayout, lineId, tower, at);
-    if (!cmd) return;
-    run(cmd);
-    selectedTowerId = tower.id;
+    run(result.command);
+    selectedTowerId = result.towerId;
   }
 
   function handleTowerDown(e: CustomEvent<{ id: string; event: PointerEvent }>) {
@@ -936,24 +923,11 @@
   {/if}
 
   {#if canEdit}
-    <!-- Towers: a mode for adding and attaching them, a hint, and the selected tower's panel. -->
+    <!-- Towers: a flashed message and the selected tower's panel (the mode lives on the toolbar). -->
     <div class="absolute right-4 top-4 z-10 flex w-64 flex-col items-end gap-2 text-sm">
-      <button
-        class="select-none rounded-full border border-border px-4 py-1.5 font-medium shadow-lg backdrop-blur-sm {towerMode
-          ? 'bg-primary text-primary-foreground'
-          : 'bg-background/90 hover:bg-accent'}"
-        aria-pressed={towerMode}
-        title="Towers: click a line to add a tower on it; select a tower, then click lines to attach them"
-        on:click={toggleTowerMode}
-      >
-        Tower mode
-      </button>
-      {#if hint || towerMode}
+      {#if hint}
         <p class="rounded-md bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow backdrop-blur-sm">
-          {hint ??
-            (selectedTower
-              ? `Click a line to attach it to ${selectedTower.name ?? 'the tower'} · drag the tower to re-route`
-              : 'Click a line to add a tower on it · click a tower to select it · Esc to stop')}
+          {hint}
         </p>
       {/if}
       {#if selectedTower}
@@ -1027,6 +1001,8 @@
     childSelected={selectedId !== null}
     lineSelected={selectedLineId !== null || selectedLinkId !== null}
     {drawActive}
+    towerActive={towerMode}
+    selectedTowerName={selectedTower ? (selectedTower.name ?? 'the tower') : null}
     colorMode={$sldEditorSettings.colorMode}
     labelMode={$sldEditorSettings.labelMode}
     legendOpen={$sldEditorSettings.showLegend}
@@ -1038,6 +1014,7 @@
     on:searchpick={(e) => pickSearchHit(e.detail)}
     on:import={() => (importOpen = true)}
     on:drawline={toggleDraw}
+    on:towermode={toggleTowerMode}
     on:delete={deleteSelection}
     on:editlabel={openNameEditor}
     on:undo={() => stack.undo(doc)}
