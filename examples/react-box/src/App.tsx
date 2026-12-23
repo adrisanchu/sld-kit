@@ -324,6 +324,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('move');
   const [editTool, setEditTool] = useState<EditTool>('select');
   const tool = toolOf(mode, editTool);
+  // Only Edit changes assets: lines, towers, substations (#156).
+  const editing = mode === 'edit';
   // Operate: the substation the user opened (box view: expanded in place;
   // detail view: flown into). Its positions are live — a click toggles them.
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -918,7 +920,7 @@ export default function App() {
       // presses only, so the app times them).
       const last = lastChildDown.current;
       lastChildDown.current = toggle ? null : { id, t: event.timeStamp };
-      if (!toggle && last && last.id === id && event.timeStamp - last.t < 350) {
+      if (editing && !toggle && last && last.id === id && event.timeStamp - last.t < 350) {
         lastChildDown.current = null;
         dragRef.current = null;
         setSelection(selectOnly(id));
@@ -964,7 +966,7 @@ export default function App() {
         offset: { x: 0, y: 0 }
       };
     },
-    [tool, composite, layout, fullLayout, selection, boxMode]
+    [tool, editing, composite, layout, fullLayout, selection, boxMode]
   );
 
   // Global drag handlers: move transiently, commit one undoable step on release.
@@ -1118,7 +1120,9 @@ export default function App() {
   });
   const onTowerDown = ({ id, event }: { id: string; event: React.PointerEvent }) => {
     const drawn = towerLayoutOf(id);
-    if (!drawn || tool === 'operate') return;
+    if (!drawn) return;
+    // Operate: show it (read-only), never drag it.
+    if (tool === 'operate') return selectTower(id);
     if (tool === 'draw') {
       if (picker) return setPicker(null);
       if (draft.length === 0)
@@ -1416,7 +1420,11 @@ export default function App() {
           setSelectedLineId(null);
         }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedTowerId || selectedLineId || selectedCount))
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        editing &&
+        (selectedTowerId || selectedLineId || selectedCount)
+      )
         deleteSelected();
       // ⌘Z / Ctrl+Z undo, ⇧⌘Z / Ctrl+Shift+Z or Ctrl+Y redo (as CompositeToolbar).
       // While a line is being drawn, ⌘Z drops its last point instead: the
@@ -1492,6 +1500,7 @@ export default function App() {
     lineEditAt,
     selectedLink,
     tool,
+    editing,
     stack,
     composite
   ]);
@@ -1642,7 +1651,6 @@ export default function App() {
                 : null;
 
   // The tray: small chips for what's being drawn or selected (#156).
-  const editing = mode === 'edit';
   let tray: React.ReactNode = null;
   if (placing) tray = null;
   else if (tool === 'draw')
@@ -1827,9 +1835,10 @@ export default function App() {
             onChildDown={handleChildDown}
             onCanvasPoint={onCanvasPoint}
             onDrawCommit={commitDraw}
-            selectedLinkId={tool === 'move' ? (selectedLink?.id ?? null) : null}
+            selectedLinkId={tool === 'move' && editing ? (selectedLink?.id ?? null) : null}
             onLinkDown={({ connectionId }) => {
-              if (tool !== 'move') return;
+              // Promoting an auto-link to a line is authoring: Edit only.
+              if (tool !== 'move' || !editing) return;
               const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
               if (!at) return;
               setSelectedLineId(null);
@@ -1843,7 +1852,8 @@ export default function App() {
                 if (at) towerOnLine(id, at);
                 return;
               }
-              if (tool !== 'move') return;
+              // Operate and Move show the line read-only; Edit edits it.
+              if (tool !== 'move' && tool !== 'operate') return;
               setSelectedLink(null);
               setSelectedLineId(id);
               setSelectedChildId(null);
@@ -1864,8 +1874,8 @@ export default function App() {
           >
             {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
-            {tool === 'move' && selectedLink && <TargetPin at={selectedLink.at} />}
-            {tool === 'move' && lineEditAt && editedLine && (
+            {tool === 'move' && editing && selectedLink && <TargetPin at={selectedLink.at} />}
+            {(tool === 'move' || tool === 'operate') && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
             )}
             {ghost && placing && (
@@ -2013,7 +2023,7 @@ export default function App() {
             onCancel={() => setPicker(null)}
           />
         )}
-        {tool === 'move' && lineEditAt && editedLine && (
+        {(tool === 'move' || tool === 'operate') && lineEditAt && editedLine && (
           <LinePopover
             key={editedLine.id}
             anchor={worldAnchor(lineEditAt)}
@@ -2023,10 +2033,11 @@ export default function App() {
             onApply={applyLineEdit}
             towers={composite.towersOf(editedLine.id).map((t) => ({ id: t.id, name: t.name ?? t.id }))}
             onPickTower={(id) => selectTower(id)}
+            readOnly={!editing}
             onClose={() => setLineEditAt(null)}
           />
         )}
-        {(tool === 'move' || tool === 'tower') &&
+        {(tool === 'move' || tool === 'tower' || tool === 'operate') &&
           editedTower &&
           editedTowerLayout &&
           towerActions &&
@@ -2040,10 +2051,11 @@ export default function App() {
               circuits={towerCircuits}
               axis={editedTowerLayout.axis}
               {...towerActions}
+              access={editing ? 'edit' : mode === 'move' ? 'layout' : 'read'}
               onClose={() => (tool === 'tower' ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
             />
           )}
-        {tool === 'move' && selectedLink && (
+        {tool === 'move' && editing && selectedLink && (
           <LinkPopover
             key={selectedLink.id}
             anchor={worldAnchor(selectedLink.at)}

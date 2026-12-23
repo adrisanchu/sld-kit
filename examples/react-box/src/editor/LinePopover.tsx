@@ -25,6 +25,8 @@ export interface LinePopoverProps {
   towers?: { id: string; name: string }[];
   /** A tower in that list was clicked: select it. */
   onPickTower?: (id: string) => void;
+  /** Operate and Move (#156): show the line, change nothing. */
+  readOnly?: boolean;
   onClose: () => void;
 }
 
@@ -78,7 +80,7 @@ const toNum = (s: string): number | undefined => {
 };
 
 /**
- * Edit a selected line: its kind, the rating it shows — seasonal capacity (MW)
+ * A selected line: read-only in Operate and Move (#156); in Edit, change its kind, the rating it shows — seasonal capacity (MW)
  * for lines and cables, an MVA rating for transformers — and its own name. The
  * ratings live in the line's opaque `data` (core never reads it); the layout's
  * `lineLabels` resolver formats them. The name (`CompositeLine.name`) is drawn by
@@ -93,6 +95,7 @@ export function LinePopover({
   onApply,
   towers = [],
   onPickTower,
+  readOnly = false,
   onClose
 }: LinePopoverProps) {
   const ratings = (line.data as LineRatingData | undefined)?.ratings;
@@ -115,6 +118,75 @@ export function LinePopover({
     const trimmed = name.trim();
     onApply(kind, data, trimmed ? { name: trimmed, placement } : {});
   };
+
+  const towerList = towers.length > 0 && (
+    <div className="mt-3 border-t border-border pt-3 text-xs">
+      <p className="mb-1 text-muted-foreground">Towers, in route order</p>
+      <div className="flex flex-wrap items-center gap-1">
+        {towers.map((t, i) => (
+          <span key={t.id} className="flex items-center gap-1">
+            {i > 0 && <span className="text-muted-foreground">→</span>}
+            <button
+              type="button"
+              onClick={() => onPickTower?.(t.id)}
+              className="rounded border border-border px-1.5 py-0.5 font-mono hover:bg-accent"
+            >
+              {t.name}
+            </button>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (readOnly) {
+    const kindLabel = kinds.find((k) => k.kind === line.kind)?.label ?? line.kind;
+    const seasonal = SEASONS.map((s, i) => [s, ratings?.capacity?.[i]] as const).filter(([, v]) => v != null);
+    return (
+      <Floating
+        anchor={anchor}
+        onDetach={onDetach}
+        className="w-64 rounded-lg border border-border bg-background p-3 text-sm shadow-lg"
+      >
+        <div
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onClose();
+            e.stopPropagation();
+          }}
+        >
+          <p className="text-xs font-medium text-muted-foreground">{kindLabel}</p>
+          <p className="mt-1 font-medium">{line.name ?? 'Unnamed line'}</p>
+          {(ratings?.mva != null || seasonal.length > 0) && (
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-3 text-xs">
+              {line.kind === 'transformer' && ratings?.mva != null ? (
+                <>
+                  <dt className="text-muted-foreground">Rating</dt>
+                  <dd className="text-right tabular-nums">{ratings.mva} MVA</dd>
+                </>
+              ) : (
+                seasonal.map(([s, v]) => (
+                  <div key={s} className="contents">
+                    <dt className="text-muted-foreground">{s}</dt>
+                    <dd className="text-right tabular-nums">{v} MW</dd>
+                  </div>
+                ))
+              )}
+            </dl>
+          )}
+          {towerList}
+          <div className="mt-3 flex justify-end text-xs">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-border px-2 py-1 hover:bg-accent"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </Floating>
+    );
+  }
 
   return (
     <Floating
@@ -194,25 +266,7 @@ export function LinePopover({
           )}
         </div>
 
-        {towers.length > 0 && (
-          <div className="mt-3 border-t border-border pt-3 text-xs">
-            <p className="mb-1 text-muted-foreground">Towers, in route order</p>
-            <div className="flex flex-wrap items-center gap-1">
-              {towers.map((t, i) => (
-                <span key={t.id} className="flex items-center gap-1">
-                  {i > 0 && <span className="text-muted-foreground">→</span>}
-                  <button
-                    type="button"
-                    onClick={() => onPickTower?.(t.id)}
-                    className="rounded border border-border px-1.5 py-0.5 font-mono hover:bg-accent"
-                  >
-                    {t.name}
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        {towerList}
 
         <div className="mt-3 flex justify-end gap-2 text-xs">
           <button type="button" onClick={onClose} className="rounded-md border border-border px-2 py-1 hover:bg-accent">
