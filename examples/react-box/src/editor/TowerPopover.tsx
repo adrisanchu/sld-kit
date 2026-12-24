@@ -29,6 +29,12 @@ export interface TowerPopoverProps {
   onAxis: (axis: TowerAxis | undefined) => void;
   onToggleLock: () => void;
   onDelete: () => void;
+  /**
+   * What this mode may change (#156): `read` (Operate) nothing; `layout`
+   * (Move) how it shapes the routes (axis, circuit order, pin, lock), as a
+   * drag does; `edit` also the asset (code, detach a line, delete).
+   */
+  access?: 'read' | 'layout' | 'edit';
   onClose: () => void;
 }
 
@@ -57,8 +63,11 @@ export function TowerPopover({
   onAxis,
   onToggleLock,
   onDelete,
+  access = 'edit',
   onClose
 }: TowerPopoverProps) {
+  const canLayout = access !== 'read';
+  const canEdit = access === 'edit';
   const [name, setName] = useState(tower.name ?? '');
   const rename = () => {
     if (name.trim() !== (tower.name ?? '')) onRename(name.trim());
@@ -73,7 +82,7 @@ export function TowerPopover({
     >
       <div
         onKeyDown={(e) => {
-          if (e.key === 'Enter') rename();
+          if (e.key === 'Enter' && canEdit) rename();
           if (e.key === 'Escape') onClose();
           e.stopPropagation();
         }}
@@ -82,21 +91,27 @@ export function TowerPopover({
           Tower · {tower.pinned ? 'pinned' : 'rides its lines'}
           {tower.locked ? ' · locked' : ''}
         </p>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Code
-          <input
-            value={name}
-            placeholder="e.g. T-32"
-            onChange={(e) => setName(e.target.value)}
-            onBlur={rename}
-            className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
-          />
-        </label>
+        {canEdit ? (
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Code
+            <input
+              value={name}
+              placeholder="e.g. T-32"
+              onChange={(e) => setName(e.target.value)}
+              onBlur={rename}
+              className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
+            />
+          </label>
+        ) : (
+          <p className="font-mono font-medium">{tower.name ?? 'Unnamed tower'}</p>
+        )}
 
         <div className="mt-3 border-t border-border pt-3">
           <p className="mb-1 text-xs text-muted-foreground">
             {circuits.length === 0
-              ? 'No lines: click a line in Tower mode to attach it.'
+              ? canEdit
+                ? 'No lines: click a line in Tower mode to attach it.'
+                : 'No lines'
               : circuits.length === 1
                 ? 'Carries 1 circuit'
                 : `Carries ${circuits.length} circuits`}
@@ -105,59 +120,67 @@ export function TowerPopover({
             {circuits.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2 text-xs">
                 <span className="truncate">{c.label}</span>
-                <button
-                  type="button"
-                  title="Detach this line from the tower"
-                  onClick={() => onDetachLine(c.id)}
-                  className="rounded px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  Detach
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    title="Detach this line from the tower"
+                    onClick={() => onDetachLine(c.id)}
+                    className="rounded px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    Detach
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         </div>
 
-        <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-xs">
-          <span className="text-muted-foreground">
-            Axis{tower.axis ? '' : ` (now ${axis === 'h' ? 'horizontal' : 'vertical'})`}
-          </span>
-          <div className="flex rounded-md border border-border p-0.5">
-            {AXES.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                onClick={() => a.value !== tower.axis && onAxis(a.value)}
-                className={`flex-1 rounded px-2 py-0.5 transition-colors ${
-                  tower.axis === a.value
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {canLayout && (
+          <>
+            <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-xs">
+              <span className="text-muted-foreground">
+                Axis{tower.axis ? '' : ` (now ${axis === 'h' ? 'horizontal' : 'vertical'})`}
+              </span>
+              <div className="flex rounded-md border border-border p-0.5">
+                {AXES.map((a) => (
+                  <button
+                    key={a.label}
+                    type="button"
+                    onClick={() => a.value !== tower.axis && onAxis(a.value)}
+                    className={`flex-1 rounded px-2 py-0.5 transition-colors ${
+                      tower.axis === a.value
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-          <button type="button" onClick={onSwap} disabled={circuits.length < 2} className={action}>
-            Swap circuits
-          </button>
-          <button type="button" onClick={onTogglePin} disabled={tower.locked && tower.pinned} className={action}>
-            {tower.pinned ? 'Unpin' : 'Pin here'}
-          </button>
-          <button type="button" onClick={onToggleLock} disabled={!tower.pinned && !tower.locked} className={action}>
-            {tower.locked ? 'Unlock' : 'Lock'}
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="rounded-md border border-border px-2 py-1 text-red-600 hover:bg-accent"
-          >
-            Delete
-          </button>
-        </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <button type="button" onClick={onSwap} disabled={circuits.length < 2} className={action}>
+                Swap circuits
+              </button>
+              <button type="button" onClick={onTogglePin} disabled={tower.locked && tower.pinned} className={action}>
+                {tower.pinned ? 'Unpin' : 'Pin here'}
+              </button>
+              <button type="button" onClick={onToggleLock} disabled={!tower.pinned && !tower.locked} className={action}>
+                {tower.locked ? 'Unlock' : 'Lock'}
+              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={onDelete}
+                  className="rounded-md border border-border px-2 py-1 text-red-600 hover:bg-accent"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </>
+        )}
         <div className="mt-3 flex justify-end text-xs">
           <button type="button" onClick={onClose} className="rounded-md border border-border px-2 py-1 hover:bg-accent">
             Close

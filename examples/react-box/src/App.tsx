@@ -36,7 +36,6 @@ import {
   resolveDrop,
   applyFilter,
   filterVisibility,
-  isFilterActive,
   isFilterHiding,
   scopeFacetList,
   facetsHiding,
@@ -76,6 +75,7 @@ import {
   ChildDiagramView,
   CompositeCanvas,
   DEFAULT_COMPOSITE_TOOLBAR_LABELS,
+  ExportFlyout,
   LocateBeacon,
   downloadBlob,
   downloadText,
@@ -92,6 +92,7 @@ import {
 import {
   ArrowLeft,
   Boxes,
+  Download,
   X,
   Layers,
   Lock,
@@ -99,22 +100,26 @@ import {
   Magnet,
   Maximize,
   Moon,
-  Move,
-  Plus,
-  Pointer,
-  Redo2,
+  Radius,
   Sigma,
-  Spline,
   SquarePen,
   Sun,
   Tag,
   Trash2,
-  Undo2,
-  UtilityPole,
   WandSparkles,
-  Waypoints,
   Zap
 } from 'lucide-react';
+import {
+  BoxToolbar,
+  Divider,
+  MODE_LADDER,
+  ToolButton,
+  TrayChip,
+  TrayDivider,
+  type EditTool,
+  type Mode
+} from './editor/BoxToolbar';
+import { HintBar, type Hint } from './editor/HintBar';
 import { buildBoxComposite, ratingLabels, voltageClass } from './fixture';
 import { barBusIdLabel, boxSplit, openFeeders, sectionLabel } from './topology';
 import { BayPicker } from './editor/BayPicker';
@@ -154,11 +159,11 @@ import {
  * off its substation's bay (drawn by the layout in box view), not a line
  * between boxes.
  */
-const LINE_KINDS: { kind: CompositeLineKind; label: string }[] = [
+const LINE_KINDS: { kind: CompositeLineKind; label: string; title?: string }[] = [
   { kind: 'line', label: 'Overhead' },
   { kind: 'cable', label: 'Cable' },
   { kind: 'transformer', label: 'Transformer' },
-  { kind: 'transformer3w', label: 'Three-winding transformer' }
+  { kind: 'transformer3w', label: '3-winding', title: 'Three-winding transformer' }
 ];
 
 /**
@@ -190,7 +195,28 @@ const LOCKED_OVERLAP_HINT = 'Locked drawings overlap — unlock one, or Tidy wit
  * - `move`: arrange — drag substations, select/delete lines, pin feeder sides.
  * - `draw`: add lines.
  */
+/** What a click on the canvas does: the mode, or Edit's tool (Edit's Select acts as Move). */
 type Tool = 'operate' | 'move' | 'draw' | 'tower';
+/**
+ * The user's role: which prefix of the mode ladder they get (#156). No sign-in
+ * here, so everyone is an editor; a role would hide the modes above it.
+ */
+type Role = 'operator' | 'mover' | 'editor';
+const ROLE = 'editor' as Role;
+const ROLE_MODES: Record<Role, readonly Mode[]> = {
+  operator: MODE_LADDER.slice(0, 1),
+  mover: MODE_LADDER.slice(0, 2),
+  editor: MODE_LADDER
+};
+const SHORTCUTS: Record<string, [Mode, EditTool]> = {
+  o: ['operate', 'select'],
+  v: ['move', 'select'],
+  e: ['edit', 'select'],
+  l: ['edit', 'draw'],
+  t: ['edit', 'tower']
+};
+const toolOf = (mode: Mode, editTool: EditTool): Tool =>
+  mode === 'edit' ? (editTool === 'select' ? 'move' : editTool) : mode;
 /** The bay picker opened by a drawn end landing on a box body. */
 type Picker = { point: Point; instanceId: string; sectionKey: string | null };
 
@@ -208,6 +234,8 @@ const VIEW_STYLE = resolveViewStyle({
  * plain and Shift+L are Draw). ⌘/Ctrl+Shift+L works too where the browser lets
  * it through — password managers often claim it.
  */
+/** The export menu: the whole grid as a .zip (Import reads it back), or a snapshot of the view. */
+const EXPORT_LABELS = { json: 'Grid (.zip)', svg: 'This view (.svg)' };
 const LOCK_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥L' : 'Alt+L';
 
 /** Placement grid for a new substation (composite units). */
@@ -290,7 +318,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [composite]
   );
-  const [tool, setTool] = useState<Tool>('move');
+  // The mode (operate → move → edit) and Edit's tool. Starts in Move: a
+  // restrictive role may not reach Edit, and Move changes nothing by a click.
+  const modes = ROLE_MODES[ROLE];
+  const [mode, setMode] = useState<Mode>('move');
+  const [editTool, setEditTool] = useState<EditTool>('select');
+  const tool = toolOf(mode, editTool);
+  // Only Edit changes assets: lines, towers, substations (#156).
+  const editing = mode === 'edit';
   // Operate: the substation the user opened (box view: expanded in place;
   // detail view: flown into). Its positions are live — a click toggles them.
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -399,8 +434,7 @@ export default function App() {
     [engine, composite, version, detailLayout, openIds, opened, dragFixed, tidyTick, hiding]
   );
   const layout = detailLayout ?? openLayout ?? shownBoxes;
-  // Anything picked (the pill); substations hidden (Tidy would move unseen ones).
-  const filtering = isFilterActive(filter);
+  // Substations hidden by the filter (Tidy would move unseen ones).
   const hidingChildren = visibleIds !== null;
   const hiddenIds = useMemo(
     () =>
@@ -411,6 +445,22 @@ export default function App() {
   const canvasRef = useRef<CompositeCanvasHandle>(null);
 
   const [lineKind, setLineKind] = useState<CompositeLineKind>('line');
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  // The export menu closes on a click anywhere else, or Esc.
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!exportRef.current?.contains(e.target as Node)) setExportOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setExportOpen(false);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportOpen]);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   // A selected auto-link (Move): its shared connection id and where it was
   // clicked (world), which tethers its popover. Auto-links aren't stored, so
@@ -447,6 +497,8 @@ export default function App() {
   }, [hint]);
   // A neutral confirmation (e.g. "Layout tidied"), shown in any tool.
   const [notice, setNotice] = useState<string | null>(null);
+  // Operate's "click a substation" hint goes once one has been opened.
+  const [operateIntroSeen, setOperateIntroSeen] = useState(false);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 2500);
@@ -635,8 +687,11 @@ export default function App() {
     [childById]
   );
 
-  const chooseTool = useCallback((t: Tool) => {
-    setTool(t);
+  /** Switch mode (and Edit's tool): drops whatever the previous tool had in progress. */
+  const choose = useCallback((m: Mode, et: EditTool = 'select') => {
+    const t = toolOf(m, et);
+    setMode(m);
+    setEditTool(et);
     setDraft([]);
     setPicker(null);
     setPlacing(null);
@@ -865,7 +920,7 @@ export default function App() {
       // presses only, so the app times them).
       const last = lastChildDown.current;
       lastChildDown.current = toggle ? null : { id, t: event.timeStamp };
-      if (!toggle && last && last.id === id && event.timeStamp - last.t < 350) {
+      if (editing && !toggle && last && last.id === id && event.timeStamp - last.t < 350) {
         lastChildDown.current = null;
         dragRef.current = null;
         setSelection(selectOnly(id));
@@ -911,7 +966,7 @@ export default function App() {
         offset: { x: 0, y: 0 }
       };
     },
-    [tool, composite, layout, fullLayout, selection, boxMode]
+    [tool, editing, composite, layout, fullLayout, selection, boxMode]
   );
 
   // Global drag handlers: move transiently, commit one undoable step on release.
@@ -1065,7 +1120,9 @@ export default function App() {
   });
   const onTowerDown = ({ id, event }: { id: string; event: React.PointerEvent }) => {
     const drawn = towerLayoutOf(id);
-    if (!drawn || tool === 'operate') return;
+    if (!drawn) return;
+    // Operate: show it (read-only), never drag it.
+    if (tool === 'operate') return selectTower(id);
     if (tool === 'draw') {
       if (picker) return setPicker(null);
       if (draft.length === 0)
@@ -1161,7 +1218,10 @@ export default function App() {
   // Reuses the adapter's explore mode (no new adapter API). The camera follows
   // the focus *after* the re-layout, so in box view it flies onto the expanded
   // drawing's real frame while the adapter morphs the box into it.
-  const focusChild = ({ id }: { id: string }) => setFocusedId(id);
+  const focusChild = ({ id }: { id: string }) => {
+    setFocusedId(id);
+    setOperateIntroSeen(true);
+  };
   const blur = useCallback(() => setFocusedId(null), []);
   const flownRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1218,6 +1278,8 @@ export default function App() {
 
   // ── New substation: design it, then place it ───────────────────────────────
   const openCreate = () => {
+    if (!modes.includes('edit')) return;
+    if (mode !== 'edit' || editTool !== 'select') choose('edit');
     setDraft([]);
     setPicker(null);
     setEditor({ mode: 'create', voltageKv: lastKv });
@@ -1237,7 +1299,6 @@ export default function App() {
       if (doc.meta.voltageKv != null) setLastKv(doc.meta.voltageKv);
       setPlacing(doc);
       setGhostAt(null);
-      if (tool === 'operate') chooseTool('move');
     } else if (editor?.mode === 'edit') {
       // ONE composite step: drop the lines whose feeder was removed, then swap
       // the child's contents for the edited copy. Undo restores both. Note:
@@ -1340,7 +1401,7 @@ export default function App() {
       if (editor || importing || tidyAsk) return; // a dialog owns the keyboard while open
       // Escape steps back: first it cancels whatever is in progress (a line
       // being drawn, the bay picker, a substation being placed, a line's editor);
-      // with nothing in progress, it leaves Draw or Towers for the default Move tool.
+      // with nothing in progress, it leaves Draw or Towers for Edit's Select tool.
       if (e.key === 'Escape') {
         const inProgress =
           draft.length > 0 || !!picker || !!placing || !!lineEditAt || !!selectedLink || !!selectedTowerId;
@@ -1352,14 +1413,18 @@ export default function App() {
         setPlacing(null);
         setGhostAt(null);
         blur();
-        if (!inProgress && (tool === 'draw' || tool === 'tower')) chooseTool('move');
+        if (!inProgress && (tool === 'draw' || tool === 'tower')) choose('edit');
         // Move: with nothing in progress, Esc drops the selection.
         if (!inProgress && tool === 'move') {
           setSelection(NO_SELECTION);
           setSelectedLineId(null);
         }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedTowerId || selectedLineId || selectedCount))
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        editing &&
+        (selectedTowerId || selectedLineId || selectedCount)
+      )
         deleteSelected();
       // ⌘Z / Ctrl+Z undo, ⇧⌘Z / Ctrl+Shift+Z or Ctrl+Y redo (as CompositeToolbar).
       // While a line is being drawn, ⌘Z drops its last point instead: the
@@ -1402,12 +1467,12 @@ export default function App() {
         toggleLock();
         return;
       }
-      // Tool shortcuts (no modifiers): O operate, V move, L draw, T towers; N new substation.
+      // Mode shortcuts (no modifiers): O operate, V move, E edit; L draw and
+      // T towers switch to Edit with that tool; N a new substation (Edit too).
+      // A key for a mode this role doesn't have does nothing.
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        const next = ({ o: 'operate', v: 'move', l: 'draw', t: 'tower' } as const)[
-          e.key.toLowerCase() as 'o' | 'v' | 'l' | 't'
-        ];
-        if (next) chooseTool(next);
+        const next = SHORTCUTS[e.key.toLowerCase()];
+        if (next && modes.includes(next[0])) choose(next[0], next[1]);
         if (e.key.toLowerCase() === 'n') {
           e.preventDefault(); // don't type the "n" into the dialog's autofocused name field
           openCreateRef.current();
@@ -1424,7 +1489,8 @@ export default function App() {
     deleteSelected,
     toggleLock,
     blur,
-    chooseTool,
+    choose,
+    modes,
     editor,
     importing,
     tidyAsk,
@@ -1434,6 +1500,7 @@ export default function App() {
     lineEditAt,
     selectedLink,
     tool,
+    editing,
     stack,
     composite
   ]);
@@ -1525,6 +1592,152 @@ export default function App() {
         : `Exported ${bundle.files.length - 1} substations and the grid`
     );
   };
+
+  // The one hint at the top (#156): placing, a refusal, a notice, then what
+  // a click does in this mode. Its × steps back as Esc does.
+  const topHint: Hint | null = placing
+    ? {
+        text: `Click to place ${placing.meta.name}`,
+        onClose: () => {
+          setPlacing(null);
+          setGhostAt(null);
+        },
+        closeTitle: 'Cancel (Esc)'
+      }
+    : hint && tool !== 'operate'
+      ? { text: hint, tone: 'warn' }
+      : notice
+        ? { text: notice }
+        : tool === 'draw'
+          ? draft.length === 0
+            ? {
+                text: 'Click a free feeder dot or a substation to start a line',
+                onClose: () => choose('edit'),
+                closeTitle: 'Stop drawing (Esc)'
+              }
+            : {
+                text: 'Click a feeder dot or a substation to finish · click to bend or pass a tower',
+                onClose: () => {
+                  setDraft([]);
+                  setPicker(null);
+                },
+                closeTitle: 'Cancel the line (Esc)'
+              }
+          : tool === 'tower'
+            ? editedTower
+              ? {
+                  text: DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTowerAttach(editedTower.name ?? 'the tower'),
+                  onClose: () => setSelectedTowerId(null),
+                  closeTitle: 'Let go of the tower (Esc)'
+                }
+              : {
+                  text: DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTower,
+                  onClose: () => choose('edit'),
+                  closeTitle: 'Stop placing towers (Esc)'
+                }
+            : tool === 'operate' && focusedId
+              ? {
+                  text: 'Click a switch to open or close it · click outside to close',
+                  onClose: blur,
+                  closeTitle: 'Close the substation (Esc)'
+                }
+              : tool === 'operate' && !operateIntroSeen
+                ? {
+                    text: 'Click a substation to open it',
+                    onClose: () => setOperateIntroSeen(true),
+                    closeTitle: 'Got it',
+                    esc: false
+                  }
+                : null;
+
+  // The tray: small chips for what's being drawn or selected (#156).
+  let tray: React.ReactNode = null;
+  if (placing) tray = null;
+  else if (tool === 'draw')
+    tray = LINE_KINDS.map((k) => (
+      <TrayChip key={k.kind} title={k.title} active={lineKind === k.kind} onClick={() => setLineKind(k.kind)}>
+        {k.label}
+      </TrayChip>
+    ));
+  else if (tool === 'move' && selectedCount > 0 && !selectedLineId)
+    tray = (
+      <>
+        {selectedCount > 1 && (
+          <TrayChip active title="Clear the selection (Esc)" onClick={() => setSelection(NO_SELECTION)}>
+            <span className="tabular-nums">{selectedCount} selected</span>
+            <X className="h-3 w-3" />
+          </TrayChip>
+        )}
+        <TrayChip
+          title={`${selectedLocked ? 'Unlock' : 'Lock'} ${selectedCount > 1 ? `${selectedCount} positions` : 'position'} (${LOCK_KEY})`}
+          active={selectedLocked}
+          onClick={toggleLock}
+        >
+          {selectedLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+          {selectedLocked ? 'Locked' : 'Lock'}
+        </TrayChip>
+        {editing && (
+          <>
+            <TrayDivider />
+            <TrayChip
+              title={
+                selectedCount > 1 ? 'Select a single substation to edit it' : 'Edit substation (or double-click it)'
+              }
+              disabled={selectedCount > 1 || !selectedChildId}
+              onClick={() => selectedChildId && openEdit(selectedChildId)}
+            >
+              <SquarePen className="h-3.5 w-3.5" /> Edit
+            </TrayChip>
+            <TrayChip
+              title={
+                selectedCount > 1
+                  ? `Delete ${selectedCount} substations (and their lines)`
+                  : 'Delete substation (and its lines)'
+              }
+              onClick={deleteSelected}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </TrayChip>
+          </>
+        )}
+      </>
+    );
+  else if (tool === 'move' && editing && (selectedLineId || selectedTowerId))
+    tray = (
+      <TrayChip title={selectedTowerId ? 'Delete tower (its lines stay)' : 'Delete line'} onClick={deleteSelected}>
+        <Trash2 className="h-3.5 w-3.5" /> Delete {selectedTowerId ? 'tower' : 'line'}
+      </TrayChip>
+    );
+  else if (tool === 'move' && !selectedLineId && !selectedTowerId && !selectedLink)
+    tray = (
+      <>
+        <TrayChip
+          title={autoFacing ? 'Auto-facing: on (feeders face their peer)' : 'Auto-facing: off (strict/authored)'}
+          active={autoFacing}
+          onClick={toggleAutoFacing}
+        >
+          <Magnet className="h-3.5 w-3.5" /> Auto-facing
+        </TrayChip>
+        <TrayChip
+          title={curved ? 'Curved bends: on (rounded corners)' : 'Curved bends: off (sharp 90° corners)'}
+          active={curved}
+          onClick={toggleCurved}
+        >
+          <Radius className="h-3.5 w-3.5" /> Curved
+        </TrayChip>
+        <TrayChip
+          title={
+            hidingChildren
+              ? 'Clear the filter to tidy (it would move substations you can’t see)'
+              : 'Tidy the layout (re-route all lines, separate boxes)'
+          }
+          disabled={hidingChildren}
+          onClick={tidy}
+        >
+          <WandSparkles className="h-3.5 w-3.5" /> Tidy
+        </TrayChip>
+      </>
+    );
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
@@ -1622,9 +1835,10 @@ export default function App() {
             onChildDown={handleChildDown}
             onCanvasPoint={onCanvasPoint}
             onDrawCommit={commitDraw}
-            selectedLinkId={tool === 'move' ? (selectedLink?.id ?? null) : null}
+            selectedLinkId={tool === 'move' && editing ? (selectedLink?.id ?? null) : null}
             onLinkDown={({ connectionId }) => {
-              if (tool !== 'move') return;
+              // Promoting an auto-link to a line is authoring: Edit only.
+              if (tool !== 'move' || !editing) return;
               const at = canvasRef.current?.clientToSvg(lastPointer.current.x, lastPointer.current.y);
               if (!at) return;
               setSelectedLineId(null);
@@ -1638,7 +1852,8 @@ export default function App() {
                 if (at) towerOnLine(id, at);
                 return;
               }
-              if (tool !== 'move') return;
+              // Operate and Move show the line read-only; Edit edits it.
+              if (tool !== 'move' && tool !== 'operate') return;
               setSelectedLink(null);
               setSelectedLineId(id);
               setSelectedChildId(null);
@@ -1659,8 +1874,8 @@ export default function App() {
           >
             {beacon && <LocateBeacon key={beacon.key} bounds={beacon.bounds} onDone={() => setBeacon(null)} />}
             {picker && <TargetPin at={picker.point} colorClass={pickerChild && childColorClass(pickerChild)} />}
-            {tool === 'move' && selectedLink && <TargetPin at={selectedLink.at} />}
-            {tool === 'move' && lineEditAt && editedLine && (
+            {tool === 'move' && editing && selectedLink && <TargetPin at={selectedLink.at} />}
+            {(tool === 'move' || tool === 'operate') && lineEditAt && editedLine && (
               <TargetPin at={lineEditAt} colorClass={editedLineLayout && lineColorClass(editedLineLayout)} />
             )}
             {ghost && placing && (
@@ -1689,275 +1904,112 @@ export default function App() {
           </CompositeCanvas>
         </div>
 
-        {/* Minimal floating chrome — the app owns all orchestration; the canvas
-            just emits semantic callbacks (see the adapter contract). */}
-        <div className="absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-1 rounded-full border border-border bg-background/85 px-2 py-1 shadow-lg backdrop-blur-sm">
-          <ToolButton
-            title="Operate (O) — open a substation, toggle its switches"
-            active={tool === 'operate'}
-            onClick={() => chooseTool('operate')}
-          >
-            <Pointer className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title="Move (V) — drag substations, edit lines · Shift+click or Shift+drag to select several"
-            active={tool === 'move'}
-            onClick={() => chooseTool('move')}
-          >
-            <Move className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton title="Draw line (L)" active={tool === 'draw'} onClick={() => chooseTool('draw')}>
-            <Waypoints className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title="Towers (T) — click a line to place a tower; select a tower, then click lines to attach them"
-            active={tool === 'tower'}
-            onClick={() => chooseTool('tower')}
-          >
-            <UtilityPole className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton title="New substation (N)" active={!!placing} onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-          </ToolButton>
-
-          {tool === 'move' && selectedChildId && (
-            <div className="mx-1 flex items-center rounded-md border border-border p-0.5 text-xs">
-              {selectedCount > 1 && (
-                <button
-                  type="button"
-                  title="Clear the selection (Esc)"
-                  onClick={() => setSelection(NO_SELECTION)}
-                  className="rounded bg-primary px-2 py-0.5 tabular-nums text-primary-foreground"
-                >
-                  {selectedCount} selected
-                </button>
-              )}
-              <button
-                type="button"
+        {/* Floating chrome: the app owns all orchestration; the canvas just
+            emits semantic callbacks (see the adapter contract). */}
+        <BoxToolbar
+          modes={modes}
+          mode={mode}
+          editTool={editTool}
+          onMode={(m) => choose(m)}
+          onEditTool={(t) => choose('edit', t)}
+          placing={!!placing || editor?.mode === 'create'}
+          onNewSubstation={openCreate}
+          onImport={() => setImporting(true)}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={() => stack.undo(composite)}
+          onRedo={() => stack.redo(composite)}
+          tray={tray}
+          view={
+            <>
+              <ToolButton
                 title={
-                  selectedCount > 1 ? 'Select a single substation to edit it' : 'Edit substation (or double-click it)'
+                  detailAllowed
+                    ? boxMode
+                      ? 'Show detail'
+                      : 'Show boxes'
+                    : opened.ids.length
+                      ? `Show boxes (close the ${opened.ids.length} open drawings)`
+                      : openable.length
+                        ? `Show detail of the ${openable.length} substations in view`
+                        : `Zoom in to ${DEFAULT_OPEN_IN_VIEW} or fewer substations to see their drawings (${inViewCount} in view), or filter to ${DEFAULT_MAX_DETAIL_CHILDREN} or fewer`
                 }
-                disabled={selectedCount > 1}
-                onClick={() => openEdit(selectedChildId)}
-                className="flex items-center gap-1 rounded px-2 py-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
+                active={!detailAllowed && opened.ids.length > 0}
+                disabled={!detailAllowed && !opened.ids.length && !openable.length}
+                onClick={toggleBoxMode}
               >
-                <SquarePen className="h-3.5 w-3.5" /> Edit
-              </button>
-            </div>
-          )}
+                {boxMode && !opened.ids.length ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
+              </ToolButton>
+              <ToolButton
+                title={
+                  colorMode === 'by-voltage'
+                    ? 'Colour: by voltage (click to colour positions by type)'
+                    : 'Colour: positions by type (click for voltage)'
+                }
+                active={colorMode === 'by-voltage'}
+                onClick={() => setColorMode((m) => (m === 'by-voltage' ? 'by-type' : 'by-voltage'))}
+              >
+                <Zap className="h-4 w-4" />
+              </ToolButton>
+              <ToolButton title={LABEL_MODE_TITLE[labelMode]} onClick={() => setLabelMode((m) => NEXT_LABEL_MODE[m])}>
+                {/* Same marks as the adapters' toolbars: a dot = topology, a slash = none. */}
+                <Tag className="h-4 w-4">
+                  {labelMode === 'topology' && <circle cx="18.5" cy="18.5" r="4.5" fill="currentColor" stroke="none" />}
+                  {labelMode === 'none' && <path d="m2 22 20 -20" strokeWidth="2.5" />}
+                </Tag>
+              </ToolButton>
+              <ToolButton
+                title="Positions by type (what's on the canvas)"
+                active={legendOpen}
+                onClick={() => setLegendOpen((o) => !o)}
+              >
+                <Sigma className="h-4 w-4" />
+              </ToolButton>
+              <SearchPopover
+                layout={fullLayout}
+                hiddenIds={hiddenIds}
+                open={searchOpen}
+                onOpenChange={setSearchOpen}
+                onPick={pickSearchHit}
+              />
+              <FilterPopover
+                layout={fullLayout}
+                scopes={scopes}
+                value={filter}
+                onChange={setFilter}
+                shown={layout.children.length}
+                open={filterOpen}
+                onOpenChange={setFilterOpen}
+              />
 
-          {tool === 'draw' && (
-            <div className="mx-1 flex items-center rounded-md border border-border p-0.5 text-xs">
-              {LINE_KINDS.map((k) => (
-                <button
-                  key={k.kind}
-                  type="button"
-                  onClick={() => setLineKind(k.kind)}
-                  className={`rounded px-2 py-0.5 transition-colors ${
-                    lineKind === k.kind
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
-          )}
+              <Divider />
+              <ToolButton title="Fit to view" onClick={() => canvasRef.current?.zoomToFit()}>
+                <Maximize className="h-4 w-4" />
+              </ToolButton>
+              <div ref={exportRef} className="relative">
+                {exportOpen && (
+                  <div className="absolute bottom-full right-0 z-20 mb-3">
+                    <ExportFlyout
+                      labels={EXPORT_LABELS}
+                      onJson={() => {
+                        setExportOpen(false);
+                        void exportBundle();
+                      }}
+                      onSvg={() => {
+                        setExportOpen(false);
+                        void exportSvg();
+                      }}
+                    />
+                  </div>
+                )}
+                <ToolButton title="Export" active={exportOpen} onClick={() => setExportOpen((o) => !o)}>
+                  <Download className="h-4 w-4" />
+                </ToolButton>
+              </div>
+            </>
+          }
+        />
 
-          <Divider />
-          <ToolButton
-            title={
-              detailAllowed
-                ? boxMode
-                  ? 'Show detail'
-                  : 'Show boxes'
-                : opened.ids.length
-                  ? `Show boxes (close the ${opened.ids.length} open drawings)`
-                  : openable.length
-                    ? `Show detail of the ${openable.length} substations in view`
-                    : `Zoom in to ${DEFAULT_OPEN_IN_VIEW} or fewer substations to see their drawings (${inViewCount} in view), or filter to ${DEFAULT_MAX_DETAIL_CHILDREN} or fewer`
-            }
-            active={!detailAllowed && opened.ids.length > 0}
-            disabled={!detailAllowed && !opened.ids.length && !openable.length}
-            onClick={toggleBoxMode}
-          >
-            {boxMode && !opened.ids.length ? <Layers className="h-4 w-4" /> : <Boxes className="h-4 w-4" />}
-          </ToolButton>
-          <ToolButton
-            title={
-              colorMode === 'by-voltage'
-                ? 'Colour: by voltage (click to colour positions by type)'
-                : 'Colour: positions by type (click for voltage)'
-            }
-            active={colorMode === 'by-voltage'}
-            onClick={() => setColorMode((m) => (m === 'by-voltage' ? 'by-type' : 'by-voltage'))}
-          >
-            <Zap className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton title={LABEL_MODE_TITLE[labelMode]} onClick={() => setLabelMode((m) => NEXT_LABEL_MODE[m])}>
-            {/* Same marks as the adapters' toolbars: a dot = topology, a slash = none. */}
-            <Tag className="h-4 w-4">
-              {labelMode === 'topology' && <circle cx="18.5" cy="18.5" r="4.5" fill="currentColor" stroke="none" />}
-              {labelMode === 'none' && <path d="m2 22 20 -20" strokeWidth="2.5" />}
-            </Tag>
-          </ToolButton>
-          <ToolButton
-            title={autoFacing ? 'Auto-facing: on (feeders face their peer)' : 'Auto-facing: off (strict/authored)'}
-            active={autoFacing}
-            onClick={toggleAutoFacing}
-          >
-            <Magnet className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title={curved ? 'Curved bends: on (rounded corners)' : 'Curved bends: off (sharp 90° corners)'}
-            active={curved}
-            onClick={toggleCurved}
-          >
-            <Spline className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title={
-              hidingChildren
-                ? 'Clear the filter to tidy (it would move substations you can’t see)'
-                : 'Tidy the layout (re-route all lines, separate boxes)'
-            }
-            disabled={hidingChildren}
-            onClick={tidy}
-          >
-            <WandSparkles className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title={`${selectedLocked ? 'Unlock' : 'Lock'} ${selectedCount > 1 ? `${selectedCount} positions` : 'position'} (${LOCK_KEY})`}
-            active={selectedLocked}
-            disabled={!selectedCount || !!selectedLineId}
-            onClick={toggleLock}
-          >
-            {selectedLocked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
-          </ToolButton>
-          <ToolButton
-            title={
-              selectedTowerId
-                ? 'Delete tower (its lines stay)'
-                : selectedLineId
-                  ? 'Delete line'
-                  : selectedCount > 1
-                    ? `Delete ${selectedCount} substations (and their lines)`
-                    : 'Delete substation (and its lines)'
-            }
-            disabled={!selectedTowerId && !selectedLineId && !selectedCount}
-            onClick={deleteSelected}
-          >
-            <Trash2 className="h-4 w-4" />
-          </ToolButton>
-
-          <Divider />
-          <ToolButton title="Undo (⌘Z / Ctrl+Z)" disabled={!canUndo} onClick={() => stack.undo(composite)}>
-            <Undo2 className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton title="Redo (⇧⌘Z / Ctrl+Y)" disabled={!canRedo} onClick={() => stack.redo(composite)}>
-            <Redo2 className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton title="Fit" onClick={() => canvasRef.current?.zoomToFit()}>
-            <Maximize className="h-4 w-4" />
-          </ToolButton>
-          <ToolButton
-            title="Positions by type (what's on the canvas)"
-            active={legendOpen}
-            onClick={() => setLegendOpen((o) => !o)}
-          >
-            <Sigma className="h-4 w-4" />
-          </ToolButton>
-          <SearchPopover
-            layout={fullLayout}
-            hiddenIds={hiddenIds}
-            open={searchOpen}
-            onOpenChange={setSearchOpen}
-            onPick={pickSearchHit}
-          />
-          <FilterPopover
-            layout={fullLayout}
-            scopes={scopes}
-            value={filter}
-            onChange={setFilter}
-            shown={layout.children.length}
-            open={filterOpen}
-            onOpenChange={setFilterOpen}
-          />
-
-          <Divider />
-          <button
-            type="button"
-            title="Import diagram / composite JSON files"
-            onClick={() => setImporting(true)}
-            className="rounded px-2 py-1 text-xs hover:bg-accent"
-          >
-            Import
-          </button>
-          <button type="button" onClick={exportSvg} className="rounded px-2 py-1 text-xs hover:bg-accent">
-            SVG
-          </button>
-          <button
-            type="button"
-            onClick={exportBundle}
-            title="Download the grid and every substation's drawing as a .zip (Import reads it back)"
-            className="rounded px-2 py-1 text-xs hover:bg-accent"
-          >
-            Export
-          </button>
-        </div>
-
-        {filtering && (
-          // Top-left: the tool hints own the top centre. Click to show everything again.
-          <button
-            type="button"
-            title="Clear the filter"
-            onClick={() => setFilter({})}
-            className="absolute left-4 top-3 z-10 flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs text-amber-800 shadow-sm transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
-          >
-            <span className="font-medium">Filtered</span>
-            {hidingChildren && (
-              <span className="tabular-nums">
-                {layout.children.length} of {fullLayout.children.length}
-              </span>
-            )}
-            <X className="h-3 w-3" />
-          </button>
-        )}
-        {placing && (
-          <p className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            Click to place {placing.meta.name} · Esc to cancel
-          </p>
-        )}
-        {notice && (
-          <p className="pointer-events-none absolute left-1/2 top-12 z-10 -translate-x-1/2 rounded-full border border-border bg-background px-3 py-1 text-xs shadow">
-            {notice}
-          </p>
-        )}
-        {(tool === 'move' || tool === 'tower') && hint && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-1 text-xs text-white shadow">
-            {hint}
-          </p>
-        )}
-        {tool === 'tower' && !placing && !hint && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            {editedTower
-              ? DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTowerAttach(editedTower.name ?? 'the tower')
-              : `${DEFAULT_COMPOSITE_TOOLBAR_LABELS.hintTower} · Esc to stop`}
-          </p>
-        )}
-        {tool === 'draw' && !placing && (
-          <p
-            className={`pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-xs shadow ${
-              hint ? 'bg-amber-500 text-white' : 'bg-primary text-primary-foreground'
-            }`}
-          >
-            {hint ??
-              (draft.length === 0
-                ? 'Click a free feeder dot or a substation to start a line · Esc to stop drawing'
-                : 'Click a feeder dot or a substation to finish · click to bend or pass a tower · Esc to cancel the line')}
-          </p>
-        )}
         {picker && pickerChild && (
           <BayPicker
             anchor={worldAnchor(picker.point)}
@@ -1971,7 +2023,7 @@ export default function App() {
             onCancel={() => setPicker(null)}
           />
         )}
-        {tool === 'move' && lineEditAt && editedLine && (
+        {(tool === 'move' || tool === 'operate') && lineEditAt && editedLine && (
           <LinePopover
             key={editedLine.id}
             anchor={worldAnchor(lineEditAt)}
@@ -1981,10 +2033,11 @@ export default function App() {
             onApply={applyLineEdit}
             towers={composite.towersOf(editedLine.id).map((t) => ({ id: t.id, name: t.name ?? t.id }))}
             onPickTower={(id) => selectTower(id)}
+            readOnly={!editing}
             onClose={() => setLineEditAt(null)}
           />
         )}
-        {(tool === 'move' || tool === 'tower') &&
+        {(tool === 'move' || tool === 'tower' || tool === 'operate') &&
           editedTower &&
           editedTowerLayout &&
           towerActions &&
@@ -1998,10 +2051,11 @@ export default function App() {
               circuits={towerCircuits}
               axis={editedTowerLayout.axis}
               {...towerActions}
+              access={editing ? 'edit' : mode === 'move' ? 'layout' : 'read'}
               onClose={() => (tool === 'tower' ? setTowerPopoverOpen(false) : setSelectedTowerId(null))}
             />
           )}
-        {tool === 'move' && selectedLink && (
+        {tool === 'move' && editing && selectedLink && (
           <LinkPopover
             key={selectedLink.id}
             anchor={worldAnchor(selectedLink.at)}
@@ -2031,52 +2085,18 @@ export default function App() {
             onCancel={() => setEditor(null)}
           />
         )}
-        {tally && (
-          // Top-right: the filter pill owns the top-left corner.
-          <div className="absolute right-4 top-4 z-10 flex max-h-[calc(100%-7rem)] max-w-[calc(100%-2rem)]">
-            <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
-          </div>
-        )}
-        {tool === 'operate' && (
-          <p className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground shadow">
-            {focusedId
-              ? 'Click a switch to open / close it · click outside or Esc to close'
-              : 'Click a substation to open it'}
-          </p>
-        )}
+        {/* The top column: the hint, then the legend under it on the right, so
+            they never overlap. It stops above the toolbar (taller on phones,
+            where its pills stack); only the bar and the legend catch clicks. */}
+        <div className="pointer-events-none absolute inset-x-3 bottom-52 top-3 z-10 flex flex-col items-center gap-2 sm:bottom-32">
+          <HintBar hint={topHint} />
+          {tally && (
+            <div className="pointer-events-auto flex min-h-0 max-w-full self-end">
+              <AssetLegend tally={tally} onClose={() => setLegendOpen(false)} />
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
-}
-
-function ToolButton({
-  title,
-  active = false,
-  disabled = false,
-  onClick,
-  children
-}: {
-  title: string;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
-        active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Divider() {
-  return <span className="mx-0.5 h-5 w-px bg-border" />;
 }
