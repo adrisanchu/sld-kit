@@ -6,7 +6,7 @@
  *   node scripts/gen-case.mjs --out <folder>              the fixtures
  *   node scripts/gen-case.mjs --out <folder> --size 1200  one case of about 1,200 buses
  *
- * `example` has what most cases have, as `.raw` (revisions 33 and 35) and
+ * `example` has what most cases have, as `.raw` (revisions 33 to 35) and
  * `.rawx`. `extras` has rarer records (three-winding transformers, switching
  * devices, fixed shunts), as revision 35 `.raw` and `.rawx`.
  *
@@ -84,7 +84,18 @@ function builder(/** @type {PsseCase} */ c) {
     },
     gen(bus, id, p, pMax, inService = true) {
       const q = Math.round(pMax * 4) / 10;
-      c.generators.push({ bus, id, inService, p, q: 0, pMax, pMin: 0, qMax: q, qMin: -q, baseMva: pMax * 1.2 });
+      c.generators.push({
+        bus,
+        id,
+        inService,
+        p,
+        q: 0,
+        pMax,
+        pMin: 0,
+        qMax: q,
+        qMin: -q,
+        baseMva: Math.round(pMax * 12) / 10
+      });
     }
   };
 }
@@ -232,6 +243,7 @@ export function exampleCase() {
   b.gen(902, '2', 0, 250, false);
   b.gen(903, 'PV', 64, 90);
   b.gen(904, 'W1', 18, 45);
+  c.generators[c.generators.length - 1].windMode = 1;
   b.gen(907, '1', 400, 1000);
   b.gen(603, '1', 5, 10);
   b.gen(603, 'B1', -2, 4);
@@ -356,14 +368,16 @@ function trafoStatus(/** @type {import('../src/model/case').PsseTransformer} */ 
 const sorted = (/** @type {any[]} */ rows, /** @type {(r: any) => number} */ by) =>
   [...rows].sort((a, b) => by(a) - by(b));
 
-/** @returns {string} the case as `.raw`, revision 33 or 35 */
-export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision = 35) {
+/** @returns {string} the case as `.raw`, revision 33, 34 or 35 */
+export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 34 | 35} */ revision = 35) {
   const v35 = revision === 35;
-  const nRates = v35 ? 12 : 3;
+  // Revision 34 brought the column names, 12 ratings and the new sections.
+  const v34 = revision >= 34;
+  const nRates = v34 ? 12 : 3;
   const { areaOf, zoneOf } = lookup(c);
   /** @type {string[]} */
   const out = [];
-  if (v35) out.push('@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ');
+  if (v34) out.push('@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ');
   out.push(
     `0,${c.baseMva.toFixed(2).padStart(8)}, ${revision},     0,     1, ${(c.frequency ?? 50).toFixed(2)}     / INVENTED CASE`,
     c.title[0] ?? '',
@@ -376,12 +390,12 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
     /** @type {string[]} */ header,
     /** @type {(string | (string | number)[])[]} */ rows
   ) => {
-    if (v35) for (const h of header) out.push(`@!${h}`);
+    if (v34) for (const h of header) out.push(`@!${h}`);
     for (const row of rows) out.push(typeof row === 'string' ? row : ` ${row.join(',')}`);
     out.push(`0 / END OF ${name} DATA${next ? `, BEGIN ${next} DATA` : ''}`);
   };
 
-  if (v35) {
+  if (v34) {
     out.push(
       `GENERAL, THRSHZ=${c.zeroImpedance}, PQBRAK=0.7, BLOWUP=5.0, MaxIsolLvls=4, CAMaxReptSln=20, ChkDupCntLbl=0`,
       'GAUSS, ITMX=100, ACCP=1.6, ACCQ=1.6, ACCM=1.0, TOL=0.0001',
@@ -416,7 +430,8 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
     'LOAD',
     'FIXED SHUNT',
     [
-      "   I,'ID',STAT,AREA,ZONE,      PL,        QL,        IP,        IQ,        YP,        YQ, OWNER,SCALE,INTRPT,  DGENP,     DGENQ,DGENF,'  LOAD TYPE '"
+      "   I,'ID',STAT,AREA,ZONE,      PL,        QL,        IP,        IQ,        YP,        YQ, OWNER,SCALE,INTRPT,  DGENP,     DGENQ,DGENF" +
+        (v35 ? ",'  LOAD TYPE '" : '')
     ],
     sorted(c.loads, (l) => l.bus).map((l) => [
       l.bus,
@@ -427,7 +442,8 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
       (l.p ?? 0).toFixed(3),
       (l.q ?? 0).toFixed(3),
       '0.000,0.000,0.000,0.000,1,1,0',
-      ...(v35 ? [`0.000,0.000,0,${q('', 12)}`] : [])
+      ...(v34 ? ['0.000,0.000,0'] : []),
+      ...(v35 ? [q('', 12)] : [])
     ])
   );
   section(
@@ -446,7 +462,9 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
     'GENERATOR',
     'BRANCH',
     [
-      "   I,'ID',      PG,        QG,        QT,        QB,     VS,    IREG,NREG,     MBASE,     ZR,         ZX,         RT,         XT,     GTAP,STAT, RMPCT,      PT,        PB,BASLOD,O1,    F1,  O2,    F2,  O3,    F3,  O4,    F4,WMOD, WPF"
+      v35
+        ? "   I,'ID',      PG,        QG,        QT,        QB,     VS,    IREG,NREG,     MBASE,     ZR,         ZX,         RT,         XT,     GTAP,STAT, RMPCT,      PT,        PB,BASLOD,O1,    F1,  O2,    F2,  O3,    F3,  O4,    F4,WMOD, WPF"
+        : "   I,'ID',      PG,        QG,        QT,        QB,     VS,    IREG,     MBASE,     ZR,         ZX,         RT,         XT,     GTAP,STAT, RMPCT,      PT,        PB,O1,    F1,  O2,    F2,  O3,    F3,  O4,    F4,WMOD, WPF,NREG"
     ],
     // PSS/E leaves out the trailing fields that hold their default (WMOD, WPF).
     sorted(c.generators, (g) => g.bus).map((g) => [
@@ -463,12 +481,13 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
       (g.pMax ?? 0).toFixed(3),
       (g.pMin ?? 0).toFixed(3),
       ...(v35 ? [0] : []),
-      '1,1.0000'
+      '1,1.0000',
+      ...(g.windMode ? ['0,1.0000,0,1.0000,0,1.0000', g.windMode, '1.0000'] : [])
     ])
   );
   section(
     'BRANCH',
-    v35 ? 'SYSTEM SWITCHING DEVICE' : 'TRANSFORMER',
+    v34 ? 'SYSTEM SWITCHING DEVICE' : 'TRANSFORMER',
     [
       "   I,     J,'CKT',      R,           X,       B,                   'N A M E'                 ,  RATE1,  RATE2,  RATE3,  RATE4,  RATE5,  RATE6,  RATE7,  RATE8,  RATE9, RATE10, RATE11, RATE12,   GI,      BI,      GJ,      BJ,STAT,MET, LEN,  O1,  F1,    O2,  F2,    O3,  F3,    O4,  F4"
     ],
@@ -479,7 +498,7 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
       (l.r ?? 0).toExponential(5).toUpperCase(),
       (l.x ?? 0).toExponential(5).toUpperCase(),
       (l.b ?? 0).toFixed(5),
-      ...(v35 ? [q(l.name, 40)] : []),
+      ...(v34 ? [q(l.name, 40)] : []),
       ...rates(l.ratings, nRates),
       '0.00000, 0.00000, 0.00000, 0.00000',
       flag(l.inService),
@@ -488,7 +507,7 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
       '1,1.0000'
     ])
   );
-  if (v35)
+  if (v34)
     section(
       'SYSTEM SWITCHING DEVICE',
       'TRANSFORMER',
@@ -508,14 +527,14 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
         q(s.name, 40)
       ])
     );
-  else if (c.switchingDevices.length) throw new Error('switching devices need revision 35');
+  else if (c.switchingDevices.length) throw new Error('switching devices need revision 34');
 
   const winding = (/** @type {number[]} */ ratings) =>
     [
       '1.00000, 0.000,  0.000',
       ...rates(ratings, nRates),
       '0,     0',
-      ...(v35 ? [0] : []),
+      ...(v34 ? [0] : []),
       '1.10000,0.90000,1.10000,0.90000,  33, 0,0.00000,0.00000, 0.000'
     ].join(',');
   section(
@@ -541,7 +560,7 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
         trafoStatus(t),
         '1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000',
         q('', 12),
-        ...(v35 ? [0] : [])
+        ...(v34 ? [0] : [])
       ].join(',');
       if (!w3) return [` ${head}`, ` ${z}`, winding(w1.ratings), '1.00000, 0.000'];
       return [
@@ -582,9 +601,11 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
     'SWITCHED SHUNT',
     'GNE',
     [
-      "   I,'ID',MODSW,ADJM,ST, VSWHI,  VSWLO, SWREG,NREG, RMPCT,   'RMIDNT',     BINIT,S1,N1,    B1, S2,N2,    B2, S3,N3,    B3, S4,N4,    B4, S5,N5,    B5, S6,N6,    B6, S7,N7,    B7, S8,N8,    B8"
+      v35
+        ? "   I,'ID',MODSW,ADJM,ST, VSWHI,  VSWLO, SWREG,NREG, RMPCT,   'RMIDNT',     BINIT,S1,N1,    B1, S2,N2,    B2, S3,N3,    B3, S4,N4,    B4, S5,N5,    B5, S6,N6,    B6, S7,N7,    B7, S8,N8,    B8"
+        : "   I,MODSW,ADJM,ST, VSWHI,  VSWLO, SWREG, RMPCT,   'RMIDNT',     BINIT,N1,    B1,N2,    B2,N3,    B3,N4,    B4,N5,    B5,N6,    B6,N7,    B7,N8,    B8,NREG"
     ],
-    // Revision 33 has one switched shunt per bus, without an id.
+    // Before revision 35 a bus has one switched shunt, without an id.
     c.switchedShunts
       .filter((s, i, all) => v35 || all.findIndex((t) => t.bus === s.bus) === i)
       .map((s) => [
@@ -604,8 +625,8 @@ export function toRaw(/** @type {PsseCase} */ c, /** @type {33 | 35} */ revision
       ])
   );
   section('GNE', 'INDUCTION MACHINE', [], []);
-  section('INDUCTION MACHINE', v35 ? 'SUBSTATION' : '', [], []);
-  if (v35) section('SUBSTATION', '', [], []);
+  section('INDUCTION MACHINE', v34 ? 'SUBSTATION' : '', [], []);
+  if (v34) section('SUBSTATION', '', [], []);
   out.push('Q', '');
   return out.join('\r\n');
 }
@@ -871,6 +892,7 @@ function main() {
   }
   const example = exampleCase();
   write('example.raw', toRaw(example));
+  write('example-v34.raw', toRaw(example, 34));
   write('example-v33.raw', toRaw(example, 33));
   write('example.rawx', toRawx(example));
   const extras = extrasCase();

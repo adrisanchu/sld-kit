@@ -24,7 +24,7 @@ describe('fixtures', () => {
   // `pnpm --filter @sld-kit/psse gen:fixtures` after changing it.
   it('are what the generator writes', () => {
     const files = generated();
-    expect(files.size).toBe(5);
+    expect(files.size).toBe(6);
     for (const [name, bytes] of files) {
       expect(bytes.equals(readFileSync(join(FIXTURES, name))), name).toBe(true);
     }

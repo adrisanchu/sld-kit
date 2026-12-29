@@ -6,8 +6,8 @@
  * Units are the file's: MW, Mvar, MVA and kV; impedances in per unit on the
  * case's base (a transformer's on the base its `CZ` says).
  *
- * An optional value is absent when the file doesn't give it. A whole section a
- * reader doesn't read is listed in {@link PsseCase.notRead}, so an empty list
+ * An optional value is absent when the file doesn't give it. A section with data
+ * the reader leaves out is listed in {@link PsseCase.notRead}, so an empty list
  * always means "the case has none".
  */
 export interface PsseCase {
@@ -42,14 +42,16 @@ export interface PsseCase {
   areas: PsseGroup[];
   zones: PsseGroup[];
   owners: PsseGroup[];
-  /** Sections the file holds, or may hold, that the reader didn't read. */
+  /** Sections that have data the reader left out. */
   notRead: PsseSection[];
 }
 
 export type PsseFormat = 'raw' | 'rawx';
 
-/** The parts of a case a reader can leave out (see {@link PsseCase.notRead}). */
+/** The parts of a case, as {@link PsseCase.notRead} and the issues name them. */
 export type PsseSection =
+  | 'buses'
+  | 'branches'
   | 'loads'
   | 'fixedShunts'
   | 'switchedShunts'
@@ -114,7 +116,7 @@ export interface PsseGenerator extends OnBus {
   qMin?: number;
   /** The machine's own base, in MVA. */
   baseMva?: number;
-  /** `WMOD`: above 0 for a wind (or other renewable) machine. Many cases leave it at 0. */
+  /** `WMOD`, when it isn't 0: a wind (or other renewable) machine. Many cases never set it. */
   windMode?: number;
 }
 
@@ -131,7 +133,7 @@ export interface PsseBranch {
   b?: number;
   /** Ratings, in order, without the trailing zeros. Zero in between means "not given". */
   ratings: number[];
-  /** In the case's own unit (km or miles). */
+  /** In the case's own unit (km or miles). Absent when it is 0, PSS/E's default. */
   length?: number;
 }
 
