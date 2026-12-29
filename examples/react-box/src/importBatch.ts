@@ -112,13 +112,16 @@ type Size = { width: number; height: number };
  * canvas's own engine (so a split substation gets its wider frame).
  */
 export function boxSizes(engine: CompositeLayoutEngine, docs: SldDocument[]): Map<string, Size> {
-  const tmp = new CompositeDocument({ boxMode: true });
-  for (const doc of docs) tmp.addChild(instanceFor(doc, 0, 0));
-  const out = new Map<string, Size>();
-  for (const c of engine.layout(tmp).children) {
-    out.set(c.instance.libraryId, { width: c.worldBounds.width, height: c.worldBounds.height });
-  }
-  return out;
+  // One at a time: together, the engine would also arrange what hangs from each
+  // box around its neighbours, which is slow and changes no size.
+  return new Map(
+    docs.map((doc) => {
+      const alone = new CompositeDocument({ boxMode: true });
+      alone.addChild(instanceFor(doc, 0, 0));
+      const { width, height } = engine.layout(alone).children[0].worldBounds;
+      return [doc.meta.id, { width, height }];
+    })
+  );
 }
 
 /**

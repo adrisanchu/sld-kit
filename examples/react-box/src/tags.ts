@@ -28,8 +28,36 @@ export type Commissioning = (typeof COMMISSIONING)[number];
  * facet is left out: here every substation is its own, so it would just list
  * them all.
  */
-export const scopesFor = (layout: CompositeLayout): FilterScopes =>
-  discoverFilterScopes(layout, { builtIns: { diagram: [DEFAULT_COMPOSITE_FACETS[0]] } });
+export function scopesFor(layout: CompositeLayout): FilterScopes {
+  const scopes = discoverFilterScopes(layout, { builtIns: { diagram: [DEFAULT_COMPOSITE_FACETS[0]] } });
+  const useful = <F extends { key: string; label: string }>(facets: readonly F[]): F[] =>
+    facets.flatMap((facet) => {
+      if (!facet.key.includes(CASE_DATA)) return [facet];
+      const label = CASE_FACETS[facet.key];
+      return label ? [{ ...facet, label }] : [];
+    });
+  return {
+    diagram: useful(scopes.diagram),
+    busbar: useful(scopes.busbar),
+    position: useful(scopes.position),
+    connection: useful(scopes.connection),
+    line: useful(scopes.line),
+    tower: useful(scopes.tower)
+  };
+}
+
+/** Where a PSS/E case leaves its data (see `psse.ts`). */
+const CASE_DATA = 'data.psse.';
+/**
+ * What a grid opened from a PSS/E case filters by. The case says dozens of
+ * things of every line and bus (impedances, angles, bus numbers…): worth
+ * keeping, but nobody picks a reactance from a list.
+ */
+const CASE_FACETS: Readonly<Record<string, string>> = {
+  'data.psse.area': 'Area',
+  'data.psse.zone': 'Zone',
+  'data.psse.owner': 'Owner'
+};
 
 /** Every data object a discovery reads, in order: the same list means the same facets. */
 function dataObjects(layout: CompositeLayout): unknown[] {

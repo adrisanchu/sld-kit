@@ -97,6 +97,9 @@ importers:
       '@sld-kit/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sld-kit/psse':
+        specifier: workspace:*
+        version: link:../../packages/psse
       '@sld-kit/react':
         specifier: workspace:*
         version: link:../../packages/react

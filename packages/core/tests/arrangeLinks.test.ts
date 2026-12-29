@@ -69,6 +69,15 @@ describe('arrangeByLinks', () => {
     expect(across).toBeGreaterThan(distance(0, 3));
   });
 
+  it('leaves no box far from what it is linked to, on networks larger than the pivots', () => {
+    // The pivots (50) guide the other boxes. Pulled back by all of them, they used
+    // to be thrown out of the drawing, with links ten times longer than the rest.
+    const tree = range(1022).map((i): Pair => [i >> 1, i + 1]);
+    const { distance } = arrange(boxes(1023), links(tree));
+    const lengths = tree.map(([a, b]) => distance(a, b));
+    expect(Math.max(...lengths)).toBeLessThan(4 * median(lengths));
+  });
+
   it('does not depend on the input order to find short lines', () => {
     // A lattice numbered at random: a plain grid in input order would scatter its neighbours.
     const n = 225;

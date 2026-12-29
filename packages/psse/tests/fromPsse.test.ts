@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { toCim } from '@sld-kit/cim';
 import {
   CompositeLayoutEngine,
@@ -12,7 +11,8 @@ import {
   type PositionJson,
   type SldDocumentJson
 } from '@sld-kit/core';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import * as source from '../scripts/cases.mjs';
 import {
   emptyCase,
   fromPsse,
@@ -87,7 +87,7 @@ describe('voltage levels', () => {
       buses: [bus(1, 'ASH 220', 220), bus(2, 'BEECH 220', 220)],
       branches: [line(2, 1, { name: 'ASH-BEECH', ratings: [900] })]
     });
-    expect(names(r)).toEqual(['ASH 220 kV', 'BEECH 220 kV']);
+    expect(names(r)).toEqual(['ASH 220', 'BEECH 220']);
     expect(r.documents[0].meta).toMatchObject({
       id: 'psse/1',
       substation: 'ASH',
@@ -108,7 +108,7 @@ describe('voltage levels', () => {
       buses: [bus(1, 'ASH 220', 220), bus(2, 'ASH 220', 220), bus(3, 'BEECH 220', 220)],
       branches: [coupler(1, 2, { circuit: 'C1' }), line(1, 3), line(2, 3)]
     });
-    expect(names(r)).toEqual(['ASH 220 kV', 'BEECH 220 kV']);
+    expect(names(r)).toEqual(['ASH 220', 'BEECH 220']);
     const [ash] = r.documents;
     expect(bars(ash).map((b) => b.id)).toEqual(['bar/1', 'bar/2']);
     const [tie] = positions(ash).filter((p) => p.type === 'coupler');
@@ -187,6 +187,14 @@ describe('voltage levels', () => {
       ['R', 'coupler'],
       ['PS', 'transformer']
     ]);
+  });
+
+  it('gives every bay a column of its own, so no feeder runs through another bay', () => {
+    const c = source.exampleCase();
+    for (const doc of fromPsse(c).documents) {
+      const columns = positions(doc).map((p) => p.col);
+      expect(new Set(columns).size, doc.meta.id).toBe(columns.length);
+    }
   });
 
   it('draws coupled bars next to each other', () => {
@@ -345,7 +353,7 @@ describe('leaf buses', () => {
 
   it('become a bay of the bus that feeds them', () => {
     const r = convert(parts);
-    expect(names(r)).toEqual(['ASH 220 kV', 'BEECH 220 kV']);
+    expect(names(r)).toEqual(['ASH 220', 'BEECH 220']);
     const [ash] = r.documents;
     expect(feeders(ash)).toContainEqual({ id: 'bus/10', asset: 'machine', label: 'ASH G1' });
     expect(psseData<PsseEquipmentData>(positions(ash).find((p) => p.id === 'bay/bus/10') ?? {})).toMatchObject({
@@ -358,7 +366,7 @@ describe('leaf buses', () => {
 
   it('are drawn on their own when asked', () => {
     const r = convert(parts, { foldLeaves: false });
-    expect(names(r)).toEqual(['ASH 220 kV', 'BEECH 220 kV', 'ASH G1 20 kV']);
+    expect(names(r)).toEqual(['ASH 220', 'BEECH 220', 'ASH G1 20']);
     expect(lines(r)).toContainEqual({ id: 'tr/1-10-1', kind: 'transformer', ends: ['psse/1', 'psse/10'] });
   });
 
@@ -419,11 +427,11 @@ describe('names', () => {
       transformers: [trafo([2, 4])]
     });
     expect(r.documents.map((d) => [d.meta.name, d.meta.substation])).toEqual([
-      ['ASH 220 kV (1)', 'ASH'],
-      ['ASH 220 kV (2)', 'ASH (2)'],
-      ['BEECH 220 kV', 'BEECH'],
-      ['ASH 66 kV', 'ASH (2)'],
-      ['BEECH 66 kV', 'BEECH (5)']
+      ['ASH 220 (1)', 'ASH'],
+      ['ASH 220 (2)', 'ASH (2)'],
+      ['BEECH 220', 'BEECH'],
+      ['ASH 66', 'ASH (2)'],
+      ['BEECH 66', 'BEECH (5)']
     ]);
   });
 
@@ -471,11 +479,6 @@ describe('data', () => {
 });
 
 describe('the grid', () => {
-  let source: { exampleCase(): PsseCase; extrasCase(): PsseCase; largeCase(size: number): PsseCase };
-  beforeAll(async () => {
-    const generator = fileURLToPath(new URL('../scripts/gen-case.mjs', import.meta.url));
-    source = await import(/* @vite-ignore */ generator);
-  });
   const fixture = (name: string) => {
     const { case: c } = readRaw(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
     if (!c) throw new Error('no case');

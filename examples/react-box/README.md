@@ -21,7 +21,7 @@ pnpm run dev:example:react-box        # Vite dev server on http://localhost:5176
 pnpm run build:example:react-box      # static SPA → examples/react-box/dist
 pnpm --filter @sld-kit-examples/react-box test   # headless SSR smoke test
 node examples/react-box/scripts/gen-sample-batch.mjs <dir> [seed] [--scale N]   # the fictional sample batch as JSON files (--scale 11: ~1,000)
-pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~100, ~300 and ~1,000 diagrams
+pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~100, ~300 and ~1,000 diagrams (--case: PSS/E cases)
 ```
 
 ## What it demonstrates
@@ -157,6 +157,18 @@ pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~
     outliers, two-level sites and a few without a location. **Large sample
     (~1,000)** is the same grid grown ×11 (`sampleBatch(seed, { scale })`), to
     try the app at scale.
+- **PSS/E cases** — the network icon in Edit's tools opens a case (`.raw` or
+  `.rawx`) as the grid, with `@sld-kit/psse`: choose or drop a file, or try an
+  invented one. The dialog says what is in the case and what couldn't be read,
+  and can fold small generator and load buses into the bus that feeds them.
+  - Everything happens in the browser: the file isn't uploaded. The reader
+    loads the first time it is needed (`src/psse.ts` is the only module that
+    imports the package).
+  - Boxes are placed by what joins them (core `arrangeByLinks`), since a case
+    rarely has coordinates.
+  - Bus numbers, line ratings, and the area and zone filters come from the
+    case's data (`data.psse`). A rating typed in the line popover wins over the
+    case's.
 - **Detail spread** — the engine's `detailSpread` centres each detail drawing
   on its box and pushes overlapping drawings apart, so the box view stays
   compact while the detail view never overlaps. A drag in detail view starts

@@ -234,7 +234,10 @@ function spread(near: readonly number[][]): Point[] {
   const to: number[] = [];
   const hops: number[] = [];
   const weight: number[] = [];
-  const pair = (i: number, j: number, d: number, w: number) => {
+  /** Whether `from` moves too, or only `to` does. */
+  const mutual: boolean[] = [];
+  const pair = (i: number, j: number, d: number, w: number, both: boolean) => {
+    mutual.push(both);
     from.push(i);
     to.push(j);
     hops.push(d);
@@ -255,15 +258,17 @@ function spread(near: readonly number[][]): Point[] {
       // Links all count. Farther ones are sampled at random when there are too
       // many, so the leaves of a hub keep clear of each other all around it.
       if (d > 1) next = sample(next, NEAR_NODES, random);
-      for (const other of next) if (d > 1 || i < other) pair(i, other, d, d > 1 ? 1 / (2 * d * d) : 1);
+      for (const other of next) if (d > 1 || i < other) pair(i, other, d, d > 1 ? 1 / (2 * d * d) : 1, true);
       ring = next;
     }
   }
+  // A pivot weighs as much as the nodes it stands for, but only on the others:
+  // pulled back by all of them, it would be thrown out of the drawing.
   const share = n / pivots.length;
   for (const pivot of pivots) {
     for (let i = 0; i < n; i++) {
       const d = pivot.hops[i];
-      if (d > NEAR_HOPS) pair(pivot.node, i, d, share / (d * d));
+      if (d > NEAR_HOPS) pair(pivot.node, i, d, share / (d * d), false);
     }
   }
 
@@ -288,8 +293,10 @@ function spread(near: readonly number[][]): Point[] {
         distance = 1e-3;
       }
       const move = (Math.min(1, weight[k] * step) * (distance - hops[k])) / (2 * distance);
-      x[i] -= move * dx;
-      y[i] -= move * dy;
+      if (mutual[k]) {
+        x[i] -= move * dx;
+        y[i] -= move * dy;
+      }
       x[j] += move * dx;
       y[j] += move * dy;
     }

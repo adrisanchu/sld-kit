@@ -133,6 +133,7 @@ import type { AnchorFn } from './editor/Floating';
 import type { LineRatingData } from './fixture';
 import { SubstationDialog, type SubstationEditTarget } from './editor/SubstationDialog';
 import { ImportDialog } from './editor/ImportDialog';
+import { PsseDialog } from './editor/PsseDialog';
 import { boltDecor } from './editor/BoltDecor';
 import { dropDecor, mergeDecor, type DropPreview } from './editor/DropDecor';
 import { SearchPopover } from './editor/SearchPopover';
@@ -540,6 +541,7 @@ export default function App() {
   const [legendOpen, setLegendOpen] = useState(false);
   // The bulk-import dialog; `fitPending` frames the canvas once an import lands.
   const [importing, setImporting] = useState(false);
+  const [openingCase, setOpeningCase] = useState(false);
   const [fitPending, setFitPending] = useState(false);
   // Tidy asks first when some substations are locked.
   const [tidyAsk, setTidyAsk] = useState(false);
@@ -1202,8 +1204,14 @@ export default function App() {
     if (!line) return;
     const steps: Command<CompositeDocument>[] = [];
     if (kind !== line.kind) steps.push(new UpdateLineKindCommand(line.id, line.kind, kind));
-    if (JSON.stringify(data) !== JSON.stringify(line.data))
-      steps.push(new SetLineDataCommand(line.id, line.data, data));
+    // The popover edits the ratings only: whatever else the line carries (what a
+    // PSS/E case says of it) stays.
+    const merged: Record<string, unknown> = { ...(line.data as object | undefined) };
+    delete merged.ratings;
+    Object.assign(merged, data);
+    const next = Object.keys(merged).length > 0 ? merged : undefined;
+    if (JSON.stringify(next) !== JSON.stringify(line.data))
+      steps.push(new SetLineDataCommand(line.id, line.data, next));
     // Compare against the effective placement, so an untouched default isn't an edit.
     const before: LineName = { name: line.name, placement: line.namePlacement };
     const effective = line.name
@@ -1568,6 +1576,7 @@ export default function App() {
     setPlacing(null);
     setDragFixed(NO_IDS);
     setImporting(false);
+    setOpeningCase(false);
     setFitPending(true);
   };
   useEffect(() => {
@@ -1755,7 +1764,8 @@ export default function App() {
         <div className="mr-auto">
           <h1 className="text-sm font-semibold">{composite.meta.name}</h1>
           <p className="text-xs text-muted-foreground">
-            @sld-kit/react — grid-level box view · {fullLayout.children.length} buses, {fullLayout.lines.length} lines
+            @sld-kit/react — grid-level box view · {fullLayout.children.length} substations, {fullLayout.lines.length}{' '}
+            lines
           </p>
         </div>
         <button
@@ -1915,6 +1925,7 @@ export default function App() {
           placing={!!placing || editor?.mode === 'create'}
           onNewSubstation={openCreate}
           onImport={() => setImporting(true)}
+          onOpenCase={() => setOpeningCase(true)}
           canUndo={canUndo}
           canRedo={canRedo}
           onUndo={() => stack.undo(composite)}
@@ -2077,6 +2088,7 @@ export default function App() {
             onCancel={() => setImporting(false)}
           />
         )}
+        {openingCase && <PsseDialog engine={engine} onOpen={openComposite} onCancel={() => setOpeningCase(false)} />}
         {editor && (
           <SubstationDialog
             target={editor}

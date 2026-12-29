@@ -317,9 +317,21 @@ export function formatCapacity([winter, spring, summer, autumn]: SeasonalCapacit
  */
 export function ratingLabels(line: CompositeLine): string[] | null {
   const r = (line.data as LineRatingData | undefined)?.ratings;
-  if (!r) return null;
+  if (!r) {
+    const [first] = caseRatings(line);
+    return first ? [`${Math.round(first)} MVA`] : null;
+  }
   if (r.mva != null) return [`${r.mva} MVA`];
   return r.capacity ? formatCapacity(r.capacity) : null;
+}
+
+/**
+ * The ratings (MVA) a line brings from a PSS/E case (`data.psse`): its branch's,
+ * or its transformer's first winding's. Shown until the line gets its own.
+ */
+export function caseRatings(line: CompositeLine): number[] {
+  const psse = (line.data as { psse?: { ratings?: number[]; windings?: { ratings: number[] }[] } } | undefined)?.psse;
+  return (psse?.ratings ?? psse?.windings?.[0]?.ratings ?? []).filter((v) => v > 0);
 }
 
 /** Build the box composite: the six boxes plus lines of every kind between them. */

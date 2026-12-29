@@ -11,7 +11,8 @@
  * its always-on name on screen and in the export. The fixture's double circuit
  * draws its transmission towers (T-1…T-5) on screen and in the export. The
  * layer filter finds facets per kind of entity on the fixture (positions,
- * lines, towers) and hides each in place, cascading down. Run with: node ssr-smoke.mjs
+ * lines, towers) and hides each in place, cascading down. An invented PSS/E case
+ * opens as a grid. Run with: node ssr-smoke.mjs
  */
 import { performance } from 'node:perf_hooks';
 import { createElement as h } from 'react';
@@ -47,6 +48,9 @@ import { scopesFor, scopesMemo } from './src/tags.ts';
 import { barBusIdLabel, boxSplit, busTopology, openFeeders, sectionLabel } from './src/topology.ts';
 import { sampleBatch } from './src/samples/sampleBatch.ts';
 import { readBatch, boxSizes, placeDiagrams, appendCommand, appendOrigin } from './src/importBatch.ts';
+import { openCase, issueText, readRaw } from './src/psse.ts';
+import { ratingLabels } from './src/fixture.ts';
+import { exampleCase, toRaw } from '../../packages/psse/scripts/cases.mjs';
 
 const sub = (id, name, busId, kv, feeders) =>
   buildDocument({
@@ -437,7 +441,45 @@ const tensionSvg = new CompositeSvgExporter(scopedEngine).export(scoped, {
 const memo = scopesMemo();
 const memoSame = memo(scopedBox) === memo(scopedEngine.layout(scoped, { boxMode: true }));
 
+// Opening a PSS/E case (invented): the text of a .raw file to the grid on the
+// canvas, with the app's engine. ALDER 400 has a closed coupler (one box, two
+// bus numbers), DOGWOOD 400 an open one (two boxes).
+const caseRead = readRaw(toRaw(exampleCase()));
+const caseEngine = new CompositeLayoutEngine(undefined, undefined, undefined, {
+  boxSections: boxSplit,
+  lineLabels: ratingLabels
+});
+const openedCase = openCase(caseRead.case, caseEngine, true);
+const caseLayout = caseEngine.layout(openedCase.composite);
+const caseHtml = renderToStaticMarkup(h(CompositeCanvas, { layout: caseLayout, boxMode: true, boxSubLabel }));
+const caseBoxes = (id) => caseLayout.children.find((c) => c.instance.id === id)?.boxes.length;
+const caseFacets = Object.values(scopesFor(caseLayout)).flatMap((facets) => facets.map((f) => f.label));
+const caseAgain = readBatch(await unzipFiles(await zipFiles(bundleComposite(openedCase.composite).files))).composite;
+
 const checks = [
+  [
+    'PSS/E case: opens as a grid, every line drawn and no box over another',
+    openedCase.counts.buses === 37 &&
+      openedCase.counts.substations === 23 &&
+      caseLayout.children.length === 23 &&
+      caseLayout.children.every((c) => c.instance.resolved) &&
+      caseLayout.lines.length === openedCase.composite.allLines().length &&
+      !anyOverlap(caseLayout.children)
+  ],
+  [
+    'PSS/E case: a closed coupler is one box with both bus numbers, an open one two',
+    caseHtml.includes('>101 / 102<') &&
+      caseBoxes('psse/105') === 2 &&
+      caseHtml.includes('>105<') &&
+      caseHtml.includes('>106<')
+  ],
+  ["PSS/E case: lines show the case's ratings", caseHtml.includes('>900 MVA<') && caseHtml.includes('>600 MVA<')],
+  [
+    'PSS/E case: filters by area and zone, not by every number of the case',
+    caseFacets.join() === 'Voltage,Area,Zone,Owner,Type,State,Kind'
+  ],
+  ['PSS/E case: issues read as words', openedCase.issues.map(issueText).join() === 'Low-impedance lines kept (1)'],
+  ['PSS/E case: exported and imported again, it is the same grid', sameGrid(openedCase.composite, caseAgain)],
   [
     'filter: finds facets per kind of entity (voltage, position type/state, line kind, tower data)',
     ['voltage', 'position:type', 'position:state', 'line:kind', 'tower:data.cim.constructionKind'].every((k) =>

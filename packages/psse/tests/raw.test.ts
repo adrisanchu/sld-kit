@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import * as source from '../scripts/cases.mjs';
 import type { PsseCase, PsseIssue } from '../src/index';
 import { readRaw } from '../src/read/raw';
 
@@ -24,14 +24,6 @@ const withoutHeaders = (raw: string) =>
     .split('\r\n')
     .filter((line) => !line.startsWith('@!'))
     .join('\r\n');
-
-/** The invented cases as the generator builds them, before any format. */
-let source: { exampleCase(): PsseCase; extrasCase(): PsseCase; largeCase(size: number): PsseCase };
-let write: { toRaw(c: PsseCase, revision?: number): string; toRawx(c: PsseCase): string };
-beforeAll(async () => {
-  const generator = fileURLToPath(new URL('../scripts/gen-case.mjs', import.meta.url));
-  source = write = await import(/* @vite-ignore */ generator);
-});
 
 /** A case with its records in one fixed order, and without what depends on the format. */
 function comparable(c: PsseCase): Record<string, unknown> {
@@ -291,7 +283,7 @@ describe('files with problems', () => {
     ]);
     expect(raw.case?.notRead).toEqual(['facts', 'gne']);
 
-    const json = JSON.parse(write.toRawx(source.extrasCase()));
+    const json = JSON.parse(source.toRawx(source.extrasCase()));
     json.network.vscdc = { fields: ['name'], data: [['V1']] };
     json.network.twotermdc = { fields: ['name'], data: [] };
     expect(readRaw(JSON.stringify(json)).case?.notRead).toEqual(['dcLines']);
@@ -338,14 +330,14 @@ describe('text', () => {
 
 describe('.rawx', () => {
   it('completes numbers with a bare decimal point, but not inside names', () => {
-    const source = text('example.rawx');
-    expect(() => JSON.parse(source)).toThrow();
-    const c = read(source.replace('"ELM 400"', '"ELM 4., 1.]"'));
+    const rawx = text('example.rawx');
+    expect(() => JSON.parse(rawx)).toThrow();
+    const c = read(rawx.replace('"ELM 400"', '"ELM 4., 1.]"'));
     expect(c.buses.find((b) => b.number === 107)?.name).toBe('ELM 4., 1.]');
   });
 
   it('follows the order of the fields it gives', () => {
-    const json = JSON.parse(write.toRawx(source.extrasCase()));
+    const json = JSON.parse(source.toRawx(source.extrasCase()));
     const { bus } = json.network;
     bus.fields.reverse();
     for (const row of bus.data) row.reverse();
@@ -353,7 +345,7 @@ describe('.rawx', () => {
   });
 
   it('reads substations: where they are, and their buses', () => {
-    const json = JSON.parse(write.toRawx(source.extrasCase()));
+    const json = JSON.parse(source.toRawx(source.extrasCase()));
     json.network.sub = {
       fields: ['isub', 'name', 'lati', 'long', 'srg'],
       data: [
@@ -381,9 +373,9 @@ describe('.rawx', () => {
 describe('at scale', () => {
   it('reads a case of thousands of buses, the same from both formats', () => {
     const c = source.largeCase(3000);
-    const raw = read(write.toRaw(c));
+    const raw = read(source.toRaw(c));
     expect(raw.buses).toHaveLength(c.buses.length);
     expect(raw.branches).toHaveLength(c.branches.length);
-    expect(comparable(raw)).toEqual(comparable(read(write.toRawx(c))));
+    expect(comparable(raw)).toEqual(comparable(read(source.toRawx(c))));
   });
 });

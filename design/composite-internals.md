@@ -542,7 +542,8 @@ places boxes by what joins them:
    between boxes (stress minimisation). Computing every pair is too slow for
    thousands of boxes, so each box minds the ones up to 3 links away (60 at most
    per distance, picked at random with a fixed seed) and 50 pivots spread over
-   the network. Pivot MDS gives the first guess, stochastic gradient descent
+   the network. A pivot moves the others but isn't moved by them, or it would be
+   thrown out of the drawing. Pivot MDS gives the first guess, stochastic gradient descent
    settles it.
 3. **Scale.** The boxes cover their own area 4 times, as in `arrangeByAnchors`,
    and a link is never shorter than a box. Starting tighter makes lines
@@ -552,8 +553,8 @@ places boxes by what joins them:
    pair closer than half the gap means starting again with 1.5 times the room.
 5. **Packing.** The groups go in rows, the largest first.
 
-On an invented grid of 870 boxes and 1,773 lines this takes about 0.25 s. The
-drawn lines are 2,328 px or shorter in 90% of cases, against 5,280 px with the
+On an invented grid of 870 boxes and 1,773 lines this takes about 0.35 s. The
+drawn lines are 1,654 px or shorter in 90% of cases, against 5,280 px with the
 same boxes in a plain grid.
 
 ### Separating overlaps

@@ -26,9 +26,19 @@ import {
   type SldElement
 } from '@sld-kit/core';
 
-/** Data a busbar carries (the integer bus number shown in the box). */
+/**
+ * Data a busbar carries: the integer bus number shown in the box. A bar opened
+ * from a PSS/E case has it in the case's own namespace instead (`src/psse.ts`).
+ */
 interface BusBarData {
   busId?: number;
+  psse?: { number?: number };
+}
+
+/** A bar's bus number: its own, else the case's. */
+function busIdOf(bar: SldElement): number | undefined {
+  const data = bar.data as BusBarData | undefined;
+  return data?.busId ?? data?.psse?.number;
 }
 
 /** One electrically connected group of busbars, plus the feeders hanging off it. */
@@ -108,7 +118,7 @@ export function busTopology(doc: SldDocument): BusTopology {
       byRoot.set(root, section);
     }
     section.busbarIds.push(bar.id);
-    const busId = (bar.data as BusBarData | undefined)?.busId;
+    const busId = busIdOf(bar);
     if (busId != null) section.busIds.push(busId);
   }
 
@@ -177,7 +187,7 @@ export function busTopology(doc: SldDocument): BusTopology {
  * (`39770`) instead of `BB1`; bars without one keep their own label.
  */
 export function barBusIdLabel(bar: SldElement): string | null {
-  const busId = (bar.data as BusBarData | undefined)?.busId;
+  const busId = busIdOf(bar);
   return busId != null ? String(busId) : null;
 }
 

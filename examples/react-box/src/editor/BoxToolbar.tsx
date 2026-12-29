@@ -1,5 +1,17 @@
 import type { ReactNode } from 'react';
-import { ImagePlus, MousePointer2, Move, Pencil, Plus, Pointer, Redo2, Spline, Undo2, UtilityPole } from 'lucide-react';
+import {
+  ImagePlus,
+  MousePointer2,
+  Move,
+  Network,
+  Pencil,
+  Plus,
+  Pointer,
+  Redo2,
+  Spline,
+  Undo2,
+  UtilityPole
+} from 'lucide-react';
 
 /**
  * The mode ladder (#156): each mode can do everything the ones before it can.
@@ -23,6 +35,8 @@ export interface BoxToolbarProps {
   placing: boolean;
   onNewSubstation: () => void;
   onImport: () => void;
+  /** Open a PSS/E case as the grid. */
+  onOpenCase: () => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -82,6 +96,9 @@ export function BoxToolbar(props: BoxToolbarProps) {
             </ToolButton>
             <ToolButton title="Import diagram / composite JSON files" onClick={props.onImport}>
               <ImagePlus className="h-4 w-4" />
+            </ToolButton>
+            <ToolButton title="Open a PSS/E case (.raw, .rawx) as the grid" onClick={props.onOpenCase}>
+              <Network className="h-4 w-4" />
             </ToolButton>
           </Pill>
         )}

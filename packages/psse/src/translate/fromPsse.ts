@@ -212,7 +212,8 @@ class Importer {
           if (a.level !== b.level && a.level.name === b.level.name) near.get(a.level)?.push(b.level);
       }
     }
-    const title = (level: Level) => [level.name, `${round(level.baseKv)} kV`].filter((part) => part !== '').join(' ');
+    // Short, to fit a box: `ALDER 400`.
+    const title = ({ name, baseKv }: Level) => (name === '' ? `${round(baseKv)} kV` : `${name} ${round(baseKv)}`);
     const times = new Map<string, number>();
     for (const level of levels) times.set(title(level), (times.get(title(level)) ?? 0) + 1);
 
@@ -300,18 +301,18 @@ class Importer {
   // ── Documents ─────────────────────────────────────────────────────────────
 
   /**
-   * One level's diagram. A single bar has its lines above and the rest below.
-   * With several, the first has its bays above, the others below, and what joins
-   * two bars goes under the upper one. Every bay has a column of its own in its
-   * row, wired to its own bars only.
+   * One level's diagram. A single bar has its bays below. With several, the first
+   * has them above, the others below, and what joins two bars goes under the
+   * upper one. Every bay has a column of its own and is wired to its own bars
+   * only: on the grid a feeder turns to face the other end, up or down, and in a
+   * shared column it would run through another bay.
    */
   private document(level: Level, names: Names, bays: Bay[]): SldDocument | undefined {
     const barAt = new Map(level.buses.map((bus, i) => [bus.number, i]));
     const rowOf = (bay: Bay): number => {
       const bars = bay.bars.map((bus) => barAt.get(bus) as number).sort((a, b) => a - b);
       if (bars.length > 1) return 2 * bars[0] + 2;
-      const above = level.buses.length === 1 ? bay.type === 'line' : bars[0] === 0;
-      return above ? 0 : 2 * bars[0] + 2;
+      return level.buses.length > 1 && bars[0] === 0 ? 0 : 2 * bars[0] + 2;
     };
     // Rows nobody uses are left out.
     const rows = bays.map(rowOf);
@@ -333,16 +334,13 @@ class Importer {
           BusBar.of({ id: barId(bus.number), label: String(bus.number), row: at(2 * i + 1), data: { psse: bus } })
         )
       );
-      const columns = new Map<number, number>();
-      bays.forEach((bay, i) => {
-        const col = columns.get(rows[i]) ?? 0;
-        columns.set(rows[i], col + 1);
+      bays.forEach((bay, col) => {
         doc.addElement(
           Position.of({
             id: bay.id,
             type: bay.type,
             label: bay.label,
-            row: at(rows[i]),
+            row: at(rows[col]),
             col,
             ...(bay.closed ? {} : { state: 'open' as const }),
             data: bay.data
