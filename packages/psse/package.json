@@ -55,6 +55,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
+    "@sld-kit/cim": "workspace:^",
     "@sld-kit/core": "workspace:^",
     "publint": "^0.3.0",
     "tsup": "^8.3.5",

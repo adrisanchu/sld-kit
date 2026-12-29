@@ -1,5 +1,6 @@
 /**
- * The issue catalogue: everything the reader reports instead of guessing.
+ * The issue catalogue: everything the reader and the conversion report
+ * instead of guessing.
  * Codes never change meaning once published. Apps label them from the code;
  * the titles here are English defaults.
  */
@@ -57,6 +58,29 @@ export const PSSE_ISSUES = [
     title: 'Section not read',
     description:
       'The case has data in a section no diagram shows yet (`params.section`): DC lines, FACTS devices, induction machines, or a `.raw` file’s substations. It is left out.'
+  },
+  {
+    code: 'PSSE020',
+    title: 'Low-impedance lines kept',
+    description:
+      "Lines (`params.count`) have a bus coupler's impedance but join buses with different names. They are drawn as lines between two diagrams. If they are couplers, say so with `sameLevel`."
+  },
+  {
+    code: 'PSSE021',
+    title: 'Buses joined to nothing',
+    description: 'Diagrams (`params.count`) have no line or transformer to any other. They are placed after the others.'
+  },
+  {
+    code: 'PSSE022',
+    title: 'Transformer not drawn',
+    description:
+      'A three-winding transformer (`params.count`) has two windings on one voltage level, which no diagram can show. It is left out.'
+  },
+  {
+    code: 'PSSE023',
+    title: 'Diagram not built',
+    description:
+      'The diagram built for a voltage level (`documentId`) is not valid (`params.reason`). It is left out, with the lines that reach it.'
   }
 ] as const satisfies readonly PsseIssueInfo[];
 
@@ -66,6 +90,8 @@ export type PsseIssueCode = (typeof PSSE_ISSUES)[number]['code'];
 /** One problem found in a case. */
 export interface PsseIssue {
   code: PsseIssueCode;
+  /** The diagram (`meta.id`) concerned, when there is one. */
+  documentId?: string;
   /** Extra facts for the message (a section, a count). */
   params?: Record<string, string | number>;
 }

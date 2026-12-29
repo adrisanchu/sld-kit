@@ -4,19 +4,49 @@ Opens PSS/E cases as single-line diagrams built with
 [`@sld-kit/core`](https://www.npmjs.com/package/@sld-kit/core): one diagram per
 voltage level, and a grid that joins them with their lines and transformers.
 
-> [!WARNING]
-> Under construction (#159). The package reads cases. Turning them into diagrams
-> comes next.
+```bash
+npm install @sld-kit/core @sld-kit/psse
+```
 
 ```ts
+import { fromPsse } from '@sld-kit/psse';
 import { readRaw } from '@sld-kit/psse/raw';
 
 // The bytes of a .raw or .rawx file: the content says which.
-const { case: grid, issues } = readRaw(await file.arrayBuffer());
+const read = readRaw(await file.arrayBuffer());
+if (!read.case) throw new Error(read.issues[0].code); // e.g. PSSE001: not a PSS/E case
 
-for (const issue of issues) console.warn(issue.code, issue.params); // e.g. PSSE010: the file is cut short
-if (grid) console.log(grid.buses.length, grid.branches.length, grid.transformers.length);
+const { documents, grid, issues } = fromPsse(read.case);
 ```
+
+`documents` has one diagram per voltage level, and `grid` is a composite of all
+of them as boxes, placed by what joins them and joined by the case's lines and
+transformers.
+
+> [!WARNING]
+> Not published yet (#159).
+
+## What you get
+
+| In the case                                                       | In the diagrams                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Buses of one name and voltage joined by a zero-impedance branch   | One diagram, with a bar per bus and a coupler between them         |
+| Buses joined by a switching device                                | The same                                                           |
+| Any other bus                                                     | A diagram of its own                                               |
+| A line or transformer                                             | A bay at each end, and a line on the grid                          |
+| Transformers around a star bus (1 kV or less)                     | One transformer, of two or three windings                          |
+| Loads, generators and shunts                                      | One bay per kind on their bus, with what they add up to            |
+| A small bus with only transformers to one bus of a higher voltage | A bay of that bus. `foldLeaves: false` draws it as a diagram       |
+| Out of service                                                    | An open bay                                                        |
+| Areas, zones, impedances, ratings…                                | `data.psse` on the diagram, bar, bay or line (`psseData` reads it) |
+
+A case has no bays or switches, so the diagrams show what connects to each bus,
+not how the substation is built. Your own conventions go in hooks: `nameOf`,
+`sameLevel` and `assetFor` (which machines are renewable, for example).
+
+Ids come from bus numbers and circuits, so a later version of a case keeps them.
+
+## What it reads
 
 | Format  | What it is                   | Revisions                                                     |
 | ------- | ---------------------------- | ------------------------------------------------------------- |

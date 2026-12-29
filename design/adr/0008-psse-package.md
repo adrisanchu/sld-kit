@@ -40,12 +40,16 @@ A case differs from the CIM models `@sld-kit/cim` reads:
 6. **Small leaf buses fold into their parent.** A bus that only has
    transformers to one bus of a higher voltage, typically a generator's or a
    load's, becomes a bay there. An option turns it off.
-7. **The grid has real lines,** not only the automatic links between shared
+7. **A star bus is a transformer.** Many cases model a transformer as two or three
+   two-winding ones around a bus of 1 kV or less. They are drawn as the one
+   transformer they stand for. A bus like that with a load or generator on it is a
+   real one.
+8. **The grid has real lines,** not only the automatic links between shared
    feeder ids: the circuit, ratings and status belong to the line.
-8. **Placement from the connections,** as a generic helper in core, since other
+9. **Placement from the connections,** as a generic helper in core, since other
    grids without coordinates need it too.
-9. **Policy in hooks.** Naming habits, bus number ranges, circuit codes and
-   which machines count as renewable belong to the consumer.
+10. **Policy in hooks.** Naming habits, bus number ranges, circuit codes and
+    which machines count as renewable belong to the consumer.
 
 ## Consequences
 

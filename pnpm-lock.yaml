@@ -329,6 +329,9 @@ importers:
       '@arethetypeswrong/cli':
         specifier: ^0.18.4
         version: 0.18.4
+      '@sld-kit/cim':
+        specifier: workspace:^
+        version: link:../cim
       '@sld-kit/core':
         specifier: workspace:^
         version: link:../core
