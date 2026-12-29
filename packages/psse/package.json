@@ -1,0 +1,63 @@
+{
+  "name": "@sld-kit/psse",
+  "version": "0.1.0",
+  "description": "Opens PSS/E cases (.raw, .rawx) as single-line diagrams for @sld-kit/core: one diagram per voltage level and a grid that joins them.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "author": "Adrian Sanchez R",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrisanchu/sld-kit.git",
+    "directory": "packages/psse"
+  },
+  "homepage": "https://github.com/adrisanchu/sld-kit/tree/main/packages/psse#readme",
+  "keywords": [
+    "sld",
+    "single-line-diagram",
+    "electrical",
+    "power-systems",
+    "psse",
+    "raw",
+    "rawx"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gen:fixtures": "node scripts/gen-case.mjs --out tests/fixtures",
+    "prepublishOnly": "pnpm run build",
+    "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
+  },
+  "peerDependencies": {
+    "@sld-kit/core": "^0.28.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.4",
+    "@sld-kit/core": "workspace:^",
+    "publint": "^0.3.0",
+    "tsup": "^8.3.5",
+    "vitest": "^2.1.8"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

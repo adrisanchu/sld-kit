@@ -1,7 +1,7 @@
 /**
  * Demo fixture for the grid-level "box" view. Entirely FICTIONAL — invented
  * substation names and integer bus ids; no real network data belongs in this
- * repo. (The reference images are Baleares; nothing here is.)
+ * repo.
  *
  * Each box is a real child diagram: a minimal SLD whose external feeders carry
  * stable ids, so the composite's box-lines anchor to them and stay live when a

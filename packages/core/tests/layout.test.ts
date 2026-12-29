@@ -107,7 +107,7 @@ describe('vertical feeder label overflow', () => {
   const estWidth = (text: string) => text.length * SLD_LAYOUT.labelFontSize * 0.62;
 
   it('widens the left margin so a long left-lane label stays on canvas', () => {
-    const label = 'COLECTORA MANZANARES 1';
+    const label = 'COLLECTOR NORTHFIELD 1';
     const layout = new LayoutEngine().layout(leftLaneDoc(label));
     const geo = layout.geometry.get('f');
     expect(geo?.kind).toBe('connection');

@@ -13,6 +13,7 @@ publishes several npm packages under the `@sld-kit` scope.
 | [`packages/svelte`](packages/svelte)       | `@sld-kit/svelte`          | ✅ Svelte 4: canvas, editor chrome, composite, flow overlays (box view pending, #54)    |
 | [`packages/react`](packages/react)         | `@sld-kit/react`           | ✅ React 18/19: full parity with Svelte, plus the grid-level box view                   |
 | [`packages/cim`](packages/cim)             | `@sld-kit/cim`             | ✅ CIM / CGMES export and import: equipment, switching state, layout, locations, assets |
+| [`packages/psse`](packages/psse)           | `@sld-kit/psse`            | 🚧 opens PSS/E cases as diagrams (#159)                                                 |
 | [`extensions/vscode`](extensions/vscode)   | _(private, `.vsix`)_       | ✅ VS Code extension: rule-coded diagnostics, autocomplete, live SVG preview            |
 | [`examples/node`](examples/node)           | _(private, not published)_ | ✅ plain Node script: build a diagram, export an SVG                                    |
 | [`examples/svelte`](examples/svelte)       | _(private, not published)_ | ✅ SvelteKit + shadcn-svelte: landing, API showcase, editor, power flow (the live demo) |
