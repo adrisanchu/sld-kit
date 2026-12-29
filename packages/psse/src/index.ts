@@ -22,3 +22,6 @@ export {
   type PsseTransformer,
   type PsseWinding
 } from './model/case';
+
+// ── Issues ───────────────────────────────────────────────────────────────────
+export { PSSE_ISSUES, type PsseIssue, type PsseIssueCode, type PsseIssueInfo } from './issues';
