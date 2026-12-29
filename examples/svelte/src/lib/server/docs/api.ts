@@ -96,7 +96,7 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
       /^composite\/(CompositeDocument|DiagramInstance|CompositeLine|CompositeTower|towers|DocumentResolver|tally|commands)\.ts$/,
       'Composite model'
     ],
-    [/^composite\/(arrange|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],
+    [/^composite\/(arrange|arrangeLinks|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],
     [/^(batchImport|zip|bundle)\.ts$/, 'Import & bundles'],
     [/^composite\//, 'Composite layout']
   ],

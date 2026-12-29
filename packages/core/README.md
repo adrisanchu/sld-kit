@@ -619,7 +619,9 @@ imported at once. Full rules in
   plane points (north up), and `arrangeByAnchors(items, { gap, compaction })`
   places boxes without overlaps while keeping who sits west / north of whom.
   `compaction` runs from `0` (true distances) to `1` (even spacing) and also
-  caps the overall size. `removeOverlaps(rects, { gap, fixed })` is the
+  caps the overall size. Without locations, `arrangeByLinks(items, links, { gap })`
+  places boxes by what joins them, so lines stay short and separate networks sit
+  apart. `removeOverlaps(rects, { gap, fixed })` is the
   separation step on its own; a frame trapped between `fixed` ones with no
   room between them jumps to the nearest spot clear of all of them, so no
   movable frame ends up overlapping a fixed one. `findOverlaps(rects, { gap })`
@@ -829,7 +831,8 @@ and the composite classes (`CompositeDocument`,
 helpers `layoutSectionBoxes` / `sectionWorldCorners`, the line-name helpers
 `placeLineName` / `lineNameLayout` / `fittedLineNameSize` /
 `readableLineNameSize`, the placement helpers `removeOverlaps` /
-`findOverlaps` / `resolveDrop` / `projectLocations` / `arrangeByAnchors`, the selection helpers
+`findOverlaps` / `resolveDrop` / `projectLocations` / `arrangeByAnchors` /
+`arrangeByLinks`, the selection helpers
 `childrenInRect` / `removeChildrenCommand`, the search helpers `searchChildren` /
 `matchRange` / `normalizeSearchText`, the layer-filter helpers `filterLayout` /
 `facetOptions` / `visibleChildIds` / `facetsHiding` (+ `DEFAULT_COMPOSITE_FACETS`),

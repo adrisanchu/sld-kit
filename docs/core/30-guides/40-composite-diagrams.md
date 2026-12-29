@@ -95,7 +95,7 @@ With `meta.boxMode`, every child draws as a uniform box instead of its full draw
 
 Tools for composites with hundreds of children, such as a whole grid imported at once:
 
-- **Placement:** [`projectLocations`](@core#projectLocations) turns diagrams' `meta.location` into plane points, and [`arrangeByAnchors`](@core#arrangeByAnchors) places boxes without overlaps while keeping who sits west or north of whom. [`removeOverlaps`](@core#removeOverlaps) and [`resolveDrop`](@core#resolveDrop) are the separation steps on their own.
+- **Placement:** [`projectLocations`](@core#projectLocations) turns diagrams' `meta.location` into plane points, and [`arrangeByAnchors`](@core#arrangeByAnchors) places boxes without overlaps while keeping who sits west or north of whom. For grids without coordinates, [`arrangeByLinks`](@core#arrangeByLinks) places boxes by what joins them: linked boxes end up close, so lines stay short. [`removeOverlaps`](@core#removeOverlaps) and [`resolveDrop`](@core#resolveDrop) are the separation steps on their own.
 - **Locks:** a locked child keeps its position in every view.
 - **Selection and search:** [`childrenInRect`](@core#childrenInRect) for a marquee, [`searchChildren`](@core#searchChildren) for find-as-you-type, [`removeChildrenCommand`](@core#removeChildrenCommand) for bulk delete.
 - **Filtering:** [`filterLayout`](@core#filterLayout) hides children by facet without moving anything; [`dataFacets`](@core#dataFacets) makes the facets from whatever the children's data holds (see [Filtering by your data](#filtering-by-your-data)).

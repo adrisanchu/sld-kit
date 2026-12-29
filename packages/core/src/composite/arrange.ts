@@ -513,8 +513,9 @@ export function arrangeByAnchors(items: readonly ArrangeItem[], options: Arrange
  * own area (cells, gaps included): room for the lines between them, without
  * letting a sparse region sprawl. Tighter than that, the overlap removal opens
  * dense spots up. Less compaction allows proportionally more room.
+ * Shared with `arrangeByLinks`; not public.
  */
-const AREA_FACTOR = 4;
+export const AREA_FACTOR = 4;
 
 /** The scale that gives the points' bounding box `area` (Infinity when it's degenerate). */
 function areaScale(points: readonly Point[], area: number): number {

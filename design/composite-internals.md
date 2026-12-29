@@ -532,6 +532,32 @@ const topLeft = arrangeByAnchors(
 It returns top-left points with the arrangement starting at (0, 0). Nothing here
 reads a document, so the same helpers work for any rectangles.
 
+### Placement from connections
+
+Without locations, `arrangeByLinks(items, links, { gap })` (`arrangeLinks.ts`)
+places boxes by what joins them:
+
+1. **Groups.** Boxes that no chain of links joins are arranged on their own.
+2. **Points.** Each group gets points whose distances follow the number of links
+   between boxes (stress minimisation). Computing every pair is too slow for
+   thousands of boxes, so each box minds the ones up to 3 links away (60 at most
+   per distance, picked at random with a fixed seed) and 50 pivots spread over
+   the network. Pivot MDS gives the first guess, stochastic gradient descent
+   settles it.
+3. **Scale.** The boxes cover their own area 4 times, as in `arrangeByAnchors`,
+   and a link is never shorter than a box. Starting tighter makes lines
+   _longer_, because the overlap removal then pushes boxes far away.
+4. **Overlaps.** `removeOverlaps`, stopped after 500 sweeps. A crowd settles
+   slowly, and by then what is left are pairs a little closer than the gap. A
+   pair closer than half the gap means starting again with 1.5 times the room.
+5. **Packing.** The groups go in rows, the largest first.
+
+On an invented grid of 870 boxes and 1,773 lines this takes about 0.25 s. The
+drawn lines are 2,328 px or shorter in 90% of cases, against 5,280 px with the
+same boxes in a plain grid.
+
+### Separating overlaps
+
 `removeOverlaps(items, { gap, fixed, expand })` separates overlapping rectangles
 with the smallest moves: each overlapping pair is pushed apart along the axis
 it overlaps least, in the order it already has. `fixed` ids never move.
