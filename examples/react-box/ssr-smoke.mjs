@@ -47,7 +47,15 @@ import { buildBoxComposite, bayId, COUPLER_ID } from './src/fixture.ts';
 import { scopesFor, scopesMemo } from './src/tags.ts';
 import { barBusIdLabel, boxSplit, busTopology, openFeeders, sectionLabel } from './src/topology.ts';
 import { sampleBatch } from './src/samples/sampleBatch.ts';
-import { readBatch, boxSizes, placeDiagrams, appendCommand, appendOrigin } from './src/importBatch.ts';
+import {
+  readBatch,
+  batchPairs,
+  boxSizes,
+  placeDiagrams,
+  appendCommand,
+  appendOrigin,
+  suggestedMode
+} from './src/importBatch.ts';
 import { openCase, issueText, readRaw } from './src/psse.ts';
 import { ratingLabels } from './src/fixture.ts';
 import { exampleCase, toRaw } from '../../packages/psse/scripts/cases.mjs';
@@ -277,6 +285,25 @@ const importedDetail = importEngine.layout(importTarget);
 importTarget.updateMeta({ boxMode: true });
 const importedLines = importTarget.allLines().length - linesBefore;
 importStack.undo(importTarget);
+// The same batch without its locations: placed by what joins the diagrams, their
+// lines come out shorter than in a plain grid.
+const unlocated = readBatch(
+  sampleBatch().map(({ path, text }) => {
+    const json = JSON.parse(text);
+    delete json.meta.location;
+    return { path, text: JSON.stringify(json) };
+  })
+).diagrams;
+const unlocatedSizes = boxSizes(importEngine, unlocated);
+const placed = (mode) => placeDiagrams(unlocated, unlocatedSizes, { mode, compaction: 0.6 });
+const byLinks = placed('links');
+const meanLink = (positions) => {
+  const lengths = batchPairs(unlocated).map(({ a, b }) => {
+    const [p, q] = [positions.get(a), positions.get(b)];
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  });
+  return lengths.reduce((sum, length) => sum + length, 0) / lengths.length;
+};
 // At scale (~1,000 substations, the "Large sample"): detail view is for a small
 // set. Everything shown → the engine lays out the box view instead; a filtered
 // subset of 20 → detail view of those 20 only (quick: no spread or routing for
@@ -653,6 +680,20 @@ const checks = [
   ['import: shared feeder ids become lines', importedLines > 0 && importedBox.lines.length >= importedLines],
   ['import: no boxes overlap', !anyOverlap(importedBox.children)],
   ['import: no detail drawings overlap', !anyOverlap(importedDetail.children)],
+  [
+    'import: the placement suits the batch (map, else connections, else grid)',
+    suggestedMode(batch.diagrams) === 'geo' &&
+      suggestedMode(unlocated) === 'links' &&
+      suggestedMode(unlocated.slice(0, 1)) === 'grid'
+  ],
+  [
+    'import: placed by connections, nothing overlaps and lines are shorter than in a grid',
+    byLinks.size === unlocated.length &&
+      !anyOverlap(
+        unlocated.map((d) => ({ worldBounds: { ...byLinks.get(d.meta.id), ...unlocatedSizes.get(d.meta.id) } }))
+      ) &&
+      meanLink(byLinks) < meanLink(placed('grid')) / 2
+  ],
   [
     'import: one undo removes the whole batch',
     importTarget.allChildren().length === childrenBefore && importTarget.allLines().length === linesBefore

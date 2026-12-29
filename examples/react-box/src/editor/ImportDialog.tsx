@@ -3,12 +3,14 @@ import { unzipFiles, type CompositeDocument, type ImportInput, type Point, type 
 import { FileJson, FolderOpen, Sparkles, X } from 'lucide-react';
 import { voltageFill } from '../fixture';
 import {
+  batchPairs,
   createPlan,
-  feederPairs,
   finishPlan,
   placeDiagrams,
   readBatch,
+  suggestedMode,
   type BatchRead,
+  type FeederPair,
   type PlacementMode
 } from '../importBatch';
 import { sampleBatch } from '../samples/sampleBatch';
@@ -34,6 +36,13 @@ interface Source {
 
 /** Yield to the browser every N files so the progress bar can repaint. */
 const YIELD_EVERY = 25;
+
+/** The placements, and what each one goes by. */
+const PLACEMENTS: { mode: PlacementMode; label: string; title: string }[] = [
+  { mode: 'geo', label: 'Geographic', title: 'Where each substation is on the map' },
+  { mode: 'links', label: 'Connections', title: 'Substations that share a line or transformer close together' },
+  { mode: 'grid', label: 'Grid', title: 'In rows, in the order of the files' }
+];
 
 /** Dotfiles (.DS_Store, …) and macOS's `__MACOSX` zip folder are OS noise, not content. */
 const isNoise = (path: string) => path.split('/').some((part) => part.startsWith('.') || part === '__MACOSX');
@@ -76,7 +85,8 @@ const STATUS_STYLE: Record<string, string> = {
 /**
  * Bulk import: pick files, a folder or drop them; core's `ImportPlan` checks
  * each one and reports it. Diagrams are then placed — geographically from
- * `meta.location` (with a compaction slider and a live preview) or in a grid —
+ * `meta.location` (with a compaction slider), by what joins them, or in a grid,
+ * with a live preview —
  * and appended as one undoable step. A batch holding a composite opens it
  * instead, replacing the canvas.
  */
@@ -113,7 +123,7 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
     // A composite replaces the canvas, so names already on it don't clash:
     // check again without them (no "already exists" on re-opening an export).
     if (result.composite && existingNames.length) result = readBatch(inputs);
-    setMode(result.diagrams.some((d) => d.meta.location) ? 'geo' : 'grid');
+    setMode(suggestedMode(result.diagrams));
     setRead(result);
     setProgress(null);
   };
@@ -132,6 +142,7 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
   };
 
   const located = read?.diagrams.filter((d) => d.meta.location).length ?? 0;
+  const pairs = useMemo(() => (read ? batchPairs(read.diagrams) : []), [read]);
   const sizes = useMemo(() => (read ? sizesOf(read.diagrams) : null), [read, sizesOf]);
   const positions = useMemo(
     () => (read && sizes ? placeDiagrams(read.diagrams, sizes, { mode, compaction }) : null),
@@ -282,11 +293,12 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
                   <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span className="text-muted-foreground">Placement</span>
                     <div className="flex rounded-md border border-border p-0.5">
-                      {(['geo', 'grid'] as const).map((m) => (
+                      {PLACEMENTS.map(({ mode: m, label, title }) => (
                         <button
                           key={m}
                           type="button"
-                          disabled={m === 'geo' && located === 0}
+                          title={title}
+                          disabled={(m === 'geo' && located === 0) || (m === 'links' && pairs.length === 0)}
                           onClick={() => setMode(m)}
                           className={`rounded px-2 py-0.5 transition-colors disabled:opacity-40 ${
                             mode === m
@@ -294,7 +306,7 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
                               : 'text-muted-foreground hover:text-foreground'
                           }`}
                         >
-                          {m === 'geo' ? 'Geographic' : 'Grid'}
+                          {label}
                         </button>
                       ))}
                     </div>
@@ -313,11 +325,22 @@ export function ImportDialog({ existingNames, sizesOf, onAppend, onOpen, onCance
                       </label>
                     )}
                     <span className="ml-auto text-muted-foreground">
-                      {located} of {read.diagrams.length} have a location
-                      {mode === 'geo' && located < read.diagrams.length && ' (the rest go in a grid below)'}
+                      {mode === 'links' ? (
+                        <>
+                          {pairs.length} connection{pairs.length === 1 ? '' : 's'} between {read.diagrams.length}{' '}
+                          diagrams
+                        </>
+                      ) : (
+                        <>
+                          {located} of {read.diagrams.length} have a location
+                          {mode === 'geo' && located < read.diagrams.length && ' (the rest go in a grid below)'}
+                        </>
+                      )}
                     </span>
                   </div>
-                  {positions && sizes && <Preview docs={read.diagrams} positions={positions} sizes={sizes} />}
+                  {positions && sizes && (
+                    <Preview docs={read.diagrams} pairs={pairs} positions={positions} sizes={sizes} />
+                  )}
                 </div>
               )
             )}
@@ -404,14 +427,15 @@ function PickButton({
 /** A thumbnail of the placement: boxes by voltage, the lines the import will draw. */
 function Preview({
   docs,
+  pairs,
   positions,
   sizes
 }: {
   docs: SldDocument[];
+  pairs: FeederPair[];
   positions: Map<string, Point>;
   sizes: Map<string, { width: number; height: number }>;
 }) {
-  const pairs = useMemo(() => feederPairs(docs.map((d) => ({ key: d.meta.id, doc: d }))), [docs]);
   const rect = (id: string) => {
     const p = positions.get(id) ?? { x: 0, y: 0 };
     const s = sizes.get(id) ?? { width: 200, height: 72 };

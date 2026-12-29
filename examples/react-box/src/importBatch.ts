@@ -4,7 +4,7 @@
  * composite relinking); this module turns its result into the canvas:
  *
  *  - **diagrams** are placed (geographically from `meta.location`, compacted,
- *    or in a grid) and appended with the lines their shared feeder ids imply,
+ *    by what joins them, or in a grid) and appended with the lines their shared feeder ids imply,
  *    as ONE undoable step;
  *  - a **composite** in the batch is *opened* instead: it replaces the canvas,
  *    its children resolved from the batch's diagrams.
@@ -24,6 +24,7 @@ import {
   MapResolver,
   Serializer,
   arrangeByAnchors,
+  arrangeByLinks,
   newId,
   projectLocations,
   type Command,
@@ -92,7 +93,16 @@ export function readBatch(inputs: ImportInput[], existingNames: Iterable<string>
 
 // ── Placement ────────────────────────────────────────────────────────────────
 
-export type PlacementMode = 'geo' | 'grid';
+export type PlacementMode = 'geo' | 'links' | 'grid';
+
+/**
+ * The placement that suits a batch: on the map when it has locations, else by
+ * what joins the diagrams, else (nothing does) a plain grid.
+ */
+export function suggestedMode(docs: SldDocument[]): PlacementMode {
+  if (docs.some((d) => d.meta.location)) return 'geo';
+  return batchPairs(docs).length > 0 ? 'links' : 'grid';
+}
 
 export interface PlaceOptions {
   mode: PlacementMode;
@@ -127,11 +137,19 @@ export function boxSizes(engine: CompositeLayoutEngine, docs: SldDocument[]): Ma
 /**
  * Top-left corner per diagram id, the arrangement starting at (0, 0).
  * Geographic: located diagrams by `arrangeByAnchors`, the rest in a grid below.
+ * Connections: whoever shares a feeder close together (`arrangeByLinks`).
  * Grid: everything in a square-ish grid, in batch order.
  */
 export function placeDiagrams(docs: SldDocument[], sizes: Map<string, Size>, opts: PlaceOptions): Map<string, Point> {
   const gap = opts.gap ?? IMPORT_GAP;
   const sizeOf = (d: SldDocument) => sizes.get(d.meta.id) ?? { width: 200, height: 72 };
+  if (opts.mode === 'links') {
+    return arrangeByLinks(
+      docs.map((d) => ({ id: d.meta.id, size: sizeOf(d) })),
+      batchPairs(docs),
+      { gap }
+    );
+  }
   const out = new Map<string, Point>();
 
   const located =
@@ -192,6 +210,10 @@ export function feederPairs(holders: { key: string; doc: SldDocument }[]): Feede
   }
   return pairs;
 }
+
+/** The pairs within a batch, by diagram id. */
+export const batchPairs = (docs: SldDocument[]): FeederPair[] =>
+  feederPairs(docs.map((doc) => ({ key: doc.meta.id, doc })));
 
 const instanceFor = (doc: SldDocument, x: number, y: number) => {
   const inst = new DiagramInstance(newId(), doc.meta.id, x, y, 0);

@@ -147,7 +147,10 @@ pnpm --filter @sld-kit-examples/react-box bench   # layout / render timings at ~
   - **Geographic** placement from each diagram's `meta.location`
     (`projectLocations` + `arrangeByAnchors`), with a slider from _True
     distances_ to _Even spacing_ and a live preview; diagrams without a location
-    go in a grid below. Or plain **Grid** placement.
+    go in a grid below.
+  - **Connections** placement (core `arrangeByLinks`) for batches without
+    locations: diagrams that share a feeder end up close, so lines stay short.
+    It is the default then. Or plain **Grid** placement.
   - Every feeder id two diagrams share becomes a line (a transformer feeder
     gets the transformer kind).
   - A batch holding a **composite** opens it instead, replacing the canvas
