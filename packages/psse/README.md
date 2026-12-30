@@ -23,9 +23,6 @@ const { documents, grid, issues } = fromPsse(read.case);
 of them as boxes, placed by what joins them and joined by the case's lines and
 transformers.
 
-> [!WARNING]
-> Not published yet (#159).
-
 ## What you get
 
 | In the case                                                       | In the diagrams                                                    |
@@ -61,6 +58,23 @@ back as coded issues (`PSSE_ISSUES`), never thrown.
 To open a case kept in another format, export it as `.raw` from PSS/E first.
 
 Import only: it doesn't write PSS/E files.
+
+## Documentation
+
+The guides and the API reference are at
+[adrisanchu.github.io/sld-kit/docs/psse](https://adrisanchu.github.io/sld-kit/docs/psse/):
+
+- [Quickstart](https://adrisanchu.github.io/sld-kit/docs/psse/getting-started/quickstart/):
+  from a small case to a drawing.
+- [What gets imported](https://adrisanchu.github.io/sld-kit/docs/psse/guides/what-gets-imported/):
+  voltage levels, couplers, transformers, equipment, ids and placement.
+- [Your own conventions](https://adrisanchu.github.io/sld-kit/docs/psse/guides/your-own-conventions/):
+  the `nameOf`, `sameLevel` and `assetFor` hooks.
+- [The `data.psse` namespace](https://adrisanchu.github.io/sld-kit/docs/psse/guides/the-data-psse-namespace/)
+  and the [issue codes](https://adrisanchu.github.io/sld-kit/docs/psse/reference/issue-codes/).
+
+Or [try it](https://adrisanchu.github.io/sld-kit/box/) with your own file, which
+stays in your browser: open Edit and click the network icon.
 
 ## Test cases
 

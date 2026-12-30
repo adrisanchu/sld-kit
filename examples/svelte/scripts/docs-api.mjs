@@ -20,7 +20,8 @@ mkdirSync(out, { recursive: true });
 const PACKAGES = {
   schema: ['src/index.ts'],
   core: ['src/index.ts'],
-  cim: ['src/index.ts', 'src/rdf/index.ts', 'src/rdf/read.ts']
+  cim: ['src/index.ts', 'src/rdf/index.ts', 'src/rdf/read.ts'],
+  psse: ['src/index.ts', 'src/read/raw.ts']
 };
 
 for (const [pkg, entries] of Object.entries(PACKAGES)) {

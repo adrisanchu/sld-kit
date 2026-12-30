@@ -109,6 +109,12 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
     [/^model\//, 'CIM graph'],
     [/^rdf\/read\.ts$/, 'Reading CGMES'],
     [/^rdf\//, 'CGMES RDF/XML']
+  ],
+  psse: [
+    [/^(translate|network)\//, 'Conversion'],
+    [/^read\//, 'Reading files'],
+    [/^model\//, 'The case'],
+    [/^(data|issues)\.ts$/, 'Data & issues']
   ]
 };
 

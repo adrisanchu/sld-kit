@@ -1,6 +1,6 @@
 <script lang="ts">
   // Docs home: what sld-kit is in one sentence, a small single-line diagram
-  // that draws itself, and the ways in (the format, the engine, CIM interchange).
+  // that draws itself, and the ways in (the format, the engine, CIM interchange, PSS/E cases).
   import { base } from '$app/paths';
   import { page } from '$app/stores';
   import ArrowRight from 'lucide-svelte/icons/arrow-right';
@@ -8,7 +8,7 @@
   $: canonical = `${$page.url.origin}${$page.url.pathname}`;
   const title = 'SLD-KIT docs · single-line diagrams as JSON';
   const description =
-    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), the TypeScript engine (@sld-kit/core) and CIM / CGMES export and import (@sld-kit/cim).';
+    'Documentation for sld-kit: the SLD JSON format (@sld-kit/schema), the TypeScript engine (@sld-kit/core), CIM / CGMES export and import (@sld-kit/cim) and PSS/E cases as diagrams (@sld-kit/psse).';
 </script>
 
 <svelte:head>
@@ -70,7 +70,7 @@
     </svg>
   </section>
 
-  <section class="mx-auto grid max-w-6xl gap-5 px-6 pb-24 md:grid-cols-2 md:px-12 lg:grid-cols-3">
+  <section class="mx-auto grid max-w-6xl gap-5 px-6 pb-24 md:grid-cols-2 md:px-12">
     <a href="{base}/docs/schema/" class="landing-card docs-rise docs-rise-3 group">
       <p class="docs-eyebrow">@sld-kit/schema · any language</p>
       <h2 class="mt-3 [font-family:var(--font-display)] text-[1.75rem] font-medium leading-tight">The file format</h2>
@@ -97,6 +97,15 @@
         with identities that stay the same on every round trip.
       </p>
       <span class="landing-go mt-6">CIM in and out <ArrowRight class="h-4 w-4" /></span>
+    </a>
+    <a href="{base}/docs/psse/" class="landing-card docs-rise docs-rise-3 group">
+      <p class="docs-eyebrow">@sld-kit/psse · .raw, .rawx</p>
+      <h2 class="mt-3 [font-family:var(--font-display)] text-[1.75rem] font-medium leading-tight">PSS/E cases</h2>
+      <p class="mt-3 text-[0.95rem] leading-relaxed text-muted-foreground">
+        Open a planning case as a drawing: one diagram per voltage level, and the whole grid as boxes joined by its
+        lines and transformers, placed without needing coordinates.
+      </p>
+      <span class="landing-go mt-6">Open a case <ArrowRight class="h-4 w-4" /></span>
     </a>
   </section>
 
