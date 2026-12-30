@@ -173,6 +173,9 @@ importers:
       '@sld-kit/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sld-kit/psse':
+        specifier: workspace:*
+        version: link:../../packages/psse
       '@sld-kit/svelte':
         specifier: workspace:*
         version: link:../../packages/svelte

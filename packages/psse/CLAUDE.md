@@ -1,6 +1,6 @@
 # @sld-kit/psse — PSS/E cases as diagrams
 
-Reads PSS/E cases and turns them into sld-kit documents and a composite grid. **Peer on `@sld-kit/core` only**, no runtime deps; ESM-only, Node ≥ 20. Design: `design/adr/0008-psse-package.md`. Work in progress: #159.
+Reads PSS/E cases and turns them into sld-kit documents and a composite grid. **Peer on `@sld-kit/core` only**, no runtime deps; ESM-only, Node ≥ 20. Design: `design/adr/0008-psse-package.md`. User docs: `docs/psse/`.
 
 ```bash
 pnpm --filter @sld-kit/psse test           # vitest
