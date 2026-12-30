@@ -89,6 +89,39 @@ for (const { code, params } of [...read.issues, ...issues]) {
 }
 ```
 
+## From PSS/E to CIM
+
+The diagrams are ordinary ones, so [`@sld-kit/cim`](/docs/cim/) can export them as CGMES files. It is a separate package: `@sld-kit/psse` doesn't need it, so install it too.
+
+```bash
+npm install @sld-kit/core @sld-kit/psse @sld-kit/cim
+```
+
+```ts
+/// file: psse-to-cim.ts
+import { readFileSync, writeFileSync } from 'node:fs';
+import { toCim } from '@sld-kit/cim';
+import { toCgmesXml } from '@sld-kit/cim/rdf';
+import { fromPsse } from '@sld-kit/psse';
+import { readRaw } from '@sld-kit/psse/raw';
+
+const read = readRaw(readFileSync('example.raw'));
+if (!read.case) throw new Error(read.issues[0].code);
+
+const { documents } = fromPsse(read.case);
+const { graph, issues } = toCim(documents);
+issues; // []
+
+graph.ofClass('VoltageLevel').map((v) => v.name); // ['EXAMPLE 400', 'EXAMPLE 220', 'NORTH 400', 'SOUTH 220']
+graph.ofClass('ACLineSegment').length; // 2
+graph.ofClass('PowerTransformer').length; // 1
+
+writeFileSync('example.eq.xml', toCgmesXml(graph, { created: new Date().toISOString() }));
+```
+
+> [!NOTE]
+> The file has the equipment and how it is connected. Impedances, ratings and power stay in [`data.psse`](/docs/psse/guides/the-data-psse-namespace/) and aren't written. Breakers and disconnectors come from CIM's [bay templates](/docs/cim/guides/bay-templates/), since a case doesn't say which ones exist.
+
 ## Next steps
 
 - [What gets imported](/docs/psse/guides/what-gets-imported/): how buses, couplers and transformers are drawn.
