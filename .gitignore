@@ -8,3 +8,9 @@ coverage/
 
 # VS Code extension packages (pnpm --filter sld-kit-vscode package).
 *.vsix
+
+# PSS/E: only the test fixtures are committed.
+*.raw
+*.rawx
+!packages/psse/tests/fixtures/*.raw
+!packages/psse/tests/fixtures/*.rawx

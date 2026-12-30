@@ -36,7 +36,7 @@ jobs:
         working-directory: extensions/vscode
 
       # publint + attw (guards the publishable artifacts; rebuilds each package).
-      # Only schema, core, cim and react: all tsup bundles with self-contained
+      # Only schema, core, cim, psse and react: all tsup bundles with self-contained
       # .d.ts entry points. @sld-kit/svelte has NO verify:pack script on purpose —
       # svelte-package ships the .svelte sources in dist/, so its index.d.ts
       # imports './SldCanvas.svelte', which attw cannot resolve (it reports a
@@ -47,6 +47,7 @@ jobs:
       - run: pnpm --filter @sld-kit/schema run verify:pack
       - run: pnpm --filter @sld-kit/core run verify:pack
       - run: pnpm --filter @sld-kit/cim run verify:pack
+      - run: pnpm --filter @sld-kit/psse run verify:pack
       - run: pnpm --filter @sld-kit/react run verify:pack
 
       # Packs every package as `pnpm publish` would: no `workspace:` range may

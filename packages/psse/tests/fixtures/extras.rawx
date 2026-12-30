@@ -1,0 +1,92 @@
+{
+    "network":{
+        "caseid":{
+            "fields":["ic", "sbase", "rev", "xfrrat", "nxfrat", "basfrq", "title1", "title2"], 
+            "data":[0, 100, 35, 0, 1, 50, "INVENTED EXTRAS CASE", ""]
+        }, 
+        "general":{
+            "fields":["thrshz", "pqbrak", "blowup"], 
+            "data":[0.0001, 0.7, 5]
+        }, 
+        "bus":{
+            "fields":["ibus", "name", "baskv", "ide", "area", "zone", "owner", "vm", "va", "nvhi", "nvlo", "evhi", "evlo"], 
+            "data":[
+                [11, "PINE 400", 400, 3, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [12, "PINE 400 B", 400, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [13, "QUINCE 400", 400, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [21, "PINE 220", 220, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [22, "QUINCE 220", 220, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [23, "QUINCE 220 B", 220, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [31, "PINE 33", 33, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [32, "QUINCE 33", 33, 1, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9], 
+                [33, "PINE G1", 20, 2, 1, 10, 1, 1, 0, 1.1, 0.9, 1.1, 0.9]
+            ]
+        }, 
+        "load":{
+            "fields":["ibus", "loadid", "stat", "area", "zone", "pl", "ql", "ip", "iq", "yp", "yq", "owner"], 
+            "data":[
+                [22, "1", 1, 1, 10, 150, 45, 0, 0, 0, 0, 1], 
+                [23, "1", 1, 1, 10, 60, 18, 0, 0, 0, 0, 1]
+            ]
+        }, 
+        "fixshunt":{
+            "fields":["ibus", "shntid", "stat", "gl", "bl"], 
+            "data":[
+                [23, "1", 0, 0, 25], 
+                [31, "1", 1, 0, -30]
+            ]
+        }, 
+        "generator":{
+            "fields":["ibus", "machid", "pg", "qg", "qt", "qb", "vs", "ireg", "nreg", "mbase", "stat", "pt", "pb", "wmod", "wpf"], 
+            "data":[
+                [33, "1", 210, 0, 240, -240, 1, 33, 0, 720, 1, 600, 0, null, null]
+            ]
+        }, 
+        "acline":{
+            "fields":["ibus", "jbus", "ckt", "rpu", "xpu", "bpu", "name", "rate1", "rate2", "rate3", "rate4", "rate5", "rate6", "rate7", "rate8", "rate9", "rate10", "rate11", "rate12", "stat", "met", "len"], 
+            "data":[
+                [11, 13, "1", 0.00133, 0.0133, 0.1064, "PINE-QUINCE 1", 900, 1000, 1100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4], 
+                [21, 22, "1", 0.00301, 0.0301, 0.2408, "", 900, 1000, 1100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 9]
+            ]
+        }, 
+        "sysswd":{
+            "fields":["ibus", "jbus", "ckt", "xpu", "rate1", "rate2", "rate3", "rate4", "rate5", "rate6", "rate7", "rate8", "rate9", "rate10", "rate11", "rate12", "stat", "nstat", "met", "stype", "name"], 
+            "data":[
+                [11, 12, "1", 0.0001, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, "PINE CB1"], 
+                [22, 23, "1", 0.0001, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, "QUINCE CB1"]
+            ]
+        }, 
+        "transformer":{
+            "fields":["ibus", "jbus", "kbus", "ckt", "cw", "cz", "cm", "name", "stat", "r1_2", "x1_2", "sbase1_2", "windv1", "nomv1", "ang1", "wdg1rate1", "wdg1rate2", "wdg1rate3", "wdg1rate4", "wdg1rate5", "wdg1rate6", "wdg1rate7", "wdg1rate8", "wdg1rate9", "wdg1rate10", "wdg1rate11", "wdg1rate12", "cod1", "cont1", "node1", "windv2", "nomv2", "ang2", "wdg2rate1", "wdg2rate2", "wdg2rate3", "wdg2rate4", "wdg2rate5", "wdg2rate6", "wdg2rate7", "wdg2rate8", "wdg2rate9", "wdg2rate10", "wdg2rate11", "wdg2rate12", "cod2", "cont2", "node2", "windv3", "nomv3", "ang3", "wdg3rate1", "wdg3rate2", "wdg3rate3", "wdg3rate4", "wdg3rate5", "wdg3rate6", "wdg3rate7", "wdg3rate8", "wdg3rate9", "wdg3rate10", "wdg3rate11", "wdg3rate12", "cod3", "cont3", "node3"], 
+            "data":[
+                [11, 21, 31, "1", 1, 1, 1, "PINE AT1", 1, 0.000527, 0.0211, 100, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null], 
+                [12, 33, 0, "1", 1, 1, 1, "PINE G1", 1, 0.000387, 0.0155, 100, 1, 0, 0, 700, 700, 700, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], 
+                [13, 22, 32, "1", 1, 1, 1, "QUINCE AT1", 3, 0.000527, 0.0211, 100, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, 1, 0, 0, 600, 600, 600, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null]
+            ]
+        }, 
+        "area":{
+            "fields":["iarea", "isw", "pdes", "ptol", "arname"], 
+            "data":[
+                [1, 0, 0, 99999, "NORTH"]
+            ]
+        }, 
+        "zone":{
+            "fields":["izone", "zoname"], 
+            "data":[
+                [10, "COAST"]
+            ]
+        }, 
+        "owner":{
+            "fields":["iowner", "owname"], 
+            "data":[
+                [1, "GRID CO"]
+            ]
+        }, 
+        "swshunt":{
+            "fields":["ibus", "shntid", "modsw", "adjm", "stat", "binit", "s1", "n1", "b1"], 
+            "data":[
+
+            ]
+        }
+    }
+}

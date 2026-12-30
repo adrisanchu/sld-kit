@@ -1,13 +1,13 @@
 name: Release
 
-# Publishes @sld-kit/schema, @sld-kit/core, @sld-kit/cim, @sld-kit/svelte and
-# @sld-kit/react to npm whenever main is pushed with a version that is not yet
+# Publishes @sld-kit/schema, @sld-kit/core, @sld-kit/cim, @sld-kit/psse,
+# @sld-kit/svelte and @sld-kit/react to npm whenever main is pushed with a version that is not yet
 # on the registry.
 # Bump the package's package.json "version", commit, push main → that package is
 # published. Pushes that do not change a version are validated but publish
 # nothing (each publish step checks the registry first, so it is idempotent).
 #
-# Order matters: schema → core → cim/svelte/react, so each package's
+# Order matters: schema → core → cim/psse/svelte/react, so each package's
 # dependencies are on the registry before it is. Every step uses `pnpm publish`, never
 # `npm publish`: only pnpm rewrites the `workspace:` ranges (core depends on
 # "@sld-kit/schema": "workspace:^") into real ones. `pnpm run check:packages`
@@ -67,6 +67,7 @@ jobs:
       - run: pnpm --filter @sld-kit/schema run verify:pack
       - run: pnpm --filter @sld-kit/core run verify:pack
       - run: pnpm --filter @sld-kit/cim run verify:pack
+      - run: pnpm --filter @sld-kit/psse run verify:pack
       - run: pnpm --filter @sld-kit/react run verify:pack
       # Packs every package as `pnpm publish` would: no `workspace:` range may
       # survive, internal ranges must include the local versions, and no step
@@ -109,6 +110,24 @@ jobs:
       # the one verify:pack just built.
       - name: Publish @sld-kit/cim if the version is new
         working-directory: packages/cim
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "$NAME@$VERSION" version > /dev/null 2>&1; then
+            echo "$NAME@$VERSION is already published — nothing to do."
+          else
+            echo "Publishing $NAME@$VERSION…"
+            # pnpm publish (not npm) rewrites the workspace: protocol in
+            # devDependencies; provenance comes from publishConfig.provenance
+            # + id-token: write.
+            pnpm publish --access public --no-git-checks
+          fi
+
+      # psse is like cim: it peers on core only, and verify:pack built its dist/.
+      - name: Publish @sld-kit/psse if the version is new
+        working-directory: packages/psse
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |

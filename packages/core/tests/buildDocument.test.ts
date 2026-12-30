@@ -348,7 +348,7 @@ describe('buildDocument — feeder tap/side and extra bars', () => {
   });
 
   it('wires a bay to every listed bar when both sit on the same side', () => {
-    // Double busbar drawn REE-style: the bay above both bars.
+    // Double busbar with the bay above both bars.
     const doc = buildDocument({
       busbars: [
         { id: 'b1', label: 'JBP1', row: 1 },
@@ -361,7 +361,7 @@ describe('buildDocument — feeder tap/side and extra bars', () => {
   });
 
   it("puts a feeder's data on its connection, deep-copied", () => {
-    const data = { ree: { cod: 'L-1', dates: ['2026-01-01'] } };
+    const data = { app: { cod: 'L-1', dates: ['2026-01-01'] } };
     const doc = buildDocument({
       busbars: [{ label: 'BB1', row: 1 }],
       bays: [{ col: 0, positions: [{ type: 'line', row: 0, feeder: { asset: 'line', label: 'L1', id: 'f', data } }] }]
@@ -369,10 +369,10 @@ describe('buildDocument — feeder tap/side and extra bars', () => {
     const feeder = doc.getElement('f')!;
     expect(feeder.data).toEqual(data);
     expect(feeder.data).not.toBe(data);
-    data.ree.dates.push('mutated');
-    expect((feeder.data as typeof data).ree.dates).toEqual(['2026-01-01']);
+    data.app.dates.push('mutated');
+    expect((feeder.data as typeof data).app.dates).toEqual(['2026-01-01']);
     expect(Serializer.toJSON(doc).elements.find((e) => e.id === 'f')?.data).toEqual({
-      ree: { cod: 'L-1', dates: ['2026-01-01'] }
+      app: { cod: 'L-1', dates: ['2026-01-01'] }
     });
   });
 

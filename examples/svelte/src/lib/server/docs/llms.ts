@@ -25,7 +25,8 @@ const PKG_SUMMARY: Record<Pkg, string> = {
   schema:
     'the file format: TypeScript types, validators with stable rule codes and JSON Pointer paths, a generated JSON Schema (draft-07) and a conformance suite. Zero dependencies; the JSON Schema and the rules work from any language.',
   core: 'the headless TypeScript engine over the format: document model, declarative builder, undoable commands, layout, composite (multi-substation) diagrams and SVG export. Re-exports the whole of @sld-kit/schema.',
-  cim: 'CIM (IEC 61970) interchange, opt-in: translates diagrams into a CIM graph and writes it as a CGMES 3.0 equipment (EQ) RDF/XML file, with stable mRIDs, bay templates and coded issues. Peer on @sld-kit/core.'
+  cim: 'CIM (IEC 61970) interchange, opt-in: translates diagrams into a CIM graph and writes it as a CGMES 3.0 equipment (EQ) RDF/XML file, with stable mRIDs, bay templates and coded issues. Peer on @sld-kit/core.',
+  psse: 'PSS/E cases, opt-in: reads .raw and .rawx files and turns them into diagrams, one per voltage level, plus a composite of the whole grid, with coded issues. Import only. Peer on @sld-kit/core.'
 };
 
 /** The `.md` URL of a docs page. */

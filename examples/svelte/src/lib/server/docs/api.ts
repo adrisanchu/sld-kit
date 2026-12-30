@@ -96,7 +96,7 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
       /^composite\/(CompositeDocument|DiagramInstance|CompositeLine|CompositeTower|towers|DocumentResolver|tally|commands)\.ts$/,
       'Composite model'
     ],
-    [/^composite\/(arrange|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],
+    [/^composite\/(arrange|arrangeLinks|search|filter|select|tidy|declutter)\.ts$/, 'Composite tools'],
     [/^(batchImport|zip|bundle)\.ts$/, 'Import & bundles'],
     [/^composite\//, 'Composite layout']
   ],
@@ -109,6 +109,12 @@ const CATEGORY_RULES: Record<Pkg, [RegExp, string][]> = {
     [/^model\//, 'CIM graph'],
     [/^rdf\/read\.ts$/, 'Reading CGMES'],
     [/^rdf\//, 'CGMES RDF/XML']
+  ],
+  psse: [
+    [/^(translate|network)\//, 'Conversion'],
+    [/^read\//, 'Reading files'],
+    [/^model\//, 'The case'],
+    [/^(data|issues)\.ts$/, 'Data & issues']
   ]
 };
 

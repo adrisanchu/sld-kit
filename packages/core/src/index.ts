@@ -317,6 +317,7 @@ export {
   type ArrangeItem,
   type ArrangeOptions
 } from './composite/arrange';
+export { arrangeByLinks, type ArrangeByLinksOptions, type ItemLink, type LinkedItem } from './composite/arrangeLinks';
 export {
   AddChildCommand,
   RemoveChildCommand,

@@ -6,6 +6,7 @@
  * are a proxy for what the browser has to build and paint.
  *
  *   node scripts/bench.mjs [scale…]        default: 1 3 11 (~100, ~300, ~1,000 diagrams)
+ *   node scripts/bench.mjs --case [buses…]  invented PSS/E cases instead (default: 300 1200)
  *
  * Build core and the React adapter first (`pnpm run build`). Needs Node ≥ 22.18
  * (it imports the app's TypeScript sources directly). Numbers vary by machine:
@@ -28,8 +29,11 @@ import { CompositeCanvas } from '@sld-kit/react';
 import { sampleBatch } from '../src/samples/sampleBatch.ts';
 import { readBatch, boxSizes, placeDiagrams, appendCommand, appendOrigin } from '../src/importBatch.ts';
 import { buildBoxComposite, ratingLabels } from '../src/fixture.ts';
+import { openCase, readRaw } from '../src/psse.ts';
+import { largeCase, toRaw } from '../../../packages/psse/scripts/cases.mjs';
 import { barBusIdLabel, boxSplit } from '../src/topology.ts';
 
+const cases = process.argv.includes('--case');
 const scales = process.argv
   .slice(2)
   .map(Number)
@@ -68,14 +72,26 @@ function render(layout, boxMode) {
 
 function run(scale) {
   const engine = appEngine();
-  const files = sampleBatch(undefined, { scale });
-  const doc = buildBoxComposite();
   const stack = new CommandStack();
-  const imported = time(() => {
-    const batch = readBatch(files);
-    const positions = placeDiagrams(batch.diagrams, boxSizes(engine, batch.diagrams), { mode: 'geo', compaction: 0.6 });
-    stack.execute(appendCommand(doc, batch.diagrams, positions, appendOrigin(engine.layout(doc).bounds)), doc);
-  }).ms;
+  const batchGrid = () => {
+    const files = sampleBatch(undefined, { scale });
+    const doc = buildBoxComposite();
+    const { ms } = time(() => {
+      const batch = readBatch(files);
+      const positions = placeDiagrams(batch.diagrams, boxSizes(engine, batch.diagrams), {
+        mode: 'geo',
+        compaction: 0.6
+      });
+      stack.execute(appendCommand(doc, batch.diagrams, positions, appendOrigin(engine.layout(doc).bounds)), doc);
+    });
+    return { doc, ms };
+  };
+  const caseGrid = () => {
+    const raw = toRaw(largeCase(scale));
+    const { value, ms } = time(() => openCase(readRaw(raw).case, engine, true));
+    return { doc: value.composite, ms };
+  };
+  const { doc, ms: imported } = cases ? caseGrid() : batchGrid();
 
   const box = time(() => engine.layout(doc));
   const boxDrag = dragFrame(doc, engine, stack, 40);
@@ -121,13 +137,13 @@ function run(scale) {
 }
 
 const ms = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const results = (scales.length ? scales : [1, 3, 11]).map((s) => {
+const results = (scales.length ? scales : cases ? [300, 1200] : [1, 3, 11]).map((s) => {
   process.stderr.write(`scale ${s}…\n`);
   return run(s);
 });
 const rows = [
   ['Diagrams / lines', (r) => `${r.diagrams} / ${r.lines}`],
-  ['Import (check + place + append)', (r) => ms(r.imported)],
+  [cases ? 'Open (read + convert + place)' : 'Import (check + place + append)', (r) => ms(r.imported)],
   ['First layout, box', (r) => ms(r.box)],
   ['Drag frame, box', (r) => ms(r.boxDrag)],
   ['Tidy, box', (r) => ms(r.tidy)],

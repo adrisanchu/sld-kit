@@ -97,6 +97,9 @@ importers:
       '@sld-kit/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sld-kit/psse':
+        specifier: workspace:*
+        version: link:../../packages/psse
       '@sld-kit/react':
         specifier: workspace:*
         version: link:../../packages/react
@@ -170,6 +173,9 @@ importers:
       '@sld-kit/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sld-kit/psse':
+        specifier: workspace:*
+        version: link:../../packages/psse
       '@sld-kit/svelte':
         specifier: workspace:*
         version: link:../../packages/svelte
@@ -320,6 +326,27 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.0
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)(happy-dom@21.0.4)(lightningcss@1.32.0)
+
+  packages/psse:
+    devDependencies:
+      '@arethetypeswrong/cli':
+        specifier: ^0.18.4
+        version: 0.18.4
+      '@sld-kit/cim':
+        specifier: workspace:^
+        version: link:../cim
+      '@sld-kit/core':
+        specifier: workspace:^
+        version: link:../core
+      publint:
+        specifier: ^0.3.0
+        version: 0.3.21
+      tsup:
+        specifier: ^8.3.5
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.16)(tsx@4.23.0)(typescript@5.9.3)(yaml@2.9.1)
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)(happy-dom@21.0.4)(lightningcss@1.32.0)

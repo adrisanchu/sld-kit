@@ -9,7 +9,7 @@ import {
   type LineName,
   type LineNamePlacement
 } from '@sld-kit/core';
-import type { LineRatingData, SeasonalCapacity } from '../fixture';
+import { caseRatings, type LineRatingData, type SeasonalCapacity } from '../fixture';
 import { Floating, type AnchorFn } from './Floating';
 
 export interface LinePopoverProps {
@@ -99,6 +99,7 @@ export function LinePopover({
   onClose
 }: LinePopoverProps) {
   const ratings = (line.data as LineRatingData | undefined)?.ratings;
+  const fromCase = caseRatings(line);
   const [kind, setKind] = useState<CompositeLineKind>(line.kind);
   const [capacity, setCapacity] = useState<string[]>(() => [0, 1, 2, 3].map((i) => toField(ratings?.capacity?.[i])));
   const [mva, setMva] = useState(toField(ratings?.mva));
@@ -156,6 +157,12 @@ export function LinePopover({
         >
           <p className="text-xs font-medium text-muted-foreground">{kindLabel}</p>
           <p className="mt-1 font-medium">{line.name ?? 'Unnamed line'}</p>
+          {!ratings && fromCase.length > 0 && (
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-3 text-xs">
+              <dt className="text-muted-foreground">{fromCase.length > 1 ? 'Ratings' : 'Rating'}</dt>
+              <dd className="text-right tabular-nums">{fromCase.join(' / ')} MVA</dd>
+            </dl>
+          )}
           {(ratings?.mva != null || seasonal.length > 0) && (
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-3 text-xs">
               {line.kind === 'transformer' && ratings?.mva != null ? (

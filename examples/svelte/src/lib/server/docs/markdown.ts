@@ -6,7 +6,7 @@
  *
  * - `> TYPES: <category>`: every symbol of that reference category, a section each;
  * - `> MODULE: @sld-kit/<pkg>`: every category of a package, its symbols below;
- * - `> RULES: diagram | composite | cim`: a rule (or CIM issue) catalogue as a table;
+ * - `> RULES: diagram | composite | cim | psse`: a rule (or issue) catalogue as a table;
  * - `/// file: path/to/file.ts` as a code block's first line: a filename header;
  * - `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`: callouts;
  * - `[text](@core#Symbol)` / `[text](@schema#Symbol)` / `[text](@cim#Symbol)`: a link to that symbol's
@@ -22,6 +22,7 @@ import { Marked, type Tokens } from 'marked';
 import { createHighlighter, type Highlighter } from 'shiki';
 import { COMPOSITE_RULES, DIAGRAM_RULES } from '@sld-kit/core';
 import { CIM_ISSUES } from '@sld-kit/cim';
+import { PSSE_ISSUES } from '@sld-kit/psse';
 import { categoryMarkdown, moduleMarkdown, PACKAGES, type ApiModel, type OutputMode, type Pkg } from './api';
 import type { DocPage, DocsTree } from './content';
 
@@ -64,12 +65,14 @@ export function referenceIndex(tree: DocsTree): Map<string, string> {
 function rulesTable(kind: string, mode: OutputMode): string {
   const cell = (s: string) => s.replace(/\|/g, '\\|');
   const code = (c: string) => (mode === 'md' ? `\`${c}\`` : `<code id="${c}">${c}</code>`);
-  if (kind === 'cim') {
-    const rows = CIM_ISSUES.map((i) => `| ${code(i.code)} | ${cell(i.title)} | ${cell(i.description)} |`);
+  if (kind === 'cim' || kind === 'psse') {
+    const rows = (kind === 'cim' ? CIM_ISSUES : PSSE_ISSUES).map(
+      (i) => `| ${code(i.code)} | ${cell(i.title)} | ${cell(i.description)} |`
+    );
     return ['| Code | Issue | What happens |', '| --- | --- | --- |', ...rows].join('\n');
   }
   const rules = kind === 'diagram' ? DIAGRAM_RULES : kind === 'composite' ? COMPOSITE_RULES : [];
-  if (!rules.length) throw new Error(`docs: unknown rule set "${kind}" (use diagram, composite or cim)`);
+  if (!rules.length) throw new Error(`docs: unknown rule set "${kind}" (use diagram, composite, cim or psse)`);
   const rows = rules.map(
     (r) => `| ${code(r.code)} | ${cell(r.title)} | ${cell(r.description)} | ${r.structural ? 'Yes' : 'No'} |`
   );

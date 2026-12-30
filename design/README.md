@@ -25,6 +25,7 @@ same PR as the code.
 | [0005](./adr/0005-bay-devices.md)             | Bay devices: drawing what a bay contains (proposed)                                  |
 | [0006](./adr/0006-cim-import-and-profiles.md) | CIM import, and the SSH, DL, GL and asset profiles                                   |
 | [0007](./adr/0007-towers.md)                  | Transmission towers are first-class composite assets that lines attach to            |
+| [0008](./adr/0008-psse-package.md)            | PSS/E cases open through `@sld-kit/psse`: import only, one diagram per voltage level |
 
 New ADRs take the next number: `adr/NNNN-short-title.md` with context, decision
 and consequences.
