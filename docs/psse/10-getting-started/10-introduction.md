@@ -30,7 +30,7 @@ It is an opt-in package next to the adapters: a peer of [`@sld-kit/core`](/docs/
 - **Formats:** `.raw` revisions 33 to 35, and `.rawx`. Revision 35 is checked on files saved by PSS/E; 33 and 34 follow published descriptions, so [tell us](https://github.com/adrisanchu/sld-kit/issues) if one reads wrong. Revisions 31, 32 and later than 35 are read like the nearest one, with a warning. To open a case kept in another format, export it as `.raw` from PSS/E first.
 - **Records:** buses, loads, shunts, machines, lines, transformers of two and three windings, switching devices, areas, zones and owners. DC lines, FACTS devices, induction machines and GNE devices are reported, not drawn.
 
-It only imports: it doesn't write PSS/E files. The diagrams are ordinary ones, so [`@sld-kit/cim`](/docs/cim/) can export them as CIM.
+It only imports: it doesn't write PSS/E files. The diagrams are ordinary ones, so [`@sld-kit/cim`](/docs/cim/), installed separately, can [export them as CIM](/docs/psse/getting-started/quickstart/#from-pss-e-to-cim).
 
 > [!NOTE]
 > A case is a bus-branch model: it doesn't say which breakers and bays a substation has. The diagrams show what connects to each bus, not how the substation is built.
