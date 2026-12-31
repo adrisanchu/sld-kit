@@ -2,6 +2,7 @@ import type { ElementId } from '@sld-kit/schema';
 import { DEFAULT_LINE_KIND } from '@sld-kit/schema';
 import type { BusBar } from '../elements/BusBar';
 import type { Connection } from '../elements/Connection';
+import { externalBranch } from '../elements/branch';
 import { effectiveState, type Position } from '../elements/Position';
 import { filterDiagramLayout } from '../layout/LayoutEngine';
 import type { SldDocument } from '../SldDocument';
@@ -247,7 +248,11 @@ export function isFilterHiding(vis: FilterVisibility): boolean {
   return !!(vis.children || vis.elements || vis.lines || vis.towers);
 }
 
-/** The elements of a document the element scopes hide, with the downward cascade to connections. */
+/**
+ * The elements of a document the element scopes hide, with the downward cascade
+ * to connections. A hidden three-winding feeder lists its branch id too: lines,
+ * hanging ties and snap tips refer to that end by it.
+ */
 function hiddenElements(doc: SldDocument, child: ChildLayout, scopes: FilterScopes, selection: FilterSelection) {
   const hidden = new Set<ElementId>();
   const active = (facets: readonly Facet<never>[]) => facets.some((f) => selection[f.key]?.length);
@@ -263,8 +268,11 @@ function hiddenElements(doc: SldDocument, child: ChildLayout, scopes: FilterScop
       if (
         element.elementIds().some((id) => hidden.has(id)) ||
         (connActive && !passesFacets({ child, element }, scopes.connection, selection))
-      )
+      ) {
         hidden.add(element.id);
+        const branch = externalBranch(element);
+        if (branch) hidden.add(branch.id);
+      }
   return hidden;
 }
 

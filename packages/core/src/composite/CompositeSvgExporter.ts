@@ -1,7 +1,7 @@
 import { SvgBuilder } from '../export/SvgBuilder';
 import { SvgExporter } from '../export/SvgExporter';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
-import type { Rect } from '../layout/geometry';
+import { arrowheadPath, type Rect } from '../layout/geometry';
 import { connectionPath } from '../layout/paths';
 import { SymbolRegistry } from '../symbols/SymbolRegistry';
 import { createDefaultSymbolRegistry } from '../symbols/defaults';
@@ -158,8 +158,8 @@ export class CompositeSvgExporter {
       this.renderTower(b, tower, lf?.stroke ?? theme.structure.connection, theme);
     }
 
-    // Box view: ties to assets that end at a child (generators, loads,
-    // reactors…) leave their box with the asset glyph; labels come last.
+    // Box view: the feeders nothing else takes leave their box with the asset
+    // glyph, plus an arrowhead when they continue outside; labels come last.
     for (const h of layout.hangers) {
       const hf = hangerFormat(h, layout.children, theme.resolveElementFormat, theme);
       b.element('polyline', {
@@ -170,6 +170,12 @@ export class CompositeSvgExporter {
         'stroke-dasharray': hf?.dashArray
       });
       this.renderGlyph(b, h.terminus, theme);
+      if (h.arrow) {
+        b.element('path', {
+          d: arrowheadPath(h.arrow.at, h.arrow.angle, this.cfg.arrowSize),
+          fill: hf?.stroke ?? theme.structure.connection
+        });
+      }
     }
 
     // Each child inside its rigid transform — a box when boxMode, else the full

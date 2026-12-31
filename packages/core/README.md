@@ -492,11 +492,13 @@ const svg = new CompositeSvgExporter().export(composite);
 feeder (and per three-winding branch), exactly where a line anchored to it
 attaches in the active view.
 
-In box view, every feeder to an asset that **ends at** a child (`renewable`,
-`storage`, `demand`, `reactor`, `machine`: see `HANGING_ASSETS`) leaves its box
-on its own — a short lead, the asset glyph and the feeder label, in
-`layout.hangers` — unless a manual line anchors it or an auto-link joins it.
-Lines and transformers are ties between nodes, so they connect boxes instead.
+In box view, every feeder that no manual line anchors and no auto-link joins
+leaves its box on its own (`layout.hangers`): a short lead, the asset glyph and
+the feeder label. An asset that **ends at** the child (`renewable`, `storage`,
+`demand`, `reactor`, `machine`: see `HANGING_ASSETS`) closes the lead. A
+transformer carries on past its glyph to an arrowhead (`arrow`): it feeds a grid
+the composite doesn't have. A three-winding one hangs once with both its labels
+while both ends are free, else by its free end. Free `line` feeders aren't drawn.
 Renderers style a hanging tie with `hangerFormat`, like links with `linkFormat`.
 On a crowded box side (labels wider than the gap between ties), the layout
 staggers the leads so the labels clear each other: alternate leads lengthen a

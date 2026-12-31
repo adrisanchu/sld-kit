@@ -394,6 +394,27 @@ The rules that keep a name readable:
 - **Stored placement first.** The name sits where `namePlacement` says unless
   that spot collides; then it moves (see [Text collisions](#text-collisions)).
 
+### Hanging ties (box view)
+
+Every feeder nothing else draws leaves its box (`hangingTies`, issue #164). It
+is derived on each layout: nothing about it is stored in the composite.
+
+- **Taken means drawn, on that feeder.** A feeder stops hanging only when a line
+  in this layout anchors that very feeder (instance and connection id), or an
+  auto-link joins it. A line on another child's feeder with the same id, or one
+  that can't be drawn because an end no longer resolves, takes nothing.
+- **Two endings.** The assets in `HANGING_ASSETS` end at the diagram: the lead
+  stops at the glyph. A transformer continues: the lead runs `HANGING_TAIL_LENGTH`
+  past the glyph's centre and ends in `arrow`, in the drawing's own arrowhead.
+  The label sits past whichever comes last.
+- **No route moves.** The port resolver gives every external feeder a slot on
+  its box edge whether or not it is drawn, so a tie appearing or going away never
+  shifts a line. It is still an obstacle for texts.
+- **One glyph per transformer.** A three-winding one with both ends free hangs
+  once, by its main end, with both labels (`220 kV / 33 kV`). With one end taken,
+  the other hangs from its own port, keyed by its own external id (the branch id).
+- **Free `line` feeders aren't drawn** yet.
+
 ### Text collisions
 
 **Hanging-tie labels go first** (box view). The ties leaving one box edge are
