@@ -496,9 +496,12 @@ In box view, every feeder that no manual line anchors and no auto-link joins
 leaves its box on its own (`layout.hangers`): a short lead, the asset glyph and
 the feeder label. An asset that **ends at** the child (`renewable`, `storage`,
 `demand`, `reactor`, `machine`: see `HANGING_ASSETS`) closes the lead. A
-transformer carries on past its glyph to an arrowhead (`arrow`): it feeds a grid
-the composite doesn't have. A three-winding one hangs once with both its labels
-while both ends are free, else by its free end. Free `line` feeders aren't drawn.
+transformer carries on past its glyph to an arrowhead (`arrow`), and a line,
+which has no glyph (`terminus` is absent), ends in one: what they connect to
+isn't in the composite. A three-winding one hangs once with both its labels
+while both ends are free, else by its free end.
+When `filterLayout` hides the box at one end of a line or auto-link, the other
+end becomes such a tie too, with the line's name.
 Renderers style a hanging tie with `hangerFormat`, like links with `linkFormat`.
 On a crowded box side (labels wider than the gap between ties), the layout
 staggers the leads so the labels clear each other: alternate leads lengthen a

@@ -13,6 +13,7 @@ import {
   applyFilter,
   buildDocument,
   discoverFilterScopes,
+  filterLayout,
   filterVisibility,
   isFilterHiding,
   keepKnownFacets,
@@ -284,6 +285,99 @@ describe('filterVisibility', () => {
   });
 });
 
+describe('lines to a hidden box (box view)', () => {
+  const tie = (l: CompositeLayout, instanceId: string, connectionId: string) =>
+    l.hangers.find((h) => h.instanceId === instanceId && h.connectionId === connectionId);
+  const south = { 'data.region': ['South'] };
+  const north = { 'data.region': ['North'] };
+
+  it('the line stays as an arrow with its name, leaving where the line did', () => {
+    const shown = applyFilter(layout, vis(south)); // A and B go, C and D stay
+    expect(shown.lines).toEqual([]);
+    const cut = tie(shown, 'c', 'c-a')!;
+    const line = layout.lines.find((l) => l.line.id === 'ac')!;
+    expect(cut.points[0]).toEqual(line.points.at(-1));
+    expect(cut.arrow!.angle).toBe(180); // toward A, on the left
+    expect(cut.label!.text).toBe('L-AC');
+    expect([cut.asset, cut.terminus, cut.dashArray]).toEqual(['line', undefined, line.dashArray]);
+    expect(line.dashArray).toBeTruthy(); // a cable keeps its dashes
+    expect(shown.links.map((l) => l.connectionId)).toEqual(['cd']); // both ends shown
+    expect(shown.towers).toEqual([]); // the route is gone, so are its towers
+    expect(shown.bounds.x).toBeLessThanOrEqual(cut.label!.at.x - 20);
+  });
+
+  it('an auto-link stays as an arrow with its feeder label', () => {
+    const shown = filterLayout(layout, new Set(['a', 'b', 'c']));
+    expect(shown.links).toEqual([]);
+    expect(tie(shown, 'c', 'cd')).toMatchObject({ asset: 'line', label: { text: 'cd' }, arrow: { angle: 0 } });
+    expect(shown.lines).toHaveLength(2); // the rest is untouched
+    expect(shown.lines[0]).toBe(layout.lines[0]);
+  });
+
+  it('a line hidden itself leaves nothing: by its own facet, its position or its connection', () => {
+    expect(tie(applyFilter(layout, vis(north)), 'a', 'a-c')).toBeDefined();
+    for (const also of [
+      { 'line:kind': ['line'] },
+      { 'line:data.owner': ['Grid'] },
+      { 'position:type': ['demand'] },
+      { 'connection:data.cable': ['false'] }
+    ] as FilterSelection[]) {
+      const hidden = tie(applyFilter(layout, vis({ ...north, ...also })), 'a', 'a-c');
+      const connOnly = 'connection:data.cable' in also;
+      // a-c is the feeder with `cable: false`, so that pick keeps it.
+      expect(!!hidden, JSON.stringify(also)).toBe(connOnly);
+    }
+    expect(tie(applyFilter(layout, vis({ ...north, 'connection:data.cable': ['true'] })), 'a', 'a-c')).toBeUndefined();
+    // The auto-link too, by the position it leaves from.
+    const c = { children: new Set(['c']), elements: new Map([['c', new Set(['cd'])]]), lines: null, towers: null };
+    expect(tie(applyFilter(layout, c), 'c', 'cd')).toBeUndefined();
+    expect(tie(applyFilter(layout, { ...c, elements: null }), 'c', 'cd')).toBeDefined();
+  });
+
+  it('moves nothing already on screen, and its label keeps clear of it', () => {
+    const shown = filterLayout(layout, new Set(['a']));
+    expect(shown.children[0]).toBe(layout.children[0]);
+    expect(tie(shown, 'a', 'a-load')).toBe(tie(layout, 'a', 'a-load'));
+    const [ab, ac] = [tie(shown, 'a', 'a-b')!, tie(shown, 'a', 'a-c')!];
+    expect(ab.label!.at).not.toEqual(ac.label!.at);
+  });
+
+  it('its lead grows past a tower rather than leaving the label on it', () => {
+    const t = grid();
+    // Pinned where the label of `ac` would sit, through both circuits out of A.
+    const at = tie(filterLayout(engine.layout(t), new Set(['a', 'b'])), 'a', 'a-c')!.label!.at.x + 3;
+    const y = (layout.lines[0].points[0].y + layout.lines[1].points[0].y) / 2;
+    t.addTower(CompositeTower.fromJSON({ id: 'pin', name: 'P', x: at, y }));
+    for (const id of ['ab', 'ac']) t.removeLine(id);
+    t.addLine(new CompositeLine('ab', [anchor('a', 'a-b'), tower('pin'), anchor('b', 'b-a')], 'line'));
+    t.addLine(new CompositeLine('ac', [anchor('a', 'a-c'), tower('pin'), anchor('c', 'c-a')], 'line'));
+    const shown = filterLayout(engine.layout(t), new Set(['a', 'b']));
+    const [p] = shown.towers!;
+    const cut = tie(shown, 'a', 'a-c')!;
+    const ys = p.bar.map((b) => b.y);
+    expect(Math.min(...ys)).toBeLessThan(cut.points[0].y); // the bar spans this circuit
+    expect(Math.max(...ys)).toBeGreaterThan(cut.points[0].y);
+    expect(cut.stagger).toBeGreaterThan(0);
+    expect(cut.label!.at.x).toBeGreaterThan(p.bar[0].x);
+  });
+
+  it('gives no tie in detail view or to an opened drawing: they show their own feeders', () => {
+    const only = new Set(['c']);
+    expect(filterLayout(engine.layout(doc, { boxMode: false }), only).hangers).toEqual([]);
+    expect(filterLayout(engine.layout(doc, { expanded: ['c'] }), only).hangers).toEqual([]);
+  });
+
+  it('a transformer line keeps its glyph', () => {
+    const t = grid();
+    t.removeLine('ac');
+    t.addLine(new CompositeLine('ac', [anchor('a', 'a-c'), anchor('c', 'c-a')], 'transformer'));
+    const cut = tie(filterLayout(engine.layout(t), new Set(['c', 'd'])), 'c', 'c-a')!;
+    expect(cut.terminus!.key).toBe('external:transformer');
+    expect(cut.arrow).toBeDefined();
+    expect(cut.label!.text).toBe('c-a'); // no name of its own: the feeder's
+  });
+});
+
 describe('CompositeSvgExporter filter', () => {
   const exporter = new CompositeSvgExporter(engine);
   it('exports what the filter shows', () => {
@@ -293,5 +387,10 @@ describe('CompositeSvgExporter filter', () => {
     const cable = exporter.export(doc, { filter: vis({ 'line:kind': ['cable'] }) });
     expect(cable).not.toContain('L-AB');
     expect(cable).toContain('L-AC');
+    // A filtered-out box leaves the line's name on an arrow, dashed for a cable.
+    const south = exporter.export(doc, { filter: vis({ 'data.region': ['South'] }) });
+    expect(south).toContain('L-AC');
+    expect(south).not.toContain('L-AB');
+    expect(south).toContain('stroke-dasharray="6 4"');
   });
 });

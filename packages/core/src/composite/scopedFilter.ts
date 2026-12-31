@@ -13,7 +13,7 @@ import {
   DEFAULT_COMPOSITE_FACETS,
   dataFacets,
   facetOptions,
-  filterLayout,
+  hideChildren,
   isFilterActive,
   passesFacets,
   type CompositeFacet,
@@ -332,22 +332,23 @@ export function filterVisibility(
 }
 
 /**
- * The layout with what `vis` hides taken out **in place**: {@link filterLayout}
+ * The layout with what `vis` hides taken out **in place**: `filterLayout`
  * for the children, then each child's hidden elements (their geometry goes, so
  * nothing draws them; everything else keeps its spot), the hidden lines, the
  * auto-links, hanging ties and snap tips on a hidden connection, the hidden
- * towers and those left with no line. `bounds` is recomputed.
+ * towers and those left with no line. A line these hide leaves no tie behind
+ * when the box at its other end is hidden too. `bounds` is recomputed.
  *
  * Works on any layout of the composite (box, detail, expanded). Returns
  * `layout` itself when it hides nothing and keeps every unchanged object as is,
  * so memoised views don't re-render. Pure.
  */
 export function applyFilter(layout: CompositeLayout, vis: FilterVisibility): CompositeLayout {
-  const base = filterLayout(layout, vis.children);
   const { elements, lines: hiddenLines, towers: hiddenTowers } = vis;
+  const connHidden = (instanceId: string, connectionId: string) => !!elements?.get(instanceId)?.has(connectionId);
+  const base = hideChildren(layout, vis.children, { line: (id) => !!hiddenLines?.has(id), feeder: connHidden });
   if (!elements && !hiddenLines && !hiddenTowers) return base;
 
-  const connHidden = (instanceId: string, connectionId: string) => !!elements?.get(instanceId)?.has(connectionId);
   let changed = false;
   const children = elements
     ? base.children.map((c) => {

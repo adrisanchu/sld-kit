@@ -89,7 +89,7 @@ The lanes keep the spacing of the box ports the circuits leave from together, so
 
 ## Box view
 
-With `meta.boxMode`, every child draws as a uniform box instead of its full drawing: the grid-level view. Feeders spread along each box's edge, and every feeder that no line or auto-link takes hangs from its box with its own glyph and label: a renewable, a storage or a load ends there, while a transformer carries on to an arrowhead, because the grid it feeds isn't in the composite. (A transmission line with nothing at the other end isn't drawn yet.) A box view can also open one child in place: `engine.layout(doc, { expanded: [instanceId] })`.
+With `meta.boxMode`, every child draws as a uniform box instead of its full drawing: the grid-level view. Feeders spread along each box's edge, and every feeder that no line or auto-link takes hangs from its box with its own glyph and label: a renewable, a storage or a load ends there, while a transformer or a line carries on to an arrowhead, because what it connects to isn't in the composite. So a line to another region still shows, with its name. A box view can also open one child in place: `engine.layout(doc, { expanded: [instanceId] })`.
 
 ## Large composites
 
@@ -186,7 +186,7 @@ Pass `builtIns` to replace a scope's built-ins (`[]` drops them) and `exclude` t
 
 What a pick hides:
 
-- **A diagram facet** hides children, as [`filterLayout`](@core#filterLayout) does.
+- **A diagram facet** hides children, as [`filterLayout`](@core#filterLayout) does. A line to a hidden child isn't hidden itself: in box view it stays on the other box as an arrow with its name. Hide the line too (by its kind, its data or its position) and the arrow goes.
 - **Any other facet** hides its entities **in place**: the child stays where it is, and so does everything else in its drawing.
 - **Hiding goes down.** A hidden bus bar or position takes the connections touching it. A hidden connection takes the lines and auto-links on it, its hanging load and its snap tip. A tower goes with its last line.
 - **Hiding never goes up.** A substation whose positions are all hidden still shows; only diagram facets hide substations.

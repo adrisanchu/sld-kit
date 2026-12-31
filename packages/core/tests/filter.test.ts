@@ -157,7 +157,7 @@ describe('filterLayout', () => {
     expect(filterLayout(layout, new Set(['a', 'b', 'c', 'd']))).toBe(layout);
   });
 
-  it('hides children in place, with every line, hanger and snap tip touching them', () => {
+  it('hides children in place, with every route, hanger and snap tip touching them', () => {
     const f = filterLayout(layout, new Set(['a', 'b', 'd']));
     expect(f.children.map((c) => c.instance.id)).toEqual(['a', 'b', 'd']);
     // Nothing moved: the very same child objects.

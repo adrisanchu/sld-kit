@@ -167,9 +167,9 @@ export class CompositeSvgExporter {
         fill: 'none',
         stroke: hf?.stroke ?? theme.structure.connection,
         'stroke-width': hf?.strokeWidth ?? theme.structure.connectionStrokeWidth,
-        'stroke-dasharray': hf?.dashArray
+        'stroke-dasharray': hf?.dashArray ?? h.dashArray
       });
-      this.renderGlyph(b, h.terminus, theme);
+      if (h.terminus) this.renderGlyph(b, h.terminus, theme);
       if (h.arrow) {
         b.element('path', {
           d: arrowheadPath(h.arrow.at, h.arrow.angle, this.cfg.arrowSize),

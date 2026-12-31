@@ -74,8 +74,8 @@ export const DEMAND_LEAD_LENGTH = 64;
  * reactor, a synchronous machine) rather than tie it to another node. In box
  * view each one a child carries is drawn leaving its box (a lead, the asset's
  * glyph and the feeder label) unless a line or an auto-link already takes it.
- * A transformer ties two nodes: with no other box to connect to, it hangs too,
- * but its lead carries on past the glyph to an arrowhead.
+ * A line or a transformer ties two nodes: with no other box to connect to, it
+ * hangs too, but its lead carries on to an arrowhead.
  */
 export const HANGING_ASSETS: readonly string[] = ['renewable', 'storage', 'demand', 'reactor', 'machine'];
 

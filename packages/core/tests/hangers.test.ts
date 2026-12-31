@@ -50,7 +50,7 @@ function composite(boxMode: boolean) {
     { asset: 'machine', label: 'G1' },
     { asset: 'storage', label: 'BESS' },
     { asset: 'transformer', label: '132 kV' }, // a tie to a level that isn't here
-    { asset: 'line', label: 'FAR AWAY' } // an unlinked line: not drawn
+    { asset: 'line', label: 'FAR AWAY' } // a line to somewhere that isn't here
   ]);
   const south = child('south', [{ asset: 'line', label: 'TO NORTH', fid: 'tie' }]);
   const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode, defaultRouting: 'orthogonal' });
@@ -63,13 +63,14 @@ function composite(boxMode: boolean) {
 describe('box view: hanging ties', () => {
   it('draws every hanging-asset feeder leaving its box, with glyph and label', () => {
     const layout = new CompositeLayoutEngine().layout(composite(true));
-    expect(layout.hangers.map((h) => [h.connectionId, h.terminus.key, h.label?.text])).toEqual([
+    expect(layout.hangers.map((h) => [h.connectionId, h.terminus?.key, h.label?.text])).toEqual([
       ['north-renewable', 'external:renewable', 'WIND FARM'],
       ['north-demand', 'external:demand', 'LOAD'],
       ['north-reactor', 'external:reactor', 'R1'],
       ['north-machine', 'external:machine', 'G1'],
       ['north-storage', 'external:storage', 'BESS'],
-      ['north-transformer', 'external:transformer', '132 kV']
+      ['north-transformer', 'external:transformer', '132 kV'],
+      ['north-line', undefined, 'FAR AWAY'] // a line has no glyph
     ]);
     // The shared line is an auto-link instead.
     expect(layout.links.map((l) => l.connectionId)).toEqual(['tie']);
@@ -80,8 +81,8 @@ describe('box view: hanging ties', () => {
     const h = layout.hangers.find((x) => x.asset === 'reactor')!;
     const tip = layout.snapTips.find((t) => t.instanceId === 'n' && t.connectionId === 'north-reactor')!;
     expect(h.points[0]).toEqual(tip.point);
-    expect(h.terminus.at).toEqual(h.points[h.points.length - 1]);
-    expect(h.label!.at.y).toBeLessThan(h.terminus.at.y); // an up lead: label above the glyph
+    expect(h.terminus!.at).toEqual(h.points[h.points.length - 1]);
+    expect(h.label!.at.y).toBeLessThan(h.terminus!.at.y); // an up lead: label above the glyph
     expect(layout.bounds.y).toBeLessThanOrEqual(h.label!.at.y - 12); // the label is inside the bounds
   });
 
@@ -109,16 +110,25 @@ describe('box view: hanging ties', () => {
 
   it('closes the lead with an asset that ends here, and carries on past a transformer to an arrowhead', () => {
     const { hangers, bounds } = new CompositeLayoutEngine().layout(composite(true));
-    expect(hangers.filter((h) => h.arrow).map((h) => h.asset)).toEqual(['transformer']);
+    expect(hangers.filter((h) => h.arrow).map((h) => h.asset)).toEqual(['transformer', 'line']);
     const t = hangers.find((h) => h.asset === 'transformer')!;
     const [start, end] = t.points;
     // Straight up: port, glyph, end of the lead, arrow tip, label.
-    expect([t.terminus.at.x, end.x, t.arrow!.at.x]).toEqual([start.x, start.x, start.x]);
-    expect(t.terminus.at.y).toBeLessThan(start.y);
-    expect(end.y).toBeLessThan(t.terminus.at.y - SLD_LAYOUT.symbolSize / 2); // a visible stem after the glyph
+    expect([t.terminus!.at.x, end.x, t.arrow!.at.x]).toEqual([start.x, start.x, start.x]);
+    expect(t.terminus!.at.y).toBeLessThan(start.y);
+    expect(end.y).toBeLessThan(t.terminus!.at.y - SLD_LAYOUT.symbolSize / 2); // a visible stem after the glyph
     expect(t.arrow).toEqual({ at: { x: start.x, y: end.y - SLD_LAYOUT.arrowSize }, angle: -90 });
     expect(t.label!.at.y).toBeLessThan(t.arrow!.at.y);
     expect(bounds.y).toBeLessThanOrEqual(t.label!.at.y - SLD_LAYOUT.labelFontSize);
+  });
+
+  it('ends a line in an arrowhead, with its label beyond it', () => {
+    const h = new CompositeLayoutEngine().layout(composite(true)).hangers.find((x) => x.asset === 'line')!;
+    const [start, end] = h.points;
+    expect(h.terminus).toBeUndefined();
+    expect(start.y - end.y).toBe(DEMAND_LEAD_LENGTH + (h.stagger ?? 0));
+    expect(h.arrow).toEqual({ at: { x: start.x, y: end.y - SLD_LAYOUT.arrowSize }, angle: -90 });
+    expect(h.label!.at.y).toBeLessThan(h.arrow!.at.y);
   });
 
   it('keeps the label past the arrowhead when a zoom-aware view resizes it', () => {
@@ -132,6 +142,7 @@ describe('box view: hanging ties', () => {
     expect(svg).toContain('>WIND FARM<');
     expect(svg).toContain('V 8.6 L 14.9 13.2'); // the machine glyph's "M"
     expect(svg).toContain('>132 kV<');
+    expect(svg).toContain('>FAR AWAY<');
     const { arrow } = new CompositeLayoutEngine().layout(composite(true)).hangers.find((h) => h.arrow)!;
     expect(svg).toContain(arrowheadPath(arrow!.at, arrow!.angle, SLD_LAYOUT.arrowSize));
     expect(svg).not.toContain('<marker');
@@ -223,7 +234,7 @@ describe('box view: hanging three-winding transformers', () => {
   const ties = (doc: CompositeDocument) =>
     new CompositeLayoutEngine()
       .layout(doc)
-      .hangers.map((h) => [h.connectionId, h.terminus.key, h.label?.text, !!h.arrow]);
+      .hangers.map((h) => [h.connectionId, h.terminus?.key, h.label?.text, !!h.arrow]);
 
   it('hangs once, labelled with both ends, when neither is taken', () => {
     expect(ties(row(three()))).toEqual([['main', 'external:transformer3w', '220 kV / 33 kV', true]]);
@@ -257,7 +268,7 @@ describe('box view: crowded hanging transformers', () => {
     expect(hangers.some((h) => h.stagger)).toBe(true);
     for (const h of hangers) {
       const [start, tip] = [h.points[0], h.arrow!.at];
-      expect(start.y - h.terminus.at.y).toBeCloseTo(DEMAND_LEAD_LENGTH + (h.stagger ?? 0));
+      expect(start.y - h.terminus!.at.y).toBeCloseTo(DEMAND_LEAD_LENGTH + (h.stagger ?? 0));
       expect(h.points[1].y - tip.y).toBeCloseTo(SLD_LAYOUT.arrowSize);
       expect(h.label!.at.y).toBeLessThan(tip.y);
       const fs = SLD_LAYOUT.labelFontSize;
@@ -267,7 +278,7 @@ describe('box view: crowded hanging transformers', () => {
       for (const o of hangers) {
         if (o === h) continue;
         expect(rectContains(box, o.arrow!.at), `${h.connectionId} label × ${o.connectionId} arrow`).toBe(false);
-        expect(rectContains(box, o.terminus.at), `${h.connectionId} label × ${o.connectionId} glyph`).toBe(false);
+        expect(rectContains(box, o.terminus!.at), `${h.connectionId} label × ${o.connectionId} glyph`).toBe(false);
       }
     }
   });
