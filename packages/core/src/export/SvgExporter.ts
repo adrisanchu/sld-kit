@@ -1,4 +1,5 @@
 import { SldDocument } from '../SldDocument';
+import { externalEnd } from '../elements/endpoints';
 import { LayoutEngine, type DiagramLayout } from '../layout/LayoutEngine';
 import { arrowheadPath } from '../layout/geometry';
 import type { Rect } from '../layout/geometry';
@@ -157,8 +158,7 @@ export class SvgExporter {
       }
 
       if (geo.labelAt) {
-        const label =
-          conn.from.kind === 'external' ? conn.from.label : conn.to.kind === 'external' ? conn.to.label : conn.label;
+        const label = (externalEnd(conn) ?? conn).label;
         if (label) {
           this.emitLabel(
             b,

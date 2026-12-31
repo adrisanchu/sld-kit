@@ -29,7 +29,6 @@ import {
   type ExternalDirection,
   type LineVertexJson,
   type BaySpec,
-  type PositionType,
   type SldDocument
 } from '@sld-kit/core';
 import type { SiteTags } from './tags';
@@ -51,8 +50,8 @@ interface Feeder {
   /** The feeder's own label (its arrow / hanging tie); defaults to `label`. */
   name?: string;
   direction: ExternalDirection;
-  /** Position type of the bay (default `line`). */
-  type?: PositionType;
+  /** Type of the bay, and so the asset its feeder leads to (default `line`). */
+  type?: 'line' | 'demand' | 'transformer';
   /** Which bar a double-bus bay hangs off (1 = above BB1, 2 = below BB2). Ignored on single bus. */
   bar?: 1 | 2;
   /** Double bus: pin the bay to this column (default: the next free one on its side). */
@@ -95,7 +94,7 @@ function buildSub(sub: Sub): SldDocument {
         label: f.label,
         row,
         feeder: {
-          asset: f.type === 'demand' ? 'demand' : 'line',
+          asset: f.type ?? 'line',
           label: f.name ?? f.label,
           direction: f.direction,
           id: f.id
@@ -145,7 +144,7 @@ const SUBS: Sub[] = [
     tags: { community: 'Highmoor', commissioning: 'In service' },
     feeders: [
       { id: 'alpha-bravo', label: 'L1', direction: 'right' },
-      { id: 'alpha-charlie', label: 'T1', direction: 'down' }
+      { id: 'alpha-charlie', label: 'T1', direction: 'down', type: 'transformer' }
     ]
   },
   {
@@ -156,7 +155,13 @@ const SUBS: Sub[] = [
     x: 560,
     y: 0,
     tags: { community: 'Eastmarch', commissioning: 'In service' },
-    feeders: [{ id: 'bravo-alpha', label: 'L1', direction: 'left' }]
+    // Two transformers to a distribution grid that isn't drawn: each hangs from
+    // the box, its lead ending in an arrowhead.
+    feeders: [
+      { id: 'bravo-alpha', label: 'L1', direction: 'left' },
+      { id: 'bravo-t1', label: 'T1', name: 'T1 (66 kV)', direction: 'down', type: 'transformer' },
+      { id: 'bravo-t2', label: 'T2', name: 'T2 (66 kV)', direction: 'down', type: 'transformer' }
+    ]
   },
   {
     // Double bus: T1 (to ALPHA) on BB1; L2 (to DELTA) and two demands on BB2,
@@ -170,7 +175,7 @@ const SUBS: Sub[] = [
     y: 430,
     tags: { community: 'Westholm', commissioning: 'In service' },
     feeders: [
-      { id: 'charlie-alpha', label: 'T1', direction: 'up', bar: 1 },
+      { id: 'charlie-alpha', label: 'T1', direction: 'up', type: 'transformer', bar: 1 },
       { id: 'charlie-delta', label: 'L2', direction: 'right', bar: 2 },
       { id: 'charlie-foxtrot', label: 'L4', direction: 'right', bar: 2 },
       { id: 'charlie-dem', label: 'D2', name: 'Consumer 2 (350 MW)', direction: 'down', type: 'demand', bar: 2 },
@@ -206,8 +211,10 @@ const SUBS: Sub[] = [
     x: 1360,
     y: 418,
     tags: { community: 'Southreach', commissioning: 'Under construction' },
+    // L5 leaves for a region this grid doesn't have: an arrow with its name.
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
+      { id: 'echo-north', label: 'L5', name: 'To Northland', direction: 'up' },
       { id: 'echo-foxtrot', label: 'L3', direction: 'down' }
     ]
   },

@@ -77,7 +77,7 @@ export class PortResolver {
     for (const [instanceId, feeders] of this.feeders) {
       for (const connectionId of feeders.keys()) {
         const port = this.resolve(instanceId, connectionId);
-        if (port) out.push({ instanceId, connectionId, point: port.point });
+        if (port) out.push({ instanceId, connectionId, point: port.point, side: port.side });
       }
     }
     return out;

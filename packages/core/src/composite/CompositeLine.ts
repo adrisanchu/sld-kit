@@ -22,6 +22,8 @@ export interface LinkEnds {
   connectionId: string;
   a: { instanceId: string };
   b: { instanceId: string };
+  /** What the line becomes; default `line`. A box-view auto-link says when it is a transformer. */
+  kind?: CompositeLineKind;
 }
 
 /**
@@ -67,7 +69,7 @@ export class CompositeLine {
         { kind: 'anchor', instanceId: link.a.instanceId, connectionId: link.connectionId },
         { kind: 'anchor', instanceId: link.b.instanceId, connectionId: link.connectionId }
       ],
-      DEFAULT_LINE_KIND,
+      link.kind ?? DEFAULT_LINE_KIND,
       undefined,
       undefined,
       opts.name,

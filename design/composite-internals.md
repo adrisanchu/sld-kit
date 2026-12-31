@@ -394,6 +394,53 @@ The rules that keep a name readable:
 - **Stored placement first.** The name sits where `namePlacement` says unless
   that spot collides; then it moves (see [Text collisions](#text-collisions)).
 
+### Hanging ties (box view)
+
+Every feeder nothing else draws leaves its box (`freeTies`, issue #164). It is
+derived on each layout: nothing about it is stored in the composite.
+
+The regular view needs no such rule: a child always draws its feeders in full and
+a line starts at the arrow's tip. In box view a line starts at the box edge, where
+the feeder's own arrow would go, so a feeder is drawn only while nothing takes it.
+What a feeder is (`externalEnd`) and its symbol (`assetSymbolKey`) are shared with
+the regular view.
+
+- **Taken means drawn, on that feeder.** A feeder stops hanging only when a line
+  in this layout anchors that very feeder (instance and connection id), or an
+  auto-link joins it. A line on another child's feeder with the same id, or one
+  that can't be drawn because an end no longer resolves, takes nothing.
+- **Two endings.** The assets in `HANGING_ASSETS` end at the diagram: the lead
+  stops at the glyph. A transformer continues: the lead runs `HANGING_TAIL_LENGTH`
+  past the glyph's centre and ends in `arrow`, in the drawing's own arrowhead. A
+  line does too, with no glyph (`terminus` is absent).
+  The label sits past whichever comes last.
+- **No route moves.** The port resolver gives every external feeder a slot on
+  its box edge whether or not it is drawn, so a tie appearing or going away never
+  shifts a line. It is still an obstacle for texts.
+- **Colour.** On the canvas an outgoing arrow takes its feeder's colour in the
+  drawing (`childConnectionColorClass`, else `childColorClass`), so a transformer
+  cut by a filter shows the voltage of the side it leaves from. Assets that end
+  at the diagram stay neutral.
+- **One glyph per transformer.** A three-winding one with both ends free hangs
+  once, by its main end, with both labels (`220 kV / 33 kV`). With one end taken,
+  the other hangs from its own port, keyed by its own external id (the branch id),
+  and without the glyph when the line or link on the taken end shows it.
+- **Auto-linked transformers** carry their glyph on the link (`link.glyph`, and
+  `link.kind`, which `CompositeLine.fromLink` keeps), as a `transformer` line does:
+  the boxes don't draw it. Not in detail view, nor when an opened end draws it.
+  Each link through a three-winding transformer has it, like each drawn line, so
+  no tie between two voltages reads as a plain line.
+- **Unfinished or leaving the grid, it looks the same** (a decision): core can't
+  tell the two apart, and either way a bay leaves the box.
+- **A line cut by a filter hangs too** (`cutTies`: the same `freeTies`, over the
+  feeders the filter freed). Hiding a box doesn't hide the lines to it, so each
+  end left on a shown box becomes a tie with the line's name (else the feeder's
+  label) and a cable's dashes. It keeps the feeder's own symbol; a plain feeder
+  takes the line's. It needs no re-layout: `snapTips` hold each feeder's port
+  point and `side`. The new ties are arranged around everything on screen, which
+  stays put. A line another scope hides leaves nothing. Box view only: a drawing
+  shows its own feeders.
+
 ### Text collisions
 
 **Hanging-tie labels go first** (box view). The ties leaving one box edge are
@@ -711,8 +758,9 @@ document, not a command, nothing to undo.
   search lands on a hidden child).
 - **Hide in place.** `filterLayout(layout, visible)` keeps the visible children
   exactly where they are, with their line routes: no re-layout. A hidden child
-  takes with it the lines anchored to it, its auto-links, hanging ties and snap
-  tips; `bounds` is recomputed, so a fit frames what's left. It returns the
+  takes with it its hanging ties and snap tips, and the routes of its lines and
+  auto-links, which become arrows on the boxes still shown (see
+  [Hanging ties](#hanging-ties-box-view)); `bounds` is recomputed, so a fit frames what's left. It returns the
   same layout when nothing is hidden, and the same child and line objects
   otherwise, so memoised views don't re-render. Hand the result to the canvas
   as its `layout`, and the view, hit-testing and snapshot export all follow.

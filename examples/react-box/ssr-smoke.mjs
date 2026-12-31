@@ -529,6 +529,10 @@ const checks = [
       !lineBoxes.snapTips.some((t) => t.connectionId === 'charlie-dem')
   ],
   [
+    'box view: a line out of the grid hangs from its box as a named arrow',
+    scopedBox.hangers.some((t) => t.connectionId === 'echo-north' && t.arrow && t.label.text === 'To Northland')
+  ],
+  [
     'filter: a line kind hides the other lines, and their towers go with them',
     cablesOnly.lines.length > 0 &&
       cablesOnly.lines.every((l) => l.line.kind === 'cable') &&

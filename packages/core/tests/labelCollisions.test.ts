@@ -416,7 +416,7 @@ describe('Hanging-tie labels (box view)', () => {
         // The lead, its glyph and its label move together.
         const [start, end] = [h.points[0], h.points[h.points.length - 1]];
         expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeCloseTo(DEMAND_LEAD_LENGTH + (h.stagger ?? 0));
-        expect(h.terminus.at).toEqual(end);
+        expect(h.terminus!.at).toEqual(end);
         if (h.stagger) expect(h.stagger % HANGING_STAGGER_STEP).toBe(0);
       }
       for (const a of hangers) {
@@ -424,7 +424,7 @@ describe('Hanging-tie labels (box view)', () => {
         for (const b of hangers) {
           if (a === b) continue;
           expect(rectsOverlap(box, labelBox(b.label!)), `${a.connectionId} × ${b.connectionId} label`).toBe(false);
-          const g = b.terminus.at;
+          const g = b.terminus!.at;
           expect(
             rectsOverlap(box, { x: g.x - 11, y: g.y - 11, width: 22, height: 22 }),
             `${a.connectionId} × ${b.connectionId} glyph`
@@ -493,7 +493,7 @@ describe('Zoom-aware text growth (textGrowthCaps / readableTexts)', () => {
           if (i === j) return;
           expect(rectsOverlap(box, labelBox(far.hangerLabels[j]!)), `${i} × ${j} label`).toBe(false);
           expect(polylineHitsRect(h.points, box), `${i} on ${j} lead`).toBe(false);
-          const g = h.terminus.at;
+          const g = h.terminus!.at;
           expect(rectsOverlap(box, { x: g.x - 11, y: g.y - 11, width: 22, height: 22 }), `${i} × ${j} glyph`).toBe(
             false
           );

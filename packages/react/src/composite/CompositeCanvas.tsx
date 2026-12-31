@@ -24,6 +24,7 @@ import {
   type CompositeLineLayout,
   type ExternalConnectionTip,
   type ExternalDirection,
+  type HangingTieLayout,
   type Point,
   type Rect,
   type BoxSection,
@@ -196,7 +197,8 @@ export interface CompositeCanvasProps {
   /**
    * Per-child override for *connection* colour only, so lines can be coloured on
    * a different axis than the boxes/bars. `undefined` keeps connections on
-   * `childColorClass`.
+   * `childColorClass`. Also the colour of box view's outgoing arrows (lines and
+   * transformers nothing else draws).
    */
   childConnectionColorClass?: (child: ChildLayout) => string | null;
   /**
@@ -987,6 +989,12 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
     const k = first ? lineIndex.get(first.lineId) : undefined;
     return k === undefined ? null : (lineClasses[k] ?? lineColorClass(layout.lines[k]));
   };
+  // A tie that continues outside (a line, a transformer) takes its feeder's
+  // colour, as the child's own drawing gives it; a load or a generator is neutral.
+  const hangerClass = (h: HangingTieLayout): string | null => {
+    const child = h.arrow && childById.get(h.instanceId);
+    return child ? (childConnectionColorClass ?? childColorClass)(child) : null;
+  };
   const drawnIds = shown ? new Set(shown.children.map((i) => layout.children[i].instance.id)) : null;
   const drawnChildren = drawnIds ? orderedChildren.filter((c) => drawnIds.has(c.instance.id)) : orderedChildren;
   const lineClasses: (string | null)[] = [];
@@ -1096,9 +1104,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           />
         ))}
 
-        {/* Box view: every tie to an asset that ends at a child (generator, load,
-          reactor, machine…) leaves its box — lead + asset glyph — unless a line or
-          an auto-link takes it. Derived by the core layout, like the export. */}
+        {/* Box view: every feeder (generator, load, transformer…) no line or
+          auto-link takes leaves its box: lead + asset glyph, plus an arrowhead when
+          it continues outside. Derived by the core layout, like the export. */}
         {hangerIdx
           .map((k) => layout.hangers[k])
           .map((h) => (
@@ -1107,6 +1115,7 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
               hanger={h}
               ends={endsOf([h.instanceId])}
               formatResolver={fmt}
+              colorClass={hangerClass(h)}
               style={style}
             />
           ))}

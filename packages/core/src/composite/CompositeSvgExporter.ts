@@ -1,7 +1,7 @@
 import { SvgBuilder } from '../export/SvgBuilder';
 import { SvgExporter } from '../export/SvgExporter';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
-import type { Rect } from '../layout/geometry';
+import { arrowheadPath, type Rect } from '../layout/geometry';
 import { connectionPath } from '../layout/paths';
 import { SymbolRegistry } from '../symbols/SymbolRegistry';
 import { createDefaultSymbolRegistry } from '../symbols/defaults';
@@ -132,6 +132,7 @@ export class CompositeSvgExporter {
       for (const p of linkNodeDots(link)) {
         b.element('circle', { cx: p.x, cy: p.y, r: this.cfg.nodeDotRadius, fill: theme.structure.connection });
       }
+      if (link.glyph) this.renderGlyph(b, link.glyph, theme);
     }
 
     // Manual lines: the kind drives the stroke style (cable → dashed) and any
@@ -158,8 +159,8 @@ export class CompositeSvgExporter {
       this.renderTower(b, tower, lf?.stroke ?? theme.structure.connection, theme);
     }
 
-    // Box view: ties to assets that end at a child (generators, loads,
-    // reactors…) leave their box with the asset glyph; labels come last.
+    // Box view: the feeders nothing else takes leave their box with the asset
+    // glyph, plus an arrowhead when they continue outside; labels come last.
     for (const h of layout.hangers) {
       const hf = hangerFormat(h, layout.children, theme.resolveElementFormat, theme);
       b.element('polyline', {
@@ -167,9 +168,15 @@ export class CompositeSvgExporter {
         fill: 'none',
         stroke: hf?.stroke ?? theme.structure.connection,
         'stroke-width': hf?.strokeWidth ?? theme.structure.connectionStrokeWidth,
-        'stroke-dasharray': hf?.dashArray
+        'stroke-dasharray': hf?.dashArray ?? h.dashArray
       });
-      this.renderGlyph(b, h.terminus, theme);
+      if (h.terminus) this.renderGlyph(b, h.terminus, theme);
+      if (h.arrow) {
+        b.element('path', {
+          d: arrowheadPath(h.arrow.at, h.arrow.angle, this.cfg.arrowSize),
+          fill: hf?.stroke ?? theme.structure.connection
+        });
+      }
     }
 
     // Each child inside its rigid transform — a box when boxMode, else the full

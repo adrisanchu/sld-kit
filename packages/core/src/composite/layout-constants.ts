@@ -74,11 +74,19 @@ export const DEMAND_LEAD_LENGTH = 64;
  * reactor, a synchronous machine) rather than tie it to another node. In box
  * view each one a child carries is drawn leaving its box (a lead, the asset's
  * glyph and the feeder label) unless a line or an auto-link already takes it.
- * Lines and transformers are ties between nodes: they connect boxes instead.
+ * A line or a transformer ties two nodes: with no other box to connect to, it
+ * hangs too, but its lead carries on to an arrowhead.
  */
 export const HANGING_ASSETS: readonly string[] = ['renewable', 'storage', 'demand', 'reactor', 'machine'];
 
-/** Gap between a hanging tie's glyph and its label, world units. */
+/**
+ * How far the lead of a tie that continues outside the composite (a free
+ * transformer) runs past its glyph's centre before the arrowhead, world units:
+ * half the glyph plus a short visible stem.
+ */
+export const HANGING_TAIL_LENGTH = 19;
+
+/** Gap between a hanging tie's glyph (or arrowhead) and its label, world units. */
 export const HANGING_LABEL_GAP = 4;
 
 /**

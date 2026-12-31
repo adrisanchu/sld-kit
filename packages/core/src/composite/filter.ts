@@ -1,5 +1,5 @@
-import type { ChildLayout, CompositeLayout } from './CompositeLayoutEngine';
-import { unionLayoutBounds } from './CompositeLayoutEngine';
+import type { ChildLayout, CompositeLayout, CompositeLineLayout, CompositeLink } from './CompositeLayoutEngine';
+import { cutTies, unionLayoutBounds } from './CompositeLayoutEngine';
 
 /**
  * Layer filters for a composite: show only the children whose properties match
@@ -375,25 +375,56 @@ export function facetsHiding<T>(item: T, facets: readonly Facet<T>[], selection:
 /**
  * The layout with only the `visible` children: hide the rest **in place**.
  * Visible children keep their exact spots and line routes (no re-layout); a
- * hidden child takes with it every line anchored to it, every auto-link and
- * hanging tie touching it, and its snap tips. Lines with no anchor at all
- * stay. `bounds` is recomputed, so a fit frames what's left.
+ * hidden child takes with it its hanging ties and snap tips, and the routes of
+ * the lines and auto-links to it. Those aren't hidden themselves, so in box
+ * view each leaves a hanging tie on the box still shown: an arrow with the
+ * line's name. (In detail view the drawing shows its own feeders.) Lines with no
+ * anchor at all stay. `bounds` is recomputed, so a fit frames what's left.
  *
  * Returns `layout` itself when `visible` is `null` or hides nothing, and keeps
  * every remaining `ChildLayout` / line object as is, so memoised views don't
  * re-render. Pure: the document isn't touched.
  */
 export function filterLayout(layout: CompositeLayout, visible: ReadonlySet<string> | null): CompositeLayout {
+  return hideChildren(layout, visible);
+}
+
+/** What else is hidden, so it leaves no tie behind when its other end's box goes. */
+export interface AlsoHidden {
+  line: (id: string) => boolean;
+  feeder: (instanceId: string, connectionId: string) => boolean;
+}
+
+/** {@link filterLayout}, told what the other scopes hide. Internal (not exported from the package). */
+export function hideChildren(
+  layout: CompositeLayout,
+  visible: ReadonlySet<string> | null,
+  hidden?: AlsoHidden
+): CompositeLayout {
   if (!visible) return layout;
   const shown = (id: string) => visible.has(id);
   if (layout.children.every((c) => shown(c.instance.id))) return layout;
   const children = layout.children.filter((c) => shown(c.instance.id));
-  const lines = layout.lines.filter((ln) => ln.line.vertices.every((v) => v.kind !== 'anchor' || shown(v.instanceId)));
-  const links = layout.links.filter((l) => shown(l.a.instanceId) && shown(l.b.instanceId));
-  const hangers = layout.hangers.filter((h) => shown(h.instanceId));
+  const lineShown = (ln: CompositeLineLayout) =>
+    ln.line.vertices.every((v) => v.kind !== 'anchor' || shown(v.instanceId));
+  const linkShown = (l: CompositeLink) => shown(l.a.instanceId) && shown(l.b.instanceId);
+  const lines = layout.lines.filter(lineShown);
+  const links = layout.links.filter(linkShown);
   // A tower stays while any of its lines does (or it has none).
   const kept = new Set(lines.map((ln) => ln.line.id));
   const towers = layout.towers?.filter((t) => !t.slots.length || t.slots.some((sl) => kept.has(sl.lineId)));
+  const rest = layout.hangers.filter((h) => shown(h.instanceId));
+  const cut = cutTies(
+    layout,
+    { children, lines, links, hangers: rest, towers },
+    {
+      lines: layout.lines.filter((ln) => !lineShown(ln) && !hidden?.line(ln.line.id)),
+      links: layout.links.filter(
+        (l) => !linkShown(l) && ![l.a, l.b].some((end) => hidden?.feeder(end.instanceId, l.connectionId))
+      )
+    }
+  );
+  const hangers = [...rest, ...cut];
   return {
     ...layout,
     children,
