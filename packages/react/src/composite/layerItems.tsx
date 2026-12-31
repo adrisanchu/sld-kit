@@ -176,9 +176,9 @@ export const HangerItem = memo(function HangerItem({
         fill="none"
         stroke={hf?.stroke ?? 'currentColor'}
         strokeWidth={hf?.strokeWidth ?? style.composite.boxLineStrokeWidth}
-        strokeDasharray={hf?.dashArray ?? undefined}
+        strokeDasharray={hf?.dashArray ?? hanger.dashArray}
       />
-      <SymbolGlyph symbolKey={hanger.terminus.key} box={glyphBox(hanger.terminus)} style={style} />
+      {hanger.terminus && <SymbolGlyph symbolKey={hanger.terminus.key} box={glyphBox(hanger.terminus)} style={style} />}
       {hanger.arrow && (
         <path
           d={arrowheadPath(hanger.arrow.at, hanger.arrow.angle, SLD_LAYOUT.arrowSize)}

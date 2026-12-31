@@ -23,7 +23,7 @@ import { CompositeCanvas, type CompositeCanvasHandle } from '../src/composite/Co
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** One bay feeding a load (or another asset): in box view it hangs off the box, labelled `LOAD`. */
-function substation(asset: 'demand' | 'transformer' = 'demand'): SldDocument {
+function substation(asset: 'demand' | 'transformer' | 'line' = 'demand'): SldDocument {
   const doc = new SldDocument({ id: 'S', name: 'S', substation: 'S', voltageKv: 220 }, { rows: 2, cols: 1 });
   doc.addElement(BusBar.of({ id: 'bb', label: 'BB1', row: 0 }));
   doc.addElement(Position.of({ id: 'p', label: 'L1', type: 'line', row: 1, col: 0 }));
@@ -40,7 +40,7 @@ describe('CompositeCanvas view options', () => {
     host = null;
   });
 
-  function render(boxMode: boolean, props: Record<string, unknown>, asset?: 'demand' | 'transformer') {
+  function render(boxMode: boolean, props: Record<string, unknown>, asset?: 'demand' | 'transformer' | 'line') {
     const doc = new CompositeDocument({ id: 'c', name: 'c', boxMode, defaultRouting: 'orthogonal' });
     doc.addChild(DiagramInstance.of({ id: 'a', libraryId: 'S', x: 0, y: 0 }));
     doc.resolveChildren(new MapResolver(new Map([['S', Serializer.toJSON(substation(asset))]])));
@@ -66,6 +66,14 @@ describe('CompositeCanvas view options', () => {
     expect(render(true, {}).textContent).toContain('LOAD');
     host?.remove();
     expect(render(true, { showConnectionLabels: false }).textContent).not.toContain('LOAD');
+  });
+
+  it('a line out of the grid is an arrow with its label and no glyph', () => {
+    const line = render(true, {}, 'line');
+    expect(line.textContent).toContain('LOAD');
+    const lead = [...line.querySelectorAll('polyline')].find((p) => p.getAttribute('points')?.split(' ').length === 2)!;
+    expect(lead.parentElement!.querySelectorAll('path')).toHaveLength(1); // the arrowhead
+    expect(lead.parentElement!.querySelector('circle, rect')).toBeNull();
   });
 
   it('a hanging transformer ends in an arrowhead, as in the export; a load ends at its glyph', () => {

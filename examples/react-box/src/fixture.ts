@@ -211,8 +211,10 @@ const SUBS: Sub[] = [
     x: 1360,
     y: 418,
     tags: { community: 'Southreach', commissioning: 'Under construction' },
+    // L5 leaves for a region this grid doesn't have: an arrow with its name.
     feeders: [
       { id: 'echo-delta', label: 'C1', direction: 'left' },
+      { id: 'echo-north', label: 'L5', name: 'To Northland', direction: 'up' },
       { id: 'echo-foxtrot', label: 'L3', direction: 'down' }
     ]
   },
