@@ -1,6 +1,6 @@
 {
   "name": "@sld-kit/psse",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opens PSS/E cases (.raw, .rawx) as single-line diagrams for @sld-kit/core: one diagram per voltage level and a grid that joins them.",
   "type": "module",
   "sideEffects": false,
@@ -51,7 +51,7 @@
     "verify:pack": "pnpm run build && publint && attw --pack --profile esm-only"
   },
   "peerDependencies": {
-    "@sld-kit/core": "^0.29.0"
+    "@sld-kit/core": "^0.30.0"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.4",
