@@ -1096,9 +1096,9 @@ export const CompositeCanvas = forwardRef<CompositeCanvasHandle, CompositeCanvas
           />
         ))}
 
-        {/* Box view: every tie to an asset that ends at a child (generator, load,
-          reactor, machine…) leaves its box — lead + asset glyph — unless a line or
-          an auto-link takes it. Derived by the core layout, like the export. */}
+        {/* Box view: every feeder (generator, load, transformer…) no line or
+          auto-link takes leaves its box: lead + asset glyph, plus an arrowhead when
+          it continues outside. Derived by the core layout, like the export. */}
         {hangerIdx
           .map((k) => layout.hangers[k])
           .map((h) => (

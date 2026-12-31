@@ -68,7 +68,9 @@ export function cullBounds(layout: CompositeLayout): CullBounds {
       )
     ),
     links: layout.links.map((link) => boundsOf(link.points)),
-    hangers: layout.hangers.map((h) => boundsOf([...h.points, ...(h.label ? [h.label.at] : [])], [], TEXT_SLACK)),
+    hangers: layout.hangers.map((h) =>
+      boundsOf([...h.points, ...(h.arrow ? [h.arrow.at] : []), ...(h.label ? [h.label.at] : [])], [], TEXT_SLACK)
+    ),
     towers: (layout.towers ?? []).map((t) => boundsOf([...t.bar, t.circle.at], [t.nameLabel?.box], t.circle.r))
   };
 }

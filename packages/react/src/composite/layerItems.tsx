@@ -5,6 +5,7 @@ import {
   LEADER_STROKE_WIDTH,
   SLD_LAYOUT,
   TOWER_STROKE_WIDTH,
+  arrowheadPath,
   connectionPath,
   hangerFormat,
   lineFormat,
@@ -178,6 +179,12 @@ export const HangerItem = memo(function HangerItem({
         strokeDasharray={hf?.dashArray ?? undefined}
       />
       <SymbolGlyph symbolKey={hanger.terminus.key} box={glyphBox(hanger.terminus)} style={style} />
+      {hanger.arrow && (
+        <path
+          d={arrowheadPath(hanger.arrow.at, hanger.arrow.angle, SLD_LAYOUT.arrowSize)}
+          fill={hf?.stroke ?? 'currentColor'}
+        />
+      )}
     </g>
   );
 }, sameProps);
