@@ -98,6 +98,15 @@ export const LinkItem = memo(function LinkItem({
       {linkNodeDots(link).map((p, i) => (
         <circle key={i} cx={p.x} cy={p.y} r={SLD_LAYOUT.nodeDotRadius} className="fill-primary/70" />
       ))}
+      {/* Box view: a transformer tie shows its symbol, which the boxes don't draw. */}
+      {link.glyph && (
+        <g
+          className={selected ? 'text-primary' : 'text-primary/70'}
+          style={!selected && lf?.stroke ? { color: lf.stroke } : undefined}
+        >
+          <SymbolGlyph symbolKey={link.glyph.key} box={glyphBox(link.glyph)} style={style} />
+        </g>
+      )}
       {/* Wide transparent hit target: select an auto-link to convert it to a manual line. */}
       <polyline
         points={link.points.map((p) => `${p.x},${p.y}`).join(' ')}
@@ -161,16 +170,18 @@ export const HangerItem = memo(function HangerItem({
   hanger,
   ends,
   formatResolver,
+  colorClass,
   style
 }: {
   hanger: HangingTieLayout;
   ends: readonly ChildLayout[];
   formatResolver: FormatResolver | undefined;
+  colorClass: string | null;
   style: SldViewStyle;
 }) {
   const hf = hangerFormat(hanger, ends as ChildLayout[], formatResolver);
   return (
-    <g className="pointer-events-none text-primary">
+    <g className={`pointer-events-none ${colorClass ?? 'text-primary'}`} style={tint(colorClass)}>
       <polyline
         points={hanger.points.map((p) => `${p.x},${p.y}`).join(' ')}
         fill="none"
