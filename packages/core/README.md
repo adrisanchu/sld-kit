@@ -501,7 +501,8 @@ which has no glyph (`terminus` is absent), ends in one: what they connect to
 isn't in the composite. A three-winding one hangs once with both its labels
 while both ends are free, else by its free end.
 When `filterLayout` hides the box at one end of a line or auto-link, the other
-end becomes such a tie too, with the line's name.
+end becomes such a tie too, with the line's name. An auto-link through a
+transformer carries its symbol (`link.glyph`), since boxes don't draw it.
 Renderers style a hanging tie with `hangerFormat`, like links with `linkFormat`.
 On a crowded box side (labels wider than the gap between ties), the layout
 staggers the leads so the labels clear each other: alternate leads lengthen a

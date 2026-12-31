@@ -89,7 +89,7 @@ The lanes keep the spacing of the box ports the circuits leave from together, so
 
 ## Box view
 
-With `meta.boxMode`, every child draws as a uniform box instead of its full drawing: the grid-level view. Feeders spread along each box's edge, and every feeder that no line or auto-link takes hangs from its box with its own glyph and label: a renewable, a storage or a load ends there, while a transformer or a line carries on to an arrowhead, because what it connects to isn't in the composite. So a line to another region still shows, with its name. A box view can also open one child in place: `engine.layout(doc, { expanded: [instanceId] })`.
+With `meta.boxMode`, every child draws as a uniform box instead of its full drawing: the grid-level view. Feeders spread along each box's edge, and every feeder that no line or auto-link takes hangs from its box with its own glyph and label: a renewable, a storage or a load ends there, while a transformer or a line carries on to an arrowhead, because what it connects to isn't in the composite. So a line to another region still shows, with its name. Two boxes auto-linked by a transformer show its symbol on the link. A box view can also open one child in place: `engine.layout(doc, { expanded: [instanceId] })`.
 
 ## Large composites
 

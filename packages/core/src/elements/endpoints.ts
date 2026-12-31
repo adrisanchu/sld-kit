@@ -7,6 +7,7 @@ import type {
   ExternalEndpoint
 } from '@sld-kit/schema';
 import { newId } from '../ids';
+import type { Connection } from './Connection';
 
 /**
  * Typed constructors for the two `Endpoint` shapes, so authoring a `Connection`
@@ -46,6 +47,16 @@ export function external(opts: {
     ...(opts.side !== undefined ? { side: opts.side } : {}),
     ...(opts.branch !== undefined ? { branch: { ...opts.branch } } : {})
   };
+}
+
+/** The external end of a connection (a feeder's), or `null` when both its ends are in the diagram. */
+export function externalEnd(conn: Connection): ExternalEndpoint | null {
+  return conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+}
+
+/** The `SymbolRegistry` key an external asset draws with; `null` for a line, which is only its arrow. */
+export function assetSymbolKey(asset: ExternalAssetKind): string | null {
+  return asset === 'line' ? null : `external:${asset}`;
 }
 
 /**

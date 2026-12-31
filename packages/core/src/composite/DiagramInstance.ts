@@ -7,6 +7,7 @@ import {
 } from '@sld-kit/schema';
 import { SldDocument } from '../SldDocument';
 import { Connection } from '../elements/Connection';
+import { externalEnd } from '../elements/endpoints';
 import { Serializer } from '../serialization/Serializer';
 import { newId } from '../ids';
 import type { DocumentResolver } from './DocumentResolver';
@@ -129,8 +130,7 @@ export class DiagramInstance {
   authoredDirection(connectionId: string): ExternalDirection | null {
     const el = this.resolved?.getElement(connectionId);
     if (!(el instanceof Connection)) return null;
-    const ext = el.from.kind === 'external' ? el.from : el.to.kind === 'external' ? el.to : null;
-    return ext?.direction ?? null;
+    return externalEnd(el)?.direction ?? null;
   }
 
   /**

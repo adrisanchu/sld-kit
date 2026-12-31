@@ -2,8 +2,8 @@ import {
   DEFAULT_LINE_NAME_PLACEMENT,
   normalizeQuarterTurn,
   type CompositeLineKind,
+  type ExternalAssetKind,
   type ExternalDirection,
-  type ExternalEndpoint,
   type LabelAnchor,
   type LineNamePlacement,
   type LineNameSide,
@@ -12,6 +12,7 @@ import {
 } from '@sld-kit/schema';
 import { Connection } from '../elements/Connection';
 import { connectionForExternalId, externalBranch } from '../elements/branch';
+import { assetSymbolKey, externalEnd } from '../elements/endpoints';
 import { SldDocument } from '../SldDocument';
 import { Serializer } from '../serialization/Serializer';
 import { SLD_LAYOUT, type SldLayoutConfig } from '../layout';
@@ -436,6 +437,13 @@ export interface CompositeLink {
   b: { instanceId: string; point: Point };
   /** Polyline (v1: two points). */
   points: Point[];
+  /** Box view only: `transformer` / `transformer3w` when either feeder leads to one. Absent for a plain link. */
+  kind?: CompositeLineKind;
+  /**
+   * Box view only: the transformer glyph at the link's midpoint, since boxes
+   * don't draw their feeders' own. Absent when an opened end's drawing shows it.
+   */
+  glyph?: LineGlyph;
   /**
    * Set only for `curved` routing: draw each bend as a circular arc of this
    * radius (pass it to `connectionPath`). `points` stay the sharp polyline.
@@ -1067,6 +1075,7 @@ function textObstacleParts(lines: CompositeLineLayout[], links: CompositeLink[],
   }
   const lineGlyphs: Rect[] = [];
   for (const l of lines) for (const g of [l.glyph, l.terminus]) if (g) lineGlyphs.push(textGlyphBox(g));
+  for (const l of links) if (l.glyph) lineGlyphs.push(textGlyphBox(l.glyph));
   const linePolylines = [...lines.map((l) => l.points), ...links.map((l) => l.points)];
   return { childRects, lineGlyphs, linePolylines };
 }
@@ -1265,36 +1274,114 @@ function polylineMidpoint(points: Point[], key: string = TRANSFORMER_SYMBOL): Li
   return mid ? { key, at: mid.at, angleDeg: mid.angleDeg } : null;
 }
 
-/** The feeders a drawn line anchors or an auto-link joins, by {@link feederKey}. */
-function takenFeeders(lines: readonly CompositeLineLayout[], links: readonly CompositeLink[]): Set<string> {
-  const taken = new Set(
-    links.flatMap((l) => [feederKey(l.a.instanceId, l.connectionId), feederKey(l.b.instanceId, l.connectionId)])
-  );
-  for (const { line } of lines) {
-    for (const v of line.vertices) if (v.kind === 'anchor') taken.add(feederKey(v.instanceId, v.connectionId));
+/**
+ * An auto-link as box view shows it: a boxed end doesn't draw its feeder's
+ * symbol, so a transformer's goes on the link, as it does on a `transformer` line.
+ */
+function withTransformer(link: CompositeLink, children: ChildLayout[]): CompositeLink {
+  let kind: 'transformer' | 'transformer3w' | null = null;
+  let drawn = false;
+  for (const { instanceId } of [link.a, link.b]) {
+    const child = childById(children, instanceId);
+    const doc = child?.instance.resolved;
+    const conn = doc && connectionForExternalId(doc, link.connectionId);
+    const asset = conn && externalEnd(conn)?.asset;
+    if (asset !== 'transformer' && asset !== 'transformer3w') continue;
+    if (kind !== 'transformer3w') kind = asset;
+    if (child?.expanded) drawn = true;
+  }
+  if (!kind) return link;
+  const glyph = drawn ? null : polylineMidpoint(link.points, midGlyphKey(kind) ?? undefined);
+  return { ...link, kind, ...(glyph ? { glyph } : {}) };
+}
+
+/**
+ * The feeders something drawn takes, by {@link feederKey}, and whether it shows
+ * a transformer's glyph for them.
+ */
+function takenFeeders(
+  lines: readonly CompositeLineLayout[],
+  links: readonly CompositeLink[],
+  hangers: readonly HangingTieLayout[] = []
+): Map<string, boolean> {
+  const taken = new Map<string, boolean>();
+  for (const h of hangers) taken.set(feederKey(h.instanceId, h.connectionId), !!h.terminus);
+  for (const l of links) for (const e of [l.a, l.b]) taken.set(feederKey(e.instanceId, l.connectionId), !!l.glyph);
+  for (const { line, glyph } of lines) {
+    for (const v of line.vertices) if (v.kind === 'anchor') taken.set(feederKey(v.instanceId, v.connectionId), !!glyph);
   }
   return taken;
 }
 
+/** What was drawn on a feeder until a filter hid its other end: a line, or an auto-link (no name). */
+interface CutFeeder {
+  name?: string;
+  kind?: CompositeLineKind;
+  dashArray?: string;
+}
+
 /**
- * The end of an external feeder that is left to hang, with its label; `null`
- * when every end is taken. A three-winding transformer has two (its own and its
- * `branch`): with both free it still hangs once, labelled with both, so each
- * transformer is one glyph; with one free, only that winding hangs.
+ * The hanging ties of a box view: every feeder nothing `taken` draws leaves its
+ * box as a lead with the asset glyph and the feeder label, so a consumer never
+ * adds a line per load. With `cut`, only the feeders in it: the ones a filter
+ * just freed, drawn as what was there. An opened child draws its own feeders.
+ *
+ * A feeder is taken only by what is drawn **on it**: a line on another child's
+ * feeder with the same id, or one that can't be drawn (an end that no longer
+ * resolves), leaves it hanging.
+ *
+ * A three-winding transformer has two ends (its own and its `branch`), and one
+ * glyph: with both free it hangs once, labelled with both; with one free, that
+ * winding hangs, without the glyph when what takes the other end shows it.
  */
-function freeEnd(
-  id: string,
-  ext: ExternalEndpoint,
-  isFree: (id: string) => boolean
-): { id: string; label: string } | null {
-  const { branch } = ext;
-  const branchFree = !!branch && isFree(branch.id);
-  if (!isFree(id)) return branchFree ? branch : null;
-  return { id, label: (branchFree ? [ext.label, branch.label] : [ext.label]).filter(Boolean).join(' / ') };
+function freeTies(
+  children: readonly ChildLayout[],
+  portOf: (instanceId: string, connectionId: string) => { point: Point; side?: BoxSide } | null | undefined,
+  taken: ReadonlyMap<string, boolean>,
+  cut?: ReadonlyMap<string, CutFeeder>
+): HangingTieLayout[] {
+  const out: HangingTieLayout[] = [];
+  for (const { instance, layout, expanded } of children) {
+    if (!layout || !instance.resolved || expanded) continue;
+    for (const conn of instance.resolved.connections()) {
+      const ext = externalEnd(conn);
+      if (!ext) continue;
+      const ends = [{ id: conn.id, label: ext.label }, ...(ext.branch ? [ext.branch] : [])].map((end) => {
+        const key = feederKey(instance.id, end.id);
+        return { ...end, was: cut?.get(key), free: !taken.has(key) && (!cut || cut.has(key)), shown: !!taken.get(key) };
+      });
+      const free = ends.filter((e) => e.free);
+      const port = free.length ? portOf(instance.id, free[0].id) : null;
+      if (!port?.side) continue;
+      const [{ id: connectionId, was }] = free;
+      // A plain feeder hangs as the line that was on it; any other, as itself.
+      const asset = ext.asset === 'line' ? assetOfKind(was?.kind) : ext.asset;
+      out.push(
+        hangingTie({
+          instanceId: instance.id,
+          connectionId,
+          asset,
+          symbol: ends.some((e) => e.shown) ? null : assetSymbolKey(asset),
+          label: free.flatMap((e) => e.was?.name || e.label || []).join(' / '),
+          point: port.point,
+          side: port.side,
+          dashArray: was?.dashArray
+        })
+      );
+    }
+  }
+  return out;
+}
+
+/** The feeder asset a line kind stands for. Kinds are open: any other (a cable, an app's own) is a plain line. */
+function assetOfKind(kind: CompositeLineKind | undefined): ExternalAssetKind {
+  return (['transformer', 'transformer3w', 'demand'] as const).find((asset) => asset === kind) ?? 'line';
 }
 
 /** What {@link hangingTie} draws a tie from: a feeder's port, and what leaves through it. */
 interface TieSource extends Pick<HangingTieLayout, 'instanceId' | 'connectionId' | 'asset' | 'dashArray'> {
+  /** The glyph to draw, or `null` for none (a line, or a transformer shown elsewhere). */
+  symbol: string | null;
   label: string;
   point: Point;
   side: BoxSide;
@@ -1303,21 +1390,20 @@ interface TieSource extends Pick<HangingTieLayout, 'instanceId' | 'connectionId'
 /**
  * A hanging tie at its default length. An asset that ends at its diagram closes
  * the lead with its glyph; anything else ends in an arrowhead, past the glyph
- * when it has one (a line has none).
+ * when it draws one.
  */
-function hangingTie({ label, point, side, dashArray, ...ref }: TieSource): HangingTieLayout {
+function hangingTie({ symbol, label, point, side, dashArray, ...ref }: TieSource): HangingTieLayout {
   const v = SIDE_VECTORS[side];
   const out = (length: number): Point => ({ x: point.x + v.x * length, y: point.y + v.y * length });
   const at = out(DEMAND_LEAD_LENGTH);
   const angle = segmentAngleDeg(point, at);
   const ends = HANGING_ASSETS.includes(ref.asset);
-  const hasGlyph = ref.asset !== 'line';
-  const length = DEMAND_LEAD_LENGTH + (hasGlyph && !ends ? HANGING_TAIL_LENGTH : 0);
+  const length = DEMAND_LEAD_LENGTH + (symbol && !ends ? HANGING_TAIL_LENGTH : 0);
   const arrow = ends ? {} : { arrow: { at: out(length + SLD_LAYOUT.arrowSize), angle } };
   return {
     ...ref,
     points: [point, out(length)],
-    ...(hasGlyph ? { terminus: { key: `external:${ref.asset}`, at, angleDeg: angle } } : {}),
+    ...(symbol ? { terminus: { key: symbol, at, angleDeg: angle } } : {}),
     ...arrow,
     ...(dashArray ? { dashArray } : {}),
     ...(label ? { label: hangingLabel(label, out(length), side, 'middle', undefined, hangingReach(arrow)) } : {})
@@ -1368,7 +1454,8 @@ export interface HangingTieLayout {
   points: Point[];
   /**
    * The asset glyph: centred on the lead's free end, or on the lead itself when
-   * it carries on to an `arrow`. Absent on a transmission line, which has none.
+   * it carries on to an `arrow`. Absent on a transmission line, which has none,
+   * and on a three-winding end whose transformer is drawn at the other one.
    */
   terminus?: LineGlyph;
   /**
@@ -2098,7 +2185,7 @@ export class CompositeLayoutEngine {
     for (const conn of clone.connections()) {
       const dir = overrides.get(conn.id);
       if (!dir) continue;
-      const ext = conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+      const ext = externalEnd(conn);
       if (ext) ext.direction = dir;
     }
     const relaid = engine.layout(clone);
@@ -2255,10 +2342,13 @@ export class CompositeLayoutEngine {
     }
 
     // The remaining auto-links go through the same floating router.
-    const links = this.routeFloatingLinks(linkPairs, routingDefault, obstacles, offsets, (id, key, compute) =>
+    const routedLinks = this.routeFloatingLinks(linkPairs, routingDefault, obstacles, offsets, (id, key, compute) =>
       this.frozenRoute(frozen, `${view}:link:${id}`, key, compute)
     );
-    const hangers = boxMode ? this.hangingTies(children, resolver, lines, links) : [];
+    const links = boxMode ? routedLinks.map((link) => withTransformer(link, children)) : routedLinks;
+    const hangers = boxMode
+      ? freeTies(children, (child, id) => resolver.resolve(child, id), takenFeeders(lines, links))
+      : [];
     const towerLayouts = this.towerLayouts(doc, towers, plan, lines, spanRoutes);
     this.resolveTextCollisions(lines, links, hangers, children, towerLayouts);
 
@@ -2273,42 +2363,6 @@ export class CompositeLayoutEngine {
       bounds: unionLayoutBounds(children, links, lines, hangers, towerLayouts),
       snapTips: resolver.tips()
     };
-  }
-
-  /**
-   * Box view: every feeder nothing else draws leaves its box as a lead with the
-   * asset glyph and the feeder label, so a consumer never adds a line per load.
-   * An asset that ends at its diagram (a generator, a load, a reactor…) closes
-   * the lead; a transformer or a line ends in an arrowhead, since it ties to a
-   * grid the composite doesn't have.
-   *
-   * A feeder is taken only by a line or auto-link drawn **on it**: a line on
-   * another child's feeder with the same id, or one that can't be drawn (an end
-   * that no longer resolves), leaves it hanging. An expanded child draws its own.
-   */
-  private hangingTies(
-    children: ChildLayout[],
-    resolver: PortResolver,
-    lines: CompositeLineLayout[],
-    links: CompositeLink[]
-  ): HangingTieLayout[] {
-    const taken = takenFeeders(lines, links);
-    const out: HangingTieLayout[] = [];
-    for (const child of children) {
-      const { instance } = child;
-      if (!child.layout || !instance.resolved || child.expanded) continue;
-      for (const conn of instance.resolved.connections()) {
-        const ext = conn.to.kind === 'external' ? conn.to : conn.from.kind === 'external' ? conn.from : null;
-        if (!ext) continue;
-        const free = freeEnd(conn.id, ext, (id) => !taken.has(feederKey(instance.id, id)));
-        const port = free && resolver.resolve(instance.id, free.id);
-        if (!port) continue;
-        const { id: connectionId, label } = free;
-        const { point, side } = port;
-        out.push(hangingTie({ instanceId: instance.id, connectionId, asset: ext.asset, label, point, side }));
-      }
-    }
-    return out;
   }
 
   /**
@@ -3238,28 +3292,22 @@ export function cutTies(
   cut: { lines: readonly CompositeLineLayout[]; links: readonly CompositeLink[] }
 ): HangingTieLayout[] {
   if (!layout.boxMode || (!cut.lines.length && !cut.links.length)) return [];
-  const boxes = new Map(shown.children.filter((c) => !c.expanded).map((c) => [c.instance.id, c]));
   const tips = new Map(layout.snapTips.map((t) => [feederKey(t.instanceId, t.connectionId), t]));
-  const taken = takenFeeders(shown.lines, shown.links);
-  const out: HangingTieLayout[] = [];
-  const add = (instanceId: string, connectionId: string, line?: CompositeLineLayout) => {
-    const key = feederKey(instanceId, connectionId);
-    const tip = tips.get(key);
-    const doc = boxes.get(instanceId)?.instance.resolved;
-    const conn = doc && connectionForExternalId(doc, connectionId);
-    const ext = conn?.to.kind === 'external' ? conn.to : conn?.from.kind === 'external' ? conn.from : null;
-    if (!ext || !tip?.side || taken.has(key)) return;
-    taken.add(key);
-    const { point, side } = tip;
-    const label = line?.line.name || (ext.branch?.id === connectionId ? ext.branch.label : ext.label);
-    // A drawn line hangs as what it was drawn as, whatever its feeder is.
-    const asset = !line ? ext.asset : line.kind === 'cable' ? 'line' : line.kind;
-    out.push(hangingTie({ instanceId, connectionId, asset, label, point, side, dashArray: line?.dashArray }));
-  };
-  for (const ln of cut.lines) {
-    for (const v of ln.line.vertices) if (v.kind === 'anchor') add(v.instanceId, v.connectionId, ln);
+  const freed = new Map<string, CutFeeder>();
+  for (const { connectionId, a, b, kind } of cut.links) {
+    for (const end of [a, b]) freed.set(feederKey(end.instanceId, connectionId), { kind });
   }
-  for (const link of cut.links) for (const end of [link.a, link.b]) add(end.instanceId, link.connectionId);
+  for (const { line, kind, dashArray } of cut.lines) {
+    for (const v of line.vertices) {
+      if (v.kind === 'anchor') freed.set(feederKey(v.instanceId, v.connectionId), { name: line.name, kind, dashArray });
+    }
+  }
+  const out = freeTies(
+    shown.children,
+    (child, id) => tips.get(feederKey(child, id)),
+    takenFeeders(shown.lines, shown.links, shown.hangers),
+    freed
+  );
 
   // Everything on screen keeps its spot, its texts included, so they are all fixed here.
   const obstacles = staticTextObstacles(shown.lines, shown.links, [...shown.hangers, ...out], shown.children);

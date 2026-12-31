@@ -132,6 +132,7 @@ export class CompositeSvgExporter {
       for (const p of linkNodeDots(link)) {
         b.element('circle', { cx: p.x, cy: p.y, r: this.cfg.nodeDotRadius, fill: theme.structure.connection });
       }
+      if (link.glyph) this.renderGlyph(b, link.glyph, theme);
     }
 
     // Manual lines: the kind drives the stroke style (cable → dashed) and any

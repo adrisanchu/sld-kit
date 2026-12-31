@@ -396,8 +396,14 @@ The rules that keep a name readable:
 
 ### Hanging ties (box view)
 
-Every feeder nothing else draws leaves its box (`hangingTies`, issue #164). It
-is derived on each layout: nothing about it is stored in the composite.
+Every feeder nothing else draws leaves its box (`freeTies`, issue #164). It is
+derived on each layout: nothing about it is stored in the composite.
+
+The regular view needs no such rule: a child always draws its feeders in full and
+a line starts at the arrow's tip. In box view a line starts at the box edge, where
+the feeder's own arrow would go, so a feeder is drawn only while nothing takes it.
+What a feeder is (`externalEnd`) and its symbol (`assetSymbolKey`) are shared with
+the regular view.
 
 - **Taken means drawn, on that feeder.** A feeder stops hanging only when a line
   in this layout anchors that very feeder (instance and connection id), or an
@@ -411,18 +417,29 @@ is derived on each layout: nothing about it is stored in the composite.
 - **No route moves.** The port resolver gives every external feeder a slot on
   its box edge whether or not it is drawn, so a tie appearing or going away never
   shifts a line. It is still an obstacle for texts.
+- **Colour.** On the canvas an outgoing arrow takes its feeder's colour in the
+  drawing (`childConnectionColorClass`, else `childColorClass`), so a transformer
+  cut by a filter shows the voltage of the side it leaves from. Assets that end
+  at the diagram stay neutral.
 - **One glyph per transformer.** A three-winding one with both ends free hangs
   once, by its main end, with both labels (`220 kV / 33 kV`). With one end taken,
-  the other hangs from its own port, keyed by its own external id (the branch id).
+  the other hangs from its own port, keyed by its own external id (the branch id),
+  and without the glyph when the line or link on the taken end shows it.
+- **Auto-linked transformers** carry their glyph on the link (`link.glyph`, and
+  `link.kind`, which `CompositeLine.fromLink` keeps), as a `transformer` line does:
+  the boxes don't draw it. Not in detail view, nor when an opened end draws it.
+  Each link through a three-winding transformer has it, like each drawn line, so
+  no tie between two voltages reads as a plain line.
 - **Unfinished or leaving the grid, it looks the same** (a decision): core can't
   tell the two apart, and either way a bay leaves the box.
-- **A line cut by a filter hangs too** (`cutTies`). Hiding a box doesn't hide the
-  lines to it, so each end left on a shown box becomes a tie with the line's name
-  (else the feeder's label), its glyph for a transformer line and its dashes for a
-  cable. It needs no re-layout: `snapTips` hold each feeder's port point and
-  `side`. The new ties are arranged around everything on screen, which stays put.
-  A line another scope hides leaves nothing. Box view only: a drawing shows its
-  own feeders. A cut three-winding feeder hangs per end, as its lines did.
+- **A line cut by a filter hangs too** (`cutTies`: the same `freeTies`, over the
+  feeders the filter freed). Hiding a box doesn't hide the lines to it, so each
+  end left on a shown box becomes a tie with the line's name (else the feeder's
+  label) and a cable's dashes. It keeps the feeder's own symbol; a plain feeder
+  takes the line's. It needs no re-layout: `snapTips` hold each feeder's port
+  point and `side`. The new ties are arranged around everything on screen, which
+  stays put. A line another scope hides leaves nothing. Box view only: a drawing
+  shows its own feeders.
 
 ### Text collisions
 

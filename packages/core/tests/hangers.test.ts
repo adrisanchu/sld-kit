@@ -13,6 +13,7 @@ import {
   arrowheadPath,
   buildDocument,
   discoverFilterScopes,
+  filterLayout,
   filterVisibility,
   applyFilter,
   hangingLabelLayout,
@@ -241,9 +242,34 @@ describe('box view: hanging three-winding transformers', () => {
   });
 
   it('hangs only the free end when the other is taken', () => {
-    expect(ties(row(three(), end('m', 'main')))).toEqual([['third', 'external:transformer3w', '33 kV', true]]);
-    expect(ties(row(three(), end('t', 'third')))).toEqual([['main', 'external:transformer3w', '220 kV', true]]);
+    expect(ties(row(three(), end('m', 'main')))).toEqual([['third', undefined, '33 kV', true]]);
+    expect(ties(row(three(), end('t', 'third')))).toEqual([['main', undefined, '220 kV', true]]);
     expect(ties(row(three(), end('m', 'main'), end('t', 'third')))).toEqual([]);
+  });
+
+  it('shows its glyph once: the free end is a plain arrow when what takes the other draws it', () => {
+    const drawn = (kind: 'transformer3w' | 'line') => {
+      const doc = row(three(), child('m', [{ asset: 'transformer', label: 'T', fid: 'other' }]));
+      doc.addLine(new CompositeLine('l', [anchor('w', 'main'), anchor('m', 'other')], kind));
+      return doc;
+    };
+    expect(ties(drawn('transformer3w'))).toEqual([['third', undefined, '33 kV', true]]);
+    // A plain line draws no glyph, so the free end does.
+    expect(ties(drawn('line'))).toEqual([['third', 'external:transformer3w', '33 kV', true]]);
+    // Cutting the line moves the glyph to the end that is left.
+    const cut = filterLayout(new CompositeLayoutEngine().layout(drawn('transformer3w')), new Set(['w']));
+    expect(cut.hangers.map((h) => [h.connectionId, h.terminus?.key])).toEqual([
+      ['third', undefined],
+      ['main', 'external:transformer3w']
+    ]);
+  });
+
+  it('hangs once when a filter cuts both its ends', () => {
+    const doc = row(three(), end('m', 'main'), end('t', 'third'));
+    const cut = filterLayout(new CompositeLayoutEngine().layout(doc), new Set(['w']));
+    expect(cut.hangers.map((h) => [h.connectionId, h.terminus?.key, h.label?.text])).toEqual([
+      ['main', 'external:transformer3w', '220 kV / 33 kV']
+    ]);
   });
 
   it('goes with its feeder when a filter hides it, whichever end hangs', () => {
@@ -255,6 +281,37 @@ describe('box view: hanging three-winding transformers', () => {
     const shown = applyFilter(layout, filterVisibility(layout, scopes, { type: ['line'] }));
     expect(shown.hangers).toEqual([]);
     expect(shown.snapTips).toEqual([]);
+  });
+});
+
+describe('box view: auto-linked transformers', () => {
+  const pair = (a: SimpleAsset, b: SimpleAsset) =>
+    row(child('a', [{ asset: a, label: 'T1', fid: 't' }]), child('b', [{ asset: b, label: 'T1', fid: 't' }]));
+  const engine = new CompositeLayoutEngine();
+
+  it('the link carries the symbol the boxes do not draw, at its midpoint', () => {
+    const [link] = engine.layout(pair('transformer', 'transformer')).links;
+    expect(link.kind).toBe('transformer');
+    expect(link.glyph!.key).toBe('external:transformer');
+    expect(link.glyph!.at.x).toBeCloseTo((link.a.point.x + link.b.point.x) / 2);
+    expect(engine.layout(pair('line', 'transformer')).links[0].glyph).toBeDefined(); // either end says so
+    const plain = engine.layout(pair('line', 'line')).links[0];
+    expect([plain.kind, plain.glyph]).toEqual([undefined, undefined]);
+  });
+
+  it('not in detail view, nor beside an opened drawing that shows it', () => {
+    const doc = pair('transformer', 'transformer');
+    expect(engine.layout(doc, { boxMode: false }).links[0].glyph).toBeUndefined();
+    const opened = engine.layout(doc, { expanded: ['a'] }).links[0];
+    expect([opened.kind, opened.glyph]).toEqual(['transformer', undefined]);
+  });
+
+  it('exports it, and becomes a transformer line when promoted', () => {
+    const doc = pair('transformer', 'transformer');
+    const circles = (svg: string) => svg.split(' r="6"').length - 1;
+    expect(circles(new CompositeSvgExporter().export(doc))).toBe(2); // the two windings, once
+    expect(circles(new CompositeSvgExporter().export(pair('line', 'line')))).toBe(0);
+    expect(CompositeLine.fromLink(engine.layout(doc).links[0]).kind).toBe('transformer');
   });
 });
 

@@ -1,14 +1,14 @@
 import type { ExternalBranch } from '@sld-kit/schema';
 import type { SldDocument } from '../SldDocument';
 import { Connection } from './Connection';
+import { externalEnd } from './endpoints';
 
 /**
  * A connection's three-winding branch (its third winding's end), if it has
  * one. Only a `transformer3w` external carries a branch.
  */
 export function externalBranch(conn: Connection): ExternalBranch | undefined {
-  const ext = conn.to.kind === 'external' ? conn.to : conn.from.kind === 'external' ? conn.from : null;
-  return ext?.branch;
+  return externalEnd(conn)?.branch;
 }
 
 /**

@@ -342,6 +342,40 @@ describe('lines to a hidden box (box view)', () => {
     expect(ab.label!.at).not.toEqual(ac.label!.at);
   });
 
+  it('a plain line on a transformer feeder leaves the transformer, not a bare arrow', () => {
+    const two = new CompositeDocument({ id: 'k', name: 'k', boxMode: true, defaultRouting: 'orthogonal' });
+    for (const [id, x] of [
+      ['p', 0],
+      ['q', 900]
+    ] as const) {
+      const d = buildDocument({
+        meta: { id, name: id },
+        busbars: [{ label: 'BB', row: 0 }],
+        bays: [
+          {
+            col: 0,
+            positions: [
+              {
+                type: 'transformer',
+                row: 1,
+                feeder: { asset: 'transformer', label: 'T1', direction: 'down', id: `${id}-t` }
+              }
+            ]
+          }
+        ]
+      });
+      const child = DiagramInstance.of({ id, libraryId: id, x, y: 0 });
+      child.resolved = d;
+      child.resolveAttempted = true;
+      two.addChild(child);
+    }
+    two.addLine(
+      new CompositeLine('l', [anchor('p', 'p-t'), anchor('q', 'q-t')], 'cable', undefined, undefined, 'L-PQ')
+    );
+    const cut = tie(filterLayout(engine.layout(two), new Set(['p'])), 'p', 'p-t')!;
+    expect([cut.terminus!.key, cut.label!.text, !!cut.dashArray]).toEqual(['external:transformer', 'L-PQ', true]);
+  });
+
   it('its lead grows past a tower rather than leaving the label on it', () => {
     const t = grid();
     // Pinned where the label of `ac` would sit, through both circuits out of A.
@@ -375,6 +409,10 @@ describe('lines to a hidden box (box view)', () => {
     expect(cut.terminus!.key).toBe('external:transformer');
     expect(cut.arrow).toBeDefined();
     expect(cut.label!.text).toBe('c-a'); // no name of its own: the feeder's
+    // An app's own kind has no symbol: a plain arrow.
+    t.getLine('ac')!.kind = 'hvdc';
+    const custom = tie(filterLayout(new CompositeLayoutEngine().layout(t), new Set(['c', 'd'])), 'c', 'c-a')!;
+    expect([custom.asset, custom.terminus]).toEqual(['line', undefined]);
   });
 });
 

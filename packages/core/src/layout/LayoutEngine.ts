@@ -6,6 +6,7 @@ import { SldDocument } from '../SldDocument';
 import { BusBar } from '../elements/BusBar';
 import { Position } from '../elements/Position';
 import { Connection } from '../elements/Connection';
+import { assetSymbolKey, externalEnd } from '../elements/endpoints';
 import { detectCrossings } from './crossings';
 import { TRANSFORMER3W_BRANCH_ANCHOR } from '../symbols/defaults';
 
@@ -162,7 +163,7 @@ export class LayoutEngine {
     let hasLeftExit = false;
     let hasRightExit = false;
     for (const conn of doc.connections()) {
-      const ext = conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+      const ext = externalEnd(conn);
       if (!ext) continue;
       if (ext.direction === 'left') hasLeftExit = true;
       if (ext.direction === 'right') hasRightExit = true;
@@ -453,7 +454,7 @@ export class LayoutEngine {
     let left = 0;
     let right = 0;
     for (const conn of doc.connections()) {
-      const ext = conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+      const ext = externalEnd(conn);
       const own = conn.from.kind === 'element' ? conn.from : conn.to.kind === 'element' ? conn.to : null;
       if (!ext || !own || !ext.label || ext.direction === 'left' || ext.direction === 'right') continue;
       const pos = doc.getElement(own.id);
@@ -569,7 +570,7 @@ export class LayoutEngine {
    * connections or when the element end isn't a position.
    */
   private exitPlan(doc: SldDocument, conn: Connection, sortedBarRows: number[]): ExitPlan | null {
-    const ext = conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+    const ext = externalEnd(conn);
     if (!ext) return null;
     const posEnd = conn.from.kind === 'element' ? conn.from : conn.to.kind === 'element' ? conn.to : null;
     if (!posEnd) return null;
@@ -677,13 +678,14 @@ export class LayoutEngine {
         anchor: 'middle'
       }
     };
-    if (external.asset !== 'line') {
+    const symbol = assetSymbolKey(external.asset);
+    if (symbol) {
       const midY =
         laneY !== null
           ? laneY + out * (LANE_CLEARANCE_RATIO * cfg.barTapOffset + cfg.symbolSize / 2)
           : (clearY + endY) / 2;
       geo.symbol = {
-        key: `external:${external.asset}`,
+        key: symbol,
         box: { x: cx - cfg.symbolSize / 2, y: midY - cfg.symbolSize / 2, width: cfg.symbolSize, height: cfg.symbolSize }
       };
     }
@@ -737,10 +739,11 @@ export class LayoutEngine {
         anchor: 'middle'
       }
     };
-    if (external.asset !== 'line') {
+    const symbol = assetSymbolKey(external.asset);
+    if (symbol) {
       const midY = (clearY + endY) / 2;
       geo.symbol = {
-        key: `external:${external.asset}`,
+        key: symbol,
         box: {
           x: laneX - cfg.symbolSize / 2,
           y: midY - cfg.symbolSize / 2,
@@ -824,14 +827,15 @@ export class LayoutEngine {
       geo.dot = { x: cx, y: runY };
     }
 
-    if (external.asset !== 'line') {
+    const symbol = assetSymbolKey(external.asset);
+    if (symbol) {
       // Place the symbol in the clear zone beyond the bus-bar overhangs —
       // all crossing hops occur inside the content grid, so the symbol
       // never overlaps a hop arc.
       const clearX = dir === 'right' ? leftMargin + innerWidth + cfg.busBarOverhang : leftMargin - cfg.busBarOverhang;
       const symCenterX = dir === 'right' ? clearX + cfg.externalStemLength / 2 : clearX - cfg.externalStemLength / 2;
       geo.symbol = {
-        key: `external:${external.asset}`,
+        key: symbol,
         box: {
           x: symCenterX - cfg.symbolSize / 2,
           y: runY - cfg.symbolSize / 2,
@@ -862,7 +866,7 @@ export class LayoutEngine {
     const b = resolve(conn.to);
 
     // position ↔ external
-    const external = conn.from.kind === 'external' ? conn.from : conn.to.kind === 'external' ? conn.to : null;
+    const external = externalEnd(conn);
     if (external) {
       const el = a instanceof Position ? a : b instanceof Position ? b : null;
       if (!el) return null;
